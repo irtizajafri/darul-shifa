@@ -778,6 +778,15 @@ async function getDiscountVoucherAccountChain(entityType) {
 // way GRN/Doctor payments and the Surgery/Anesthesia admission picker already
 // split Cash vs Panel elsewhere in Accounts ('corporate' book = Panel
 // admissions only, 'non-corporate' book = everything except Panel).
+// What a Final Bill row owes its consultant: the split doctorFee when the row
+// has one, else the row's own amount — only rows with a doctor + sub-department
+// split carry doctorFee (97% of them don't, server 2026-11-30). The picker,
+// the voucher's paid record and the Payable report all use this, so they agree
+// (the paid record used doctorFee alone and saved 0 for the rest).
+const ipdConsultantFeeOf = (r) => (r.doctorFee !== null && r.doctorFee !== undefined
+  ? Number(r.doctorFee) || 0
+  : Number(r.amount) || 0);
+
 async function getPendingConsultantFees(doctorId, fromDate, toDate, entityType) {
   const docId = Number(doctorId);
   const dateRange = {};
@@ -826,7 +835,7 @@ async function getPendingConsultantFees(doctorId, fromDate, toDate, entityType) 
     dischargeDate: r.admission?.dischargeCertificate?.dischargeDate || null,
     subDeptName: r.subDeptId ? (dbiSubDeptNameById.get(r.subDeptId) || null) : null,
     rate: Number(r.rate) || 0,
-    amount: r.doctorFee !== null ? Number(r.doctorFee) : Number(r.amount) || 0,
+    amount: ipdConsultantFeeOf(r),
   }));
 
   // Oldest file first, today's at the bottom (owner, 2026-10-26).
@@ -2196,7 +2205,7 @@ async function linkConsultantFeeItems(entries, createdEntries) {
         data: items.map((it) => ({
           voucherExpenseEntryId: createdEntries[i].id,
           dischargeBillItemId: it.id,
-          amount: Number(it.doctorFee) || 0,
+          amount: ipdConsultantFeeOf(it),
         })),
       });
       await prisma.clinicDischargeBillItem.updateMany({ where: { id: { in: dbiIds } }, data: { isPaid: true } });
@@ -2755,7 +2764,8 @@ async function getDistinctPayeeNames(entityType) {
 // (nothing to pay it with yet), so per explicit decision it's exempt from
 // the Voucher Date/Voucher # filters entirely — only Paid rows, which do
 // have a real voucher behind them, get filtered by those.
-//   IPD  -> ClinicDischargeBillItem (Const Fee rows, doctorFee != null),
+//   IPD  -> ClinicDischargeBillItem (rows with a consultant; doctorFee, or
+//           the row's amount when it has no split — ipdConsultantFeeOf),
 //           paid via AccVoucherExpenseEntryConsultantFee.
 //   OPD  -> ClinicOpdVisitDoctor rows, paid via
 //           AccVoucherExpenseEntryOpdDoctorFee.
@@ -2798,7 +2808,9 @@ async function getConsultantPaymentHistory({
   if (isIpd) {
     if (wantsUnpaid) {
       const items = await prisma.clinicDischargeBillItem.findMany({
-        where: { doctorId: { in: doctorIds }, doctorFee: { not: null }, isPaid: false },
+        // Every unpaid row of the consultant, as the voucher's picker lists
+        // them — not only rows with a doctorFee split.
+        where: { doctorId: { in: doctorIds }, isPaid: false },
         include: { admission: { select: { admissionNo: true, patientName: true, patientTitle: true, createdAt: true } } },
       });
       unpaidRows = items.map((i) => ({
@@ -2806,7 +2818,7 @@ async function getConsultantPaymentHistory({
         admitNo: i.admission?.admissionNo || '',
         patName: `${i.admission?.patientTitle || ''} ${i.admission?.patientName || ''}`.trim(),
         opDate: i.admission?.createdAt || null,
-        amount: Number(i.doctorFee || 0),
+        amount: ipdConsultantFeeOf(i),
         voucherNo: '',
       }));
     }
@@ -3564,7 +3576,7 @@ async function getUnpresentedChequeList({ entityType }) {
     // the voucher numbers listed together. Cheque # as typed (spaces and
     // letter case ignored).
     unpresented: oneRowPerCheque(perEntry, {
-      keyOf: (r) => String(r.chequeNo || '').trim().toUpperCase() || null,
+      keyOf: (r) => chequeKey(r.chequeNo),
       merge: (g) => ({
         ...g[0],
         entryIds: g.map((r) => r.id),
@@ -3595,6 +3607,48 @@ async function getUnpresentedChequeList({ entityType }) {
 // date first. Presented = ticked here with a Present Date, or matched to a
 // Bank Statement line (that one can't be unticked here). Cash and Panel
 // books stay apart (entityType).
+// One cheque = one row (owner, 2026-11-30), as on the Unpresented Cheque
+// List: cheque 13349 had 9 voucher lines and showed as 9 rows. The lines of a
+// cheque (same cheque # in this book, spaces and letter case ignored, across
+// vouchers) are added up; ticking presents all of them, unticking puts all of
+// them back. A cheque only some of whose lines are presented shows as partly
+// presented and still counts as unpresented.
+const chequeKey = (no) => String(no || '').trim().toUpperCase() || null;
+const round2c = (n) => Math.round(n * 100) / 100;
+
+function chequeRow(lines) {
+  // Names and vouchers in the order the lines were written.
+  const g = [...lines].sort((a, b) => a.id - b.id);
+  const done = g.filter((l) => l.presented);
+  const open = g.filter((l) => !l.presented);
+  const by = [...new Set(done.map((l) => l.clearedBy))];
+  const latest = done.map((l) => l.clearDate).filter(Boolean).sort((a, b) => new Date(b) - new Date(a))[0] || null;
+  return {
+    id: g[0].id,
+    entryIds: g.map((l) => l.id),
+    voucherNo: joinDistinct(g.map((l) => l.voucherNo)),
+    voucherDate: earliest(g.map((l) => l.voucherDate)),
+    chequeNo: g[0].chequeNo,
+    chequeDate: earliest(g.map((l) => l.chequeDate)),
+    payeeName: joinDistinct(g.map((l) => l.payeeName)),
+    amount: round2c(g.reduce((s, l) => s + l.amount, 0)),
+    openAmount: round2c(open.reduce((s, l) => s + l.amount, 0)),
+    lines: g.length,
+    presentedLines: done.length,
+    bankLines: g.filter((l) => l.clearedBy === 'bank').length,
+    presented: open.length === 0,
+    partial: done.length > 0 && open.length > 0,
+    // The day the cheque cleared: its last line's, once every line has.
+    clearDate: open.length ? null : latest,
+    clearedBy: !done.length ? null : by.length > 1 ? 'mixed' : by[0],
+    presentedByName: joinDistinct(done.map((l) => l.presentedByName)) || null,
+    details: g.map((l) => ({
+      id: l.id, voucherNo: l.voucherNo, payeeName: l.payeeName, amount: l.amount,
+      presented: l.presented, clearDate: l.clearDate, clearedBy: l.clearedBy,
+    })),
+  };
+}
+
 async function getChequePresentation({ entityType, q } = {}) {
   const term = String(q || '').trim();
   const entries = await prisma.accVoucherExpenseEntry.findMany({
@@ -3608,7 +3662,7 @@ async function getChequePresentation({ entityType, q } = {}) {
     },
     orderBy: [{ chequeDate: 'desc' }, { id: 'desc' }],
   });
-  const rows = entries.map((e) => {
+  const lines = entries.map((e) => {
     const bank = e.matchedStatementLine?.date || null;
     return {
       id: e.id,
@@ -3624,38 +3678,73 @@ async function getChequePresentation({ entityType, q } = {}) {
       presentedByName: e.presentedByName || null,
     };
   });
+  // Grouped in the order the cheques first come (newest cheque date first).
+  const groups = new Map();
+  for (const l of lines) {
+    const k = chequeKey(l.chequeNo) || `line-${l.id}`;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(l);
+  }
+  const rows = [...groups.values()].map(chequeRow);
   const open = rows.filter((r) => !r.presented);
-  return { rows, unpresentedCount: open.length, unpresentedAmount: open.reduce((s, r) => s + r.amount, 0) };
+  return {
+    rows,
+    unpresentedCount: open.length,
+    unpresentedAmount: round2c(open.reduce((s, r) => s + r.openAmount, 0)),
+  };
 }
 
-async function loadChequeEntry(id) {
+// The cheque a line belongs to: every cheque line of the same book with the
+// same cheque # (spaces and letter case ignored).
+async function loadChequeLines(id) {
   const e = await prisma.accVoucherExpenseEntry.findUnique({
     where: { id: Number(id) },
-    include: { voucher: { select: { mode: true } } },
+    include: { voucher: { select: { mode: true, entityType: true } } },
   });
   if (!e || e.voucher?.mode !== 'cheque' || !e.chequeNo) throw Object.assign(new Error('Cheque not found'), { status: 404 });
-  return e;
+  const key = chequeKey(e.chequeNo);
+  const pick = { id: true, chequeNo: true, presentedDate: true, matchedStatementLineId: true };
+  if (!key) return { entry: e, lines: [{ id: e.id, chequeNo: e.chequeNo, presentedDate: e.presentedDate, matchedStatementLineId: e.matchedStatementLineId }] };
+  const near = await prisma.accVoucherExpenseEntry.findMany({
+    where: {
+      chequeNo: { contains: String(e.chequeNo).trim(), mode: 'insensitive' },
+      voucher: { entityType: e.voucher.entityType, mode: 'cheque' },
+    },
+    select: pick,
+  });
+  return { entry: e, lines: near.filter((l) => chequeKey(l.chequeNo) === key) };
 }
 
 async function markChequePresented(id, { date, userName } = {}) {
-  const e = await loadChequeEntry(id);
+  const { entry, lines } = await loadChequeLines(id);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) throw Object.assign(new Error('Select the Present Date'), { status: 400 });
-  if (e.matchedStatementLineId) throw Object.assign(new Error('This cheque is already presented (matched to the Bank Statement)'), { status: 409 });
-  return prisma.accVoucherExpenseEntry.update({
-    where: { id: e.id },
-    data: { presentedDate: new Date(`${date}T00:00:00Z`), presentedByName: String(userName || '').trim() || null, presentedAt: new Date() },
-    select: { id: true, presentedDate: true },
+  const open = lines.filter((l) => !l.matchedStatementLineId && !l.presentedDate);
+  if (!open.length) {
+    const allBank = lines.every((l) => l.matchedStatementLineId);
+    throw Object.assign(new Error(allBank ? 'This cheque is already presented (matched to the Bank Statement)' : 'This cheque is already presented'), { status: 409 });
+  }
+  const presentedDate = new Date(`${date}T00:00:00Z`);
+  const r = await prisma.accVoucherExpenseEntry.updateMany({
+    where: { id: { in: open.map((l) => l.id) }, presentedDate: null, matchedStatementLineId: null },
+    data: { presentedDate, presentedByName: String(userName || '').trim() || null, presentedAt: new Date() },
   });
+  return { id: entry.id, presentedDate, presentedLines: r.count, lines: lines.length };
 }
 
 async function unmarkChequePresented(id) {
-  const e = await loadChequeEntry(id);
-  if (e.matchedStatementLineId) throw Object.assign(new Error('Presented by the Bank Statement match — it can\'t be unticked here'), { status: 409 });
-  return prisma.accVoucherExpenseEntry.update({
-    where: { id: e.id },
+  const { entry, lines } = await loadChequeLines(id);
+  const bank = lines.filter((l) => l.matchedStatementLineId);
+  if (bank.length) {
+    const msg = lines.length === 1
+      ? 'Presented by the Bank Statement match — it can\'t be unticked here'
+      : `Cheque ${String(entry.chequeNo).trim()}: ${bank.length} of ${lines.length} lines are matched to the Bank Statement — unmatch them in Bank Reconciliation first`;
+    throw Object.assign(new Error(msg), { status: 409 });
+  }
+  const r = await prisma.accVoucherExpenseEntry.updateMany({
+    where: { id: { in: lines.map((l) => l.id) }, presentedDate: { not: null } },
     data: { presentedDate: null, presentedByName: null, presentedAt: null },
-    select: { id: true, presentedDate: true },
   });
+  return { id: entry.id, presentedDate: null, unpresentedLines: r.count, lines: lines.length };
 }
 
 async function confirmChequeMatch({ voucherExpenseEntryId, statementLineId }) {

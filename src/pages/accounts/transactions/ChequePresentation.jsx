@@ -16,6 +16,9 @@ import './ChequePresentation.scss';
 // matched to the Bank Statement is presented already and stays ticked.
 // Unpresented rows are coloured by cheque date: this month or later (red),
 // last month (blue), before that (purple).
+// One cheque = one row (owner, 2026-11-30): a cheque written for several
+// voucher lines shows once with the amounts added up; ticking or unticking
+// works on all its lines. Partly presented cheques count as unpresented.
 
 const API = `${API_BASE_URL}/api/accounts`;
 const PKT_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -52,6 +55,11 @@ function ageOf(chequeDate) {
   return 'older';
 }
 
+const linesText = (r) => (r.details || [])
+  .map((d) => `${d.voucherNo} · ${d.payeeName || '—'} · ${fmtAmt(d.amount)}${d.presented ? ` · presented${d.clearDate ? ` ${fmtDate(d.clearDate)}` : ''}${d.clearedBy === 'bank' ? ' (Bank)' : ''}` : ''}`)
+  .join('\n');
+const bankOnly = (r) => r.presented && r.clearedBy === 'bank';
+
 export default function ChequePresentation() {
   const { entityType } = useParams();
   const navigate = useNavigate();
@@ -87,15 +95,20 @@ export default function ChequePresentation() {
   }, [data.rows, find, show]);
 
   const tick = async (r) => {
-    if (r.clearedBy === 'bank') { toast('Presented by the Bank Statement match', { icon: 'ℹ️' }); return; }
+    if (bankOnly(r)) { toast('Presented by the Bank Statement match', { icon: 'ℹ️' }); return; }
     if (!r.presented) {
       setPresentDate(pktToday());
       setPresenting(r);
       return;
     }
+    if (r.bankLines > 0) {
+      toast.error(`Cheque ${r.chequeNo}: ${r.bankLines} of ${r.lines} lines are matched to the Bank Statement — unmatch them in Bank Reconciliation first`);
+      return;
+    }
+    const many = r.lines > 1 ? ` (all ${r.lines} lines)` : '';
     const ok = await confirmDialog({
       title: 'Untick this cheque?',
-      message: `Cheque ${r.chequeNo} — ${r.payeeName} — PKR ${fmtAmt(r.amount)} will go back to Unpresented (Clear Date ${fmtDate(r.clearDate)} removed).`,
+      message: `Cheque ${r.chequeNo} — ${r.payeeName} — PKR ${fmtAmt(r.amount)}${many} will go back to Unpresented (Clear Date ${fmtDate(r.clearDate)} removed).`,
       confirmLabel: 'Untick', danger: true,
     });
     if (!ok) return;
@@ -187,20 +200,32 @@ export default function ChequePresentation() {
                       <input
                         type="checkbox"
                         checked={r.presented}
-                        disabled={r.clearedBy === 'bank'}
+                        ref={(el) => { if (el) el.indeterminate = !!r.partial; }}
+                        disabled={bankOnly(r)}
                         onChange={() => tick(r)}
-                        title={r.clearedBy === 'bank' ? 'Presented by the Bank Statement match' : r.presented ? 'Untick to make it Unpresented' : 'Tick to mark presented'}
+                        title={bankOnly(r) ? 'Presented by the Bank Statement match'
+                          : r.partial ? `${r.presentedLines} of ${r.lines} lines presented — tick to present the rest`
+                            : r.presented ? 'Untick to make it Unpresented' : 'Tick to mark presented'}
                         aria-label={`Cheque ${r.chequeNo} presented`}
                       />
                     </td>
                     <td className="nowrap">{fmtDate(r.chequeDate)}</td>
-                    <td className="nowrap">{r.chequeNo}</td>
+                    <td className="nowrap">
+                      {r.chequeNo}
+                      {r.lines > 1 && <span className="cheques__lines" title={linesText(r)}>{r.lines} lines</span>}
+                    </td>
                     <td>{r.payeeName}</td>
                     <td className="nowrap muted">{r.voucherNo}</td>
                     <td className="drafts__td-amt">{fmtAmt(r.amount)}</td>
                     <td className="nowrap">
                       {r.clearDate ? fmtDate(r.clearDate) : ''}
-                      {r.clearedBy === 'bank' && <span className="cheques__bank">Bank</span>}
+                      {r.presented && r.clearedBy === 'bank' && <span className="cheques__bank">Bank</span>}
+                      {r.presented && r.clearedBy === 'mixed' && <span className="cheques__bank">Bank + manual</span>}
+                      {r.partial && (
+                        <span className="cheques__partial" title={linesText(r)}>
+                          Partly presented {r.presentedLines}/{r.lines}
+                        </span>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -226,6 +251,14 @@ export default function ChequePresentation() {
         {presenting && (
           <div className="cheques__dialog">
             <p>Cheque <b>{presenting.chequeNo}</b> — {presenting.payeeName} — PKR {fmtAmt(presenting.amount)}</p>
+            {presenting.partial ? (
+              <p className="cheques__dialog-note">
+                {presenting.lines - presenting.presentedLines} of {presenting.lines} lines are still unpresented
+                (PKR {fmtAmt(presenting.openAmount)}) — they will be marked presented.
+              </p>
+            ) : presenting.lines > 1 && (
+              <p className="cheques__dialog-note">All {presenting.lines} lines of this cheque will be marked presented.</p>
+            )}
             <label>
               <span>Present Date</span>
               <input type="date" value={presentDate} onChange={(e) => setPresentDate(e.target.value)} autoFocus />
