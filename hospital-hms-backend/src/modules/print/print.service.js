@@ -87,36 +87,61 @@ async function renderPng(html, target) {
   }
 }
 
-function run(cmd, args, extraEnv = null) {
+function run(cmd, args, extraEnv = null, timeoutMs = 90000) {
   return new Promise((resolve, reject) => {
-    const opts = { windowsHide: true, timeout: 90000, ...(extraEnv ? { env: { ...process.env, ...extraEnv } } : {}) };
+    const opts = { windowsHide: true, timeout: timeoutMs, ...(extraEnv ? { env: { ...process.env, ...extraEnv } } : {}) };
     execFile(cmd, args, opts, (err, stdout, stderr) => {
       // Never the command line in the message — it carries the counter's print password.
       if (err) {
         const said = String(stderr || stdout || '').trim().split('\n').pop();
-        return reject(fail(502, said || (err.killed ? 'Printer ne waqt pe jawab nahi diya' : 'Print nahi hua')));
+        const e = fail(502, said || (err.killed ? 'Printer ne waqt pe jawab nahi diya' : 'Print nahi hua'));
+        // print-image.ps1: 2 = failed before anything was sent (safe to try again).
+        e.exitCode = typeof err.code === 'number' ? err.code : null;
+        return reject(e);
       }
       resolve(String(stdout || ''));
     });
   });
 }
 
+// How long a job may sit in the printer's queue before it counts as stuck.
+const WAIT_SEC = { thermal: 25, normal: 45 };
+const newJobName = (target) => `HMS ${target} ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
 // cred: the counter's print user ({ host, user, password }) — the backend runs
 // as a Windows service (Session 0) that can't see credentials saved by
 // cmdkey, so each print first opens its own connection to the counter with
 // them (owner's server, 2026-11-27: "account is currently disabled" / jobs
 // stuck from the service, fine from a desktop session).
+//
+// Printed means printed (owner's server, 30-Nov-2026: 10 hours of slips said
+// "printed" while every job sat in the queue in error): print-image.ps1
+// follows the job until it leaves the queue, and fails — removing the job so
+// it can't block the queue — on an error or when it's stuck. A failure before
+// anything reached the queue (exit 2: printer not reachable yet) is tried once
+// more; one after (exit 1) is not, so a slip never prints twice.
 async function sendToPrinter({ png, widthMm, marginMm, a4 }, printer, target, cred = null) {
   const file = path.join(os.tmpdir(), `hms-print-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.png`);
   fs.writeFileSync(file, png);
   try {
     if (isWindows) {
-      await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', PS1,
+      const waitSec = WAIT_SEC[target] || 30;
+      const once = () => run('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', PS1,
         '-Image', file, '-Printer', printer, '-WidthMm', widthMm.toFixed(2), '-MarginMm', String(marginMm), '-PaperA4', a4 ? '1' : '0', '-Thermal', target === 'thermal' ? '1' : '0',
+        '-JobName', newJobName(target), '-WaitSec', String(waitSec),
         ...(cred ? ['-ShareHost', cred.host, '-ShareUser', cred.user] : [])],
         // The password goes in the environment, not on the command line (other
         // processes on the server can read a process's command line).
-        cred ? { HMS_SHARE_PASS: cred.password } : null);
+        cred ? { HMS_SHARE_PASS: cred.password } : null,
+        (waitSec + 45) * 1000);
+      try {
+        await once();
+      } catch (e) {
+        if (e.exitCode !== 2) throw e;
+        console.warn(`[print] ${printer}: ${e.message} — trying once more`);
+        await new Promise((r) => setTimeout(r, 1500));
+        await once();
+      }
     } else {
       // Dev PC (Mac / Linux): CUPS.
       await run('lp', ['-d', printer, '-o', 'fit-to-page', file]);
@@ -155,8 +180,16 @@ async function printDocs(ip, docs) {
     return { host: m ? m[1] : ip, user: d.printShareUser, password: d.printSharePassword };
   };
   for (const job of jobs) {
-    const image = await renderPng(job.html, job.target);
-    await sendToPrinter(image, job.printer, job.target, credFor(job.printer));
+    const started = Date.now();
+    try {
+      const image = await renderPng(job.html, job.target);
+      await sendToPrinter(image, job.printer, job.target, credFor(job.printer));
+      console.log(`[print] OK  ${ip} ${job.target} "${job.printer}" ${Date.now() - started}ms`);
+    } catch (e) {
+      // Every failure in the backend log (pm2 logs), and the screen says which printer.
+      console.error(`[print] FAIL ${ip} ${job.target} "${job.printer}" after ${Date.now() - started}ms: ${e.message}`);
+      throw fail(e.status || 502, `${TARGETS[job.target]} printer: ${e.message}`);
+    }
   }
   return { printed: jobs.length, printers: jobs.map((j) => j.printer) };
 }
