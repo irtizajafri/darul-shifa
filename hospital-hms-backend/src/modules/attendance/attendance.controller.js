@@ -5,15 +5,23 @@ const prisma = require('../../config/db');
 // ─── External API Mutex ───────────────────────────────────────────────────────
 // Intellitech API ek waqt sirf ek request handle kar sakti hai.
 // Yeh chain ensure karti hai ke requests ek ke baad ek jayen — koi logic change nahi.
+// Punch source (2026-11-30): attendance machine badli — punches ab ZKBio Time
+// se aati hain (zkbiotime.adapter.js, .env ZKBIO_*). Adapter wahi shape deta
+// hai jo Intellitech deti thi — { status, data: [{ enrollid, enrollId,
+// arrive_time "YYYY-MM-DD HH:MM:SS" PKT, arrive_date }] } — is liye pairing,
+// roster, reports, payslip aur WhatsApp waise hi chalte hain. Mutex wahi rakha.
+// Wapas Intellitech pe jana ho to neeche wali purani call uncomment karo.
+const zkbio = require('./zkbiotime.adapter');
 let _apiChain = Promise.resolve();
 function fetchExternalApi(body) {
-  const call = _apiChain.then(() =>
-    fetch('http://cloud.intellitech.com.pk:30565/API/Product/read.php?action=allempdaterange565', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    }).then(r => r.json())
-  );
+  const call = _apiChain.then(() => zkbio.fetchExternalApi(body));
+  // const call = _apiChain.then(() =>
+  //   fetch('http://cloud.intellitech.com.pk:30565/API/Product/read.php?action=allempdaterange565', {
+  //     method: 'POST',
+  //     headers: { 'Content-Type': 'application/json' },
+  //     body: JSON.stringify(body),
+  //   }).then(r => r.json())
+  // );
   _apiChain = call.catch(() => {});
   return call;
 }
