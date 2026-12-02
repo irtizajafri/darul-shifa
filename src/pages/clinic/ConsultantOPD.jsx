@@ -707,8 +707,10 @@ export default function ConsultantOPD() {
     // popup blocker to block, and no window.print() on the main window to freeze it.
     // Direct printing: the slip to this PC's thermal / normal printer, the
     // form to the normal one (printRelay — dialog if not set up).
+    // "Thermal & Save" prints the thermal slip only — no A4 form (owner,
+    // 2026-12-02); the form is printed from Reports → Form Reprint.
     const slipTarget = thermal ? 'thermal' : 'normal';
-    const w = openPrintWindow('width=420,height=680,left=60,top=60', { targets: [slipTarget, 'normal'] });
+    const w = openPrintWindow('width=420,height=680,left=60,top=60', { targets: [slipTarget, !thermal && 'normal'] });
     setBusy(true);
     try {
       const created = await createOpdVisit({
@@ -760,9 +762,9 @@ export default function ConsultantOPD() {
           : buildConsultantReceiptHtml({ visit, tokenNo, isDuplicate, barcodeDataUrl, printedBy });
         // CRF prints as its own separate print job in this SAME popup, right
         // after the slip's — see clinicalRecordPrintUtils's buildSequentialPrintHtml.
-        const crfDoc = buildCrfPrintDocument({ visit, consultantName, barcodeDataUrl, formTitle: `${departmentName.toUpperCase()} FORM` });
+        const crfDoc = thermal ? null : buildCrfPrintDocument({ visit, consultantName, barcodeDataUrl, formTitle: `${departmentName.toUpperCase()} FORM` });
         if (w.isServerPrint) {
-          w.serverPrint([{ html, target: slipTarget }, { html: crfDoc, target: 'normal' }], { fallbackHtml: buildSequentialPrintHtml(html, crfDoc) });
+          w.serverPrint([{ html, target: slipTarget }, crfDoc && { html: crfDoc, target: 'normal' }], { fallbackHtml: buildSequentialPrintHtml(html, crfDoc) });
         } else {
           w.document.write(buildSequentialPrintHtml(html, crfDoc));
           w.document.close();

@@ -160,9 +160,10 @@ ${bodyHtml}
 </html>`;
 }
 
-export function buildCrfPrintDocument({ visit, consultantName, barcodeDataUrl, formTitle }) {
+// `vitals` — optional, Form Reprint only (see ClinicalRecordPrintTemplate).
+export function buildCrfPrintDocument({ visit, consultantName, barcodeDataUrl, formTitle, vitals }) {
   const body = renderToStaticMarkup(
-    <ClinicalRecordPrintTemplate visit={visit} consultantName={consultantName} barcodeDataUrl={barcodeDataUrl} formTitle={formTitle} />
+    <ClinicalRecordPrintTemplate visit={visit} consultantName={consultantName} barcodeDataUrl={barcodeDataUrl} formTitle={formTitle} vitals={vitals} />
   );
   return wrapAsPrintDocument(body, CRF_CSS, formTitle || 'Clinical Record Form');
 }

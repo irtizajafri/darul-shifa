@@ -2197,6 +2197,36 @@ async function reprintOpdVisitBySerial(req, res, next) {
   }
 }
 
+// Form Reprint — Super Admin, or a user with Clinic → Reports → Form Reprint
+// ticked in User Management (same permission shape as actorOf above).
+async function canFormReprint(req) {
+  if (req.user?.isSuperAdmin || !req.user?.id) return true;
+  const c = (await permissionsOf(req.user.id))?.clinic;
+  const tabs = Array.isArray(c) ? (c.includes('reports') ? true : []) : c?.reports;
+  return tabs === true || (Array.isArray(tabs) && tabs.includes('form-reprint'));
+}
+
+async function getOpdFormReprint(req, res, next) {
+  try {
+    if (!(await canFormReprint(req))) return fail(res, 403, 'Form Reprint ki ijazat nahi — Super Admin se User Management me tick karwayein');
+    success(res, await service.getOpdFormReprint(req.params.serialNo));
+  } catch (err) {
+    if (err.status) return fail(res, err.status, err.message);
+    next(err);
+  }
+}
+
+async function saveOpdFormVitals(req, res, next) {
+  try {
+    if (!(await canFormReprint(req))) return fail(res, 403, 'Form Reprint ki ijazat nahi — Super Admin se User Management me tick karwayein');
+    const { name } = await actorOf(req);
+    success(res, await service.saveOpdFormVitals(req.body, name), 'Vitals saved');
+  } catch (err) {
+    if (err.status) return fail(res, err.status, err.message);
+    next(err);
+  }
+}
+
 async function getTodayOpdVisitsForCancel(req, res, next) {
   try { success(res, await service.getTodayOpdVisitsForCancel()); } catch (err) { next(err); }
 }
@@ -2965,6 +2995,8 @@ module.exports = {
   deletePanelEmployee,
   printOpdVisit,
   reprintOpdVisitBySerial,
+  getOpdFormReprint,
+  saveOpdFormVitals,
   getTodayOpdVisitsForCancel,
   searchOpdVisitsForCancel,
   getOpdVisitForCancel,

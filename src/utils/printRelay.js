@@ -263,11 +263,13 @@ export function printHtml(html, features = DEFAULT_FEATURES, targetWindow = null
 function testPageHtml(target, pc) {
   const when = new Date().toLocaleString('en-GB');
   const thermal = target === 'thermal';
-  const page = thermal ? '@page { size: 80mm auto; margin: 0; } body { width: 72mm; padding: 3mm; }'
-    : '@page { size: auto; margin: 0; } body { width: 148mm; padding: 6mm; }';
+  // Thermal: inside the left 72mm an 80mm printer actually prints (same as
+  // the thermal slip) — it used to sit 1–79mm and lose its right edge.
+  const page = thermal ? '@page { size: 80mm auto; margin: 0; } body { box-sizing: border-box; width: 72mm; padding: 3mm; margin: 0; }'
+    : '@page { size: auto; margin: 0; } body { width: 148mm; padding: 6mm; margin: 0 auto; }';
   return `<!DOCTYPE html><html><head><meta charset="UTF-8"/><title>Test print</title><style>
     ${page}
-    body { margin: 0 auto; font-family: Arial, Helvetica, sans-serif; color: #000; text-align: center; }
+    body { font-family: Arial, Helvetica, sans-serif; color: #000; text-align: center; }
     h1 { font-size: ${thermal ? 16 : 22}px; margin: 4px 0; letter-spacing: 1px; }
     .big { font-size: ${thermal ? 14 : 18}px; font-weight: 700; margin: 6px 0; padding: 4px 0; border-top: 1px dashed #000; border-bottom: 1px dashed #000; }
     p { font-size: ${thermal ? 11 : 13}px; margin: 3px 0; }

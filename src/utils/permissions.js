@@ -293,6 +293,7 @@ export const PERMISSIONS_MAP = {
         label: 'Reports',
         tabs: [
           { key: 'reprint',                         label: 'Reprint' },
+          { key: 'form-reprint',                    label: 'Form Reprint' },
           { key: 'departmental-performance',        label: 'Departmental Performance' },
           { key: 'doctor-departmental-performance', label: 'Doctor Departmental Performance' },
           { key: 'admission-wise',                  label: 'Admission Report' },

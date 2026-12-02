@@ -133,6 +133,9 @@ router.post('/opd', controller.createOpdVisit);
 router.post('/opd/:id/print', controller.printOpdVisit);
 router.get('/reprint/search', controller.searchForReprint);
 router.get('/opd/reprint/:serialNo', controller.reprintOpdVisitBySerial);
+// Form Reprint (Reports): a slip's A4 form + its saved vital signs.
+router.get('/opd/form-reprint/:serialNo', controller.getOpdFormReprint);
+router.put('/opd/form-reprint/vitals', controller.saveOpdFormVitals);
 router.get('/opd/cancel/today-list', controller.getTodayOpdVisitsForCancel);
 router.get('/opd/cancel/search', controller.searchOpdVisitsForCancel);
 router.get('/opd/cancel/antenatal/:id', controller.getAntenatalForCancel);

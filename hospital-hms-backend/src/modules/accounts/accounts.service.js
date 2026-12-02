@@ -1181,24 +1181,20 @@ async function getPayeeEntriesBySubAccount(subAccountId, entityType) {
       orderBy: { name: 'asc' },
     });
     const allDoctors = rows.map((d) => ({ id: d.id, name: d.name, code: d.code }));
-    // Same idea as vendor above — a doctor only belongs in the pay-list while
-    // they have at least one unpaid, non-Panel visit (mirrors the exact
-    // filter getConsultantVisits uses, so "shows in list" always means
-    // "clicking it shows something to pay").
-    const dueDoctorRows = await prisma.patientVisit.findMany({
-      where: { isPaid: false, paymentType: { not: 'Panel' }, doctor: { not: null } },
-      select: { doctor: true },
-      distinct: ['doctor'],
-    });
-    // Normalized keys (see payeeNameKey) — visit doctor names and ticked
-    // names can differ from the doctor master only by spacing/case.
-    const dueDoctorKeys = new Set(dueDoctorRows.map((r) => payeeNameKey(r.doctor)));
-    const dueDoctors = allDoctors.filter((d) => dueDoctorKeys.has(payeeNameKey(d.name)));
+    // Every active doctor is offered, like vendors above (owner, 2026-12-02).
+    // The old list kept only doctors with an unpaid PatientVisit, but the
+    // popup (getConsultantVisits) also pays today's OPD (ClinicOpdVisitDoctor)
+    // and Antenatal, so doctors due only there went missing from the list.
+    // The popup still shows only what's unpaid (and not held in a Draft), and
+    // a doctor line can't be saved without visits picked from it
+    // (VoucherExpenseForm), so a doctor with nothing due can't be paid.
+    // Ticked names: normalized keys (see payeeNameKey) — they can differ from
+    // the doctor master only by spacing/case.
     const checkedKeys = new Set(checkedNames.map(payeeNameKey));
     const filteredEntries = checkedNames.length > 0
-      ? dueDoctors.filter((d) => checkedKeys.has(payeeNameKey(d.name)))
-      : dueDoctors;
-    return { type: 'doctor', headName: head.name, headId: head.id, entries: filteredEntries, allEntries: dueDoctors, checkedNames };
+      ? allDoctors.filter((d) => checkedKeys.has(payeeNameKey(d.name)))
+      : allDoctors;
+    return { type: 'doctor', headName: head.name, headId: head.id, entries: filteredEntries, allEntries: allDoctors, checkedNames };
   }
 
   if (head.sourceType === 'inventory') {

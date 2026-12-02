@@ -113,6 +113,7 @@ import DischargeCertificateReport from '../pages/clinic/reports/DischargeCertifi
 import AntenatalReportFilter from '../pages/clinic/reports/AntenatalReportFilter';
 import AntenatalReport from '../pages/clinic/reports/AntenatalReport';
 import ReprintFilter from '../pages/clinic/reports/ReprintFilter';
+import FormReprint from '../pages/clinic/reports/FormReprint';
 import PanelReprint from '../pages/clinic/panels/PanelReprint';
 import ConsultantWiseFilter from '../pages/clinic/reports/ConsultantWiseFilter';
 import ConsultantWiseReport from '../pages/clinic/reports/ConsultantWiseReport';
@@ -462,6 +463,7 @@ export default function ProtectedRoutes() {
       <Route path="clinic/reports/death-certificate"              element={<PermissionGuard module="clinic" subModule="reports" tab="death-certificate"><DeathCertificateFilter /></PermissionGuard>} />
       <Route path="clinic/reports/death-certificate/view"         element={<PermissionGuard module="clinic" subModule="reports"><DeathCertificateReport /></PermissionGuard>} />
       <Route path="clinic/reports/reprint"                        element={<PermissionGuard module="clinic" subModule="reports" tab="reprint"><ReprintFilter /></PermissionGuard>} />
+      <Route path="clinic/reports/form-reprint"                   element={<PermissionGuard module="clinic" subModule="reports" tab="form-reprint"><FormReprint /></PermissionGuard>} />
       <Route path="clinic/reports/discharge-certificate"          element={<PermissionGuard module="clinic" subModule="reports" tab="discharge-certificate"><DischargeCertificateFilter /></PermissionGuard>} />
       <Route path="clinic/reports/discharge-certificate/view"     element={<PermissionGuard module="clinic" subModule="reports"><DischargeCertificateReport /></PermissionGuard>} />
       <Route path="clinic/reports/antenatal"                      element={<PermissionGuard module="clinic" subModule="reports" tab="antenatal"><AntenatalReportFilter /></PermissionGuard>} />

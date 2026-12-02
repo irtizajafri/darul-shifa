@@ -734,8 +734,10 @@ export default function GeneralOPD({ departmentName = 'General OPD', layout = 'd
     if (rightDoctors.length === 0) { toast.error('Kam az kam ek doctor/test select karo — bina selection ke slip nahi banegi'); return; }
     // Direct printing: the slip to this PC's thermal / normal printer, an
     // ECG / CRF form to the normal one (printRelay — dialog if not set up).
-    const needsForm = (departmentName === 'Miscellaneous' && rightDoctors.some(r => normDeptName(r.subDept?.name) === 'ecg'))
-      || CRF_DEPTS.includes(departmentName);
+    // "Thermal & Save" prints the thermal slip only — no A4 form (owner,
+    // 2026-12-02); the form is printed from Reports → Form Reprint.
+    const needsForm = !thermal && ((departmentName === 'Miscellaneous' && rightDoctors.some(r => normDeptName(r.subDept?.name) === 'ecg'))
+      || CRF_DEPTS.includes(departmentName));
     const slipTarget = thermal ? 'thermal' : 'normal';
     const w = openPrintWindow('width=420,height=680', { targets: [slipTarget, needsForm && 'normal'] });
     setBusy(true);
@@ -799,8 +801,11 @@ export default function GeneralOPD({ departmentName = 'General OPD', layout = 'd
         // two distinct prints/dialogs like before, but never a second popup,
         // never a window.print() on the main window, and the window stays
         // open afterward instead of closing itself.
+        // Thermal: the slip alone (no A4 form, see needsForm above).
         let extraDoc = null;
-        if (isEcg) {
+        if (thermal) {
+          extraDoc = null;
+        } else if (isEcg) {
           extraDoc = buildEcgPrintDocument({ visit, barcodeDataUrl, printedBy });
         } else if (CRF_DEPTS.includes(departmentName)) {
           extraDoc = buildCrfPrintDocument({ visit, consultantName, barcodeDataUrl, formTitle: `${departmentName.toUpperCase()} FORM` });

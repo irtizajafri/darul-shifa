@@ -2122,6 +2122,109 @@ async function reprintOpdVisitBySerial(serialNo) {
   throw Object.assign(new Error('Is Slip # ka koi record nahi mila (na naye system mein, na Patients List mein)'), { status: 404 });
 }
 
+// ─── Form Reprint (Reports → Form Reprint, owner 2026-12-02) ─────────────────
+// Only a slip's A4 form is reprinted (Clinical Record Form / Emergency Form /
+// ECG Report), never the slip — so the slip is looked up the same way as
+// reprintOpdVisitBySerial but nothing is changed (no print count). Any
+// department, cancelled or not, new system or Patients List. Optional vital
+// signs are kept per slip (ClinicOpdFormVitals, migration 090) and print on
+// the form's VITAL SIGNS lines.
+const FORM_VITAL_FIELDS = ['bloodPressure', 'pulseRate', 'temperature', 'weight', 'respiratoryRate', 'spo2'];
+const FORM_VITAL_LABEL = {
+  bloodPressure: 'Blood Pressure', pulseRate: 'Pulse Rate', temperature: 'Temperature',
+  weight: 'Weight', respiratoryRate: 'Respiratory Rate', spo2: 'SpO2',
+};
+const VITAL_BP_RE = /^\d{2,3}\s*\/\s*\d{2,3}$/;
+const VITAL_NUM_RE = /^\d{1,3}(\.\d{1,2})?$/;
+
+function formVitalsOf(row) {
+  if (!row) return null;
+  const out = {};
+  for (const k of FORM_VITAL_FIELDS) out[k] = row[k] || '';
+  return { ...out, updatedByName: row.updatedByName || null, updatedAt: row.updatedAt };
+}
+
+async function getOpdFormReprint(serialNo) {
+  const no = String(serialNo || '').trim();
+  if (!no) throw Object.assign(new Error('Slip # likhein'), { status: 400 });
+
+  const [idRow] = await prisma.$queryRaw`SELECT id FROM "ClinicOpdVisit" WHERE LOWER(TRIM("serialNo")) = LOWER(${no}) LIMIT 1`;
+  if (idRow) {
+    const visit = await prisma.clinicOpdVisit.findUnique({
+      where: { id: idRow.id },
+      include: {
+        doctors: {
+          include: {
+            doctor: { include: { staffCategory: { select: { name: true } } } },
+            subDept: { select: { id: true, name: true } },
+          },
+        },
+      },
+    });
+    const vitals = await prisma.clinicOpdFormVitals.findUnique({ where: { opdVisitId: visit.id } });
+    return { source: 'opd', visitId: visit.id, visit, vitals: formVitalsOf(vitals) };
+  }
+
+  const pvSerial = Number(no);
+  if (Number.isInteger(pvSerial) && pvSerial > 0 && pvSerial <= 2147483647) {
+    const pv = await prisma.patientVisit.findFirst({ where: { serialNo: pvSerial } });
+    if (pv) {
+      const dateStr = pv.visitDate.toISOString().slice(0, 10);
+      const createdAt = pv.visitTime ? new Date(`${dateStr}T${pv.visitTime}:00`) : pv.visitDate;
+      const visit = {
+        serialNo:    String(pv.serialNo),
+        department:  pv.department || '',
+        status:      'active',
+        patientName: pv.patientName,
+        mrNo: null, phoneNo: '', age: null, ageMonths: 0, ageDays: 0,
+        createdAt,
+        referredBy:  '',
+        totalAmount: Number(pv.received || 0) + Number(pv.discount || 0) + Number(pv.balance || 0),
+        discount:    Number(pv.discount) || 0,
+        receive:     Number(pv.received) || 0,
+        doctors: [{
+          doctor:  { name: pv.doctor || '' },
+          subDept: { name: pv.subDepartment || pv.department || '' },
+        }],
+      };
+      const vitals = await prisma.clinicOpdFormVitals.findUnique({ where: { patientVisitId: pv.id } });
+      return { source: 'patientVisit', visitId: pv.id, visit, vitals: formVitalsOf(vitals) };
+    }
+  }
+
+  throw Object.assign(new Error('Is Slip # ka koi record nahi mila (na naye system mein, na Patients List mein)'), { status: 404 });
+}
+
+// body: { source: 'opd' | 'patientVisit', visitId, vitals: { bloodPressure, … } }
+async function saveOpdFormVitals(body, updatedByName) {
+  const source = body?.source === 'opd' || body?.source === 'patientVisit' ? body.source : null;
+  const visitId = Number(body?.visitId);
+  if (!source || !Number.isInteger(visitId) || visitId <= 0) throw Object.assign(new Error('Slip sahi nahi — dobara Slip # daal kar kholein'), { status: 400 });
+
+  const data = {};
+  for (const k of FORM_VITAL_FIELDS) {
+    const v = String(body?.vitals?.[k] ?? '').trim();
+    if (v && !(k === 'bloodPressure' ? VITAL_BP_RE : VITAL_NUM_RE).test(v)) {
+      throw Object.assign(new Error(`${FORM_VITAL_LABEL[k]}: ${k === 'bloodPressure' ? '120/80 jaisa likhein' : 'sirf number likhein (jaise 98.6)'}`), { status: 400 });
+    }
+    data[k] = v ? (k === 'bloodPressure' ? v.replace(/\s*\/\s*/, '/') : v) : null;
+  }
+
+  const key = source === 'opd' ? { opdVisitId: visitId } : { patientVisitId: visitId };
+  const slip = source === 'opd'
+    ? await prisma.clinicOpdVisit.findUnique({ where: { id: visitId }, select: { id: true } })
+    : await prisma.patientVisit.findUnique({ where: { id: visitId }, select: { id: true } });
+  if (!slip) throw Object.assign(new Error('Slip nahi mili'), { status: 404 });
+
+  const existing = await prisma.clinicOpdFormVitals.findUnique({ where: key });
+  // Nothing typed and nothing saved before: no empty row.
+  if (!existing && FORM_VITAL_FIELDS.every((k) => data[k] === null)) return null;
+  const row = existing
+    ? await prisma.clinicOpdFormVitals.update({ where: key, data: { ...data, updatedByName: updatedByName || null } })
+    : await prisma.clinicOpdFormVitals.create({ data: { ...key, ...data, updatedByName: updatedByName || null } });
+  return formVitalsOf(row);
+}
+
 // ─── Admission ────────────────────────────────────────────────────────────────
 
 async function getAdmissions() {
@@ -14298,6 +14401,8 @@ module.exports = {
   getOpdVisits,
   printOpdVisit,
   reprintOpdVisitBySerial,
+  getOpdFormReprint,
+  saveOpdFormVitals,
   getTodayOpdVisitsForCancel,
   searchOpdVisitsForCancel,
   getOpdVisitForCancel,

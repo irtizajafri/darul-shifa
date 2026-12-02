@@ -44,7 +44,10 @@ const US_RIGHT = ['Obstetric', 'TVS'];
 // Exact replica of the hospital's paper "Consultant Form" (patient info,
 // vitals, and checkbox-driven investigation lists on the left; symptoms,
 // diagnosis and a ruled prescription pad on the right).
-export function ClinicalRecordPrintTemplate({ visit, consultantName, barcodeDataUrl, formTitle }) {
+// `vitals` (optional) — only Reports → Form Reprint passes it: the saved
+// vital signs print on the VITAL SIGNS lines. The OPD screens never pass it,
+// so their form keeps blank lines.
+export function ClinicalRecordPrintTemplate({ visit, consultantName, barcodeDataUrl, formTitle, vitals }) {
   if (!visit) return null;
 
   const now = visit.createdAt ? new Date(visit.createdAt) : new Date();
@@ -99,12 +102,12 @@ export function ClinicalRecordPrintTemplate({ visit, consultantName, barcodeData
           <div className="copd-crf-box">
             <div className="copd-crf-box-hdr">VITAL SIGNS</div>
             <div className="copd-crf-box-body copd-crf-vitals">
-              <div>Blood Pressure <span className="copd-crf-dln copd-crf-dln--vit" /> mmHg</div>
-              <div>Pulse Rate <span className="copd-crf-dln copd-crf-dln--vit" /> bpm</div>
-              <div>Temperature <span className="copd-crf-dln copd-crf-dln--vit" /> °F</div>
-              <div>Weight <span className="copd-crf-dln copd-crf-dln--vit" /> kg</div>
-              <div>Respiratory Rate <span className="copd-crf-dln copd-crf-dln--vit" /> /min</div>
-              <div>SpO<sub>2</sub> <span className="copd-crf-dln copd-crf-dln--vit" /> %</div>
+              <div>Blood Pressure <span className="copd-crf-dln copd-crf-dln--vit">{vitals?.bloodPressure || null}</span> mmHg</div>
+              <div>Pulse Rate <span className="copd-crf-dln copd-crf-dln--vit">{vitals?.pulseRate || null}</span> bpm</div>
+              <div>Temperature <span className="copd-crf-dln copd-crf-dln--vit">{vitals?.temperature || null}</span> °F</div>
+              <div>Weight <span className="copd-crf-dln copd-crf-dln--vit">{vitals?.weight || null}</span> kg</div>
+              <div>Respiratory Rate <span className="copd-crf-dln copd-crf-dln--vit">{vitals?.respiratoryRate || null}</span> /min</div>
+              <div>SpO<sub>2</sub> <span className="copd-crf-dln copd-crf-dln--vit">{vitals?.spo2 || null}</span> %</div>
             </div>
           </div>
 

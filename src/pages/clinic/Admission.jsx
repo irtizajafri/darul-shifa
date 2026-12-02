@@ -8,9 +8,9 @@ import { useAuthStore } from '../../store/useAuthStore';
 import ClinicMenuBar from '../../components/clinic/ClinicMenuBar';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import { panelRelation } from './panelRelation';
-import { buildAdmissionPaymentReceiptHtml } from './admissionReceivingReceiptUtils';
 import { buildAdmissionFormPrintHtml } from './admissionFormPrintUtils';
-import { buildSequentialPrintHtml } from './clinicalRecordPrintUtils';
+import { buildAdmissionDepositSlipHtml } from './admissionDepositSlip';
+import AdmissionPrintViewer from './AdmissionPrintViewer';
 import { validatePhoneNo, validateAge, validateAdmissionNo } from './opdValidation';
 import { handleSlipKeys } from '../../utils/keyboardNav';
 import './Admission.scss';
@@ -435,6 +435,8 @@ export default function Admission() {
   const [numKey, setNumKey] = useState(0); // bumps after a save — the auto Slip # / Admission # fields show the next numbers
   const [availableBeds, setAvailableBeds] = useState([]);
   const [saving, setSaving] = useState(false);
+  // After save: the deposit slip (A6) + Admission Form (A4) viewer.
+  const [printViewer, setPrintViewer] = useState(null);
   const [showEmpModal, setShowEmpModal] = useState(false);
   const [showPanelModal, setShowPanelModal] = useState(false);
   const [showArrivedSlipModal, setShowArrivedSlipModal] = useState(false);
@@ -742,38 +744,6 @@ export default function Admission() {
     }
   }
 
-  // Advance payment slip (same format as Receiving against Admission) — printed
-  // alongside the Admission Form itself, not stored as a separate payment row
-  // (the advance already counts once via ClinicAdmission.advancePayment in
-  // Revenue Dashboard / Patients List — a duplicate ledger row would double it).
-  // Returns the built HTML (or null if there's no advance to print) instead of
-  // opening its own popup — handleSaveAndPrint below combines it with the
-  // Admission Form into ONE popup (see buildSequentialPrintHtml) since a
-  // second popup opened after an await gets silently blocked by Chrome.
-  function buildAdvanceSlipHtml(created) {
-    const advAmt = parseFloat(form.advancePayment || 0);
-    if (!(advAmt > 0)) return null;
-
-    const serial = created.serialNo || form.serialNo;
-    const canvas = document.createElement('canvas');
-    JsBarcode(canvas, serial, { format: 'CODE128', width: 2, height: 48, displayValue: true, fontSize: 11, margin: 4 });
-    const slipBarcodeDataUrl = canvas.toDataURL('image/png');
-
-    return buildAdmissionPaymentReceiptHtml({
-      // The advance is paid the patient category's way (CC / JazzCash), not always cash.
-      payment: { serialNo: serial, amount: advAmt, paymentType: ['cc', 'jazzcash'].includes(form.patientCategory) ? form.patientCategory : 'cash', receivedAt: created.createdAt || new Date() },
-      admission: {
-        admissionNo: created.admissionNo || form.admissionNo,
-        patientTitle: created.patientTitle || form.patientTitle,
-        patientName: created.patientName || form.patientName,
-        createdAt: created.createdAt || new Date(),
-      },
-      printedBy,
-      barcodeDataUrl: slipBarcodeDataUrl,
-      isDuplicate: false,
-    });
-  }
-
   async function handleSaveAndPrint() {
     // Blank Admission # = the server gives the next one (auto numbering);
     // only the Super Admin can type one.
@@ -783,8 +753,6 @@ export default function Admission() {
     if (!form.patientName.trim()) return toast.error('Patient Name is required');
     const formErr = validateAdmissionForm(form);
     if (formErr) return toast.error(formErr);
-    // Print window opened on the click, before the save (popup blockers).
-    const w = openPrintWindow('width=900,height=1000');
     setSaving(true);
     try {
       const created = await createAdmission({ ...form, referralPatient: form.referralPatient === 'yes', createdByUserId: user?.id ?? null, createdByName: printedBy });
@@ -801,10 +769,13 @@ export default function Admission() {
         } catch { savedBarcode = ''; }
       }
 
-      // Advance slip (if any) + Admission Form print as two separate,
-      // sequential print jobs in ONE popup — never window.print() on the
-      // main window (that used to freeze the whole app on Windows).
-      const advanceHtml = buildAdvanceSlipHtml(created);
+      // Deposit slip (A6, OPD slip design — even when the advance is 0) and
+      // the Admission Form open together in the print viewer; each prints on
+      // its own from there (owner, 2026-12-02). The advance itself is not a
+      // separate payment row (it counts once via ClinicAdmission.advancePayment
+      // in Revenue Dashboard / Patients List — a duplicate row would double it).
+      const consultant = doctors.find((d) => String(d.id) === String(form.consultantId)) || null;
+      const slipHtml = buildAdmissionDepositSlipHtml({ created, form: savedForm, consultant, printedBy });
       // Just saved — the user printing IS the one who generated it; the only
       // payment so far is the advance, under its own Slip #.
       const advAmt = parseFloat(form.advancePayment || 0);
@@ -814,17 +785,19 @@ export default function Admission() {
         payments: advAmt > 0 ? [{ date: created.createdAt || new Date(), amount: advAmt, slipNo: created.serialNo || form.serialNo || '' }] : [],
       };
       const admissionHtml = buildAdmissionFormPrintHtml({ form: savedForm, doctors, roomCategories, availableBeds, isDuplicate: false, barcodeDataUrl: savedBarcode, record });
-      const primary = advanceHtml || admissionHtml;
-      const extra = advanceHtml ? admissionHtml : null;
-      w.document.write(buildSequentialPrintHtml(primary, extra));
-      w.document.close();
+      setPrintViewer({
+        title: `Admission # ${savedForm.admissionNo || ''} — ${savedForm.patientName || ''}`,
+        docs: [
+          { key: 'slip', label: 'Deposit Slip (A6)', short: 'Slip', size: 'a6', html: slipHtml },
+          { key: 'form', label: 'Admission Form (A4)', short: 'Form', size: 'a4', html: admissionHtml },
+        ],
+      });
 
       setForm(EMPTY);
       setAvailableBeds([]);
       // Serial No auto-fill temporarily disabled — see note above.
       // fetchNextSerialNo().then(s => setForm(f => ({ ...f, serialNo: s }))).catch(() => {});
     } catch (err) {
-      if (!w.filled) w.close();
       toast.error(err.message || 'Failed to save admission');
     } finally {
       setSaving(false);
@@ -833,6 +806,9 @@ export default function Admission() {
 
   return (
     <>
+      {printViewer && (
+        <AdmissionPrintViewer title={printViewer.title} docs={printViewer.docs} onClose={() => setPrintViewer(null)} />
+      )}
       {showEmpModal && (
         <EmployeeModal searchEmployees={searchEmployees} onSelect={handleEmpSelect} onClose={() => setShowEmpModal(false)} />
       )}

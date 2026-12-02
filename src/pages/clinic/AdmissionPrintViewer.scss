@@ -1,0 +1,133 @@
+// Admission print viewer — deposit slip (A6) + Admission Form (A4), each
+// previewed and printed on its own.
+
+.apv-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(15, 23, 42, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.apv {
+  background: #eef2f7;
+  border: 1px solid #94a3b8;
+  border-radius: 6px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+  width: min(900px, 100%);
+  max-height: calc(100vh - 32px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  outline: none; // focused on open (keyboard), no ring around the whole box
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: linear-gradient(180deg, #2b5797, #1a3c6e);
+    color: #fff;
+    font-size: 0.85rem;
+    font-weight: 600;
+    padding: 8px 12px;
+  }
+
+  &__x {
+    background: transparent;
+    border: 0;
+    color: #fff;
+    cursor: pointer;
+    display: inline-flex;
+    padding: 2px;
+    border-radius: 3px;
+    &:hover { background: rgba(255, 255, 255, 0.15); }
+    &:focus-visible { outline: 2px solid #fff; }
+  }
+
+  &__tabs {
+    display: flex;
+    gap: 6px;
+    padding: 10px 12px 0;
+    border-bottom: 1px solid #cbd5e1;
+  }
+
+  &__tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border: 1px solid #cbd5e1;
+    border-bottom: 0;
+    border-radius: 5px 5px 0 0;
+    background: #f8fafc;
+    color: #334155;
+    font-size: 0.82rem;
+    font-weight: 600;
+    padding: 7px 14px;
+    cursor: pointer;
+    margin-bottom: -1px;
+
+    &--on { background: #fff; color: #1a3c6e; border-color: #94a3b8; }
+    &:focus-visible { outline: 2px solid #3b82f6; outline-offset: 1px; }
+  }
+
+  &__sent {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: #15803d;
+    background: #dcfce7;
+    border-radius: 999px;
+    padding: 1px 7px;
+  }
+
+  &__preview {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    background: #fff;
+    padding: 12px;
+    display: flex;
+    justify-content: center;
+  }
+
+  &__frame {
+    border: 1px solid #e2e8f0;
+    background: #fff;
+    flex: none;
+    max-width: 100%;
+
+    &--a6 { width: 600px; height: 440px; }
+    &--a4 { width: 820px; height: min(1100px, calc(100vh - 220px)); }
+  }
+
+  &__foot {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 10px 12px;
+    border-top: 1px solid #cbd5e1;
+  }
+
+  &__btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border-radius: 4px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    padding: 7px 14px;
+    cursor: pointer;
+    border: 1px solid transparent;
+
+    &--print { background: #1a3c6e; color: #fff; &:hover { background: #15305a; } }
+    &--close { background: #f1f5f9; color: #1e293b; border-color: #cbd5e1; &:hover { background: #e2e8f0; } }
+    &:focus-visible { outline: 2px solid #3b82f6; outline-offset: 1px; }
+  }
+}

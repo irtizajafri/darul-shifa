@@ -1080,6 +1080,25 @@ model ClinicOpdVisit {
   @@index([createdAt])
 }
 
+// Vital signs written on a reprinted OPD form (Clinic → Reports → Form
+// Reprint, migration 090). One row per slip: a new-system slip
+// (opdVisitId → ClinicOpdVisit) or an old imported one (patientVisitId →
+// PatientVisit), never both. Values kept as typed; all optional.
+model ClinicOpdFormVitals {
+  id              Int      @id @default(autoincrement())
+  opdVisitId      Int?     @unique
+  patientVisitId  Int?     @unique
+  bloodPressure   String?
+  pulseRate       String?
+  temperature     String?
+  weight          String?
+  respiratoryRate String?
+  spo2            String?
+  updatedByName   String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @default(now()) @updatedAt
+}
+
 // Dated record of a later balance top-up collected against an already-created
 // OPD slip (clinic/transactions/receive-balance-slip) — the slip's own
 // `receive` field still gets the amount added (so "balance owed" stays

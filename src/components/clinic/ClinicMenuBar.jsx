@@ -122,6 +122,7 @@ const menuItems = [
     label: 'Report',
     items: [
       { label: 'Reprint',                          path: '/clinic/reports/reprint',                          perm: { sub: 'reports', tab: 'reprint' } },
+      { label: 'Form Reprint',                     path: '/clinic/reports/form-reprint',                     perm: { sub: 'reports', tab: 'form-reprint' } },
       { label: 'Departmental Performance',          path: '/clinic/reports/department-performance',           perm: { sub: 'reports', tab: 'departmental-performance' } },
       { label: 'Doctor Departmental Performance',   path: '/clinic/reports/doctor-departmental-performance',  perm: { sub: 'reports', tab: 'doctor-departmental-performance' } },
       { label: 'Admission Report',                  path: '/clinic/reports/admission-wise',                   perm: { sub: 'reports', tab: 'admission-wise' } },

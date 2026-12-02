@@ -106,7 +106,11 @@ export function buildThermalReceiptHtml({ visit, tokenNo, isDuplicate, barcodeDa
 
   @media print {
     @page { size: 80mm auto; margin: 0; }
-    html, body { margin:0; padding:2mm 3mm; }
+    /* An 80mm printer's head prints only the left 72mm of the roll — the
+       slip used to run to ~74mm and lost its right edge (owner, 2026-12-02).
+       Kept inside 72mm from the left: text 3mm–69mm. */
+    html { margin:0; padding:0; }
+    body { margin:0; width:72mm; padding:2mm 3mm; }
   }
 </style>
 </head>

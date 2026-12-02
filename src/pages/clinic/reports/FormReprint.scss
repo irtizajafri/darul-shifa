@@ -1,0 +1,92 @@
+// Reports → Form Reprint — sits on ReprintFilter.scss (rpf-*); only the
+// slip summary and the vital-signs block are its own.
+
+.frp-window { width: min(560px, calc(100vw - 32px)); }
+
+.frp-hint {
+  margin: 0;
+  font-size: 0.78rem;
+  color: #475569;
+}
+
+.frp-info {
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #fff;
+  padding: 10px 14px;
+
+  &__form {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #1a3c6e;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin-bottom: 6px;
+  }
+
+  dl {
+    display: grid;
+    grid-template-columns: 90px 1fr;
+    gap: 3px 10px;
+    margin: 0;
+    font-size: 0.82rem;
+  }
+  dt { color: #64748b; }
+  dd { margin: 0; color: #0f172a; font-weight: 600; overflow-wrap: anywhere; }
+}
+
+.frp-vitals {
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #fff;
+  padding: 8px 14px 10px;
+  margin: 0;
+  min-width: 0; // a fieldset is min-content wide by default — it overflowed the window
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+
+  legend {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #1e293b;
+    padding: 0 4px;
+    span { font-weight: 400; color: #64748b; }
+  }
+}
+
+.frp-vital {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  color: #1e293b;
+
+  &__label { flex: 0 0 96px; }
+  &__unit { flex: 0 0 32px; color: #64748b; font-size: 0.75rem; }
+
+  input {
+    flex: 1 1 0;
+    width: 0;
+    min-width: 0;
+    border: 1px solid #94a3b8;
+    border-radius: 3px;
+    padding: 4px 6px;
+    font-size: 0.85rem;
+    font-variant-numeric: tabular-nums;
+    background: #fff;
+    outline: none;
+    &:focus { border-color: #3b82f6; }
+  }
+}
+
+.frp-saved {
+  grid-column: 1 / -1;
+  margin: 2px 0 0;
+  font-size: 0.72rem;
+  color: #64748b;
+}
+
+@media (max-width: 520px) {
+  .frp-vitals { grid-template-columns: 1fr; }
+}
