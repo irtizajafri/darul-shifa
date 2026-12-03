@@ -65,6 +65,19 @@
     color: #334155;
     border-bottom: 1px solid #f1f5f9;
 
+    // Five parts of Total Cash (2026-12-03): lighter, indented; their total bold.
+    &.ho-summary-row--part {
+      padding: 0.25rem 0 0.25rem 0.75rem;
+      font-size: 0.8rem;
+      color: #475569;
+      font-variant-numeric: tabular-nums;
+    }
+    &.ho-summary-row--total {
+      font-weight: 700;
+      color: #0f172a;
+      font-variant-numeric: tabular-nums;
+    }
+
     &.ho-net {
       font-weight: 700;
       font-size: 0.95rem;
@@ -172,6 +185,15 @@
     font-size: 0.72rem;
     color: #94a3b8;
     margin: 0.6rem 0 0;
+
+    // Cash nobody is recorded against — must stand out, not be missed.
+    &.ho-hint--warn {
+      color: #92400e;
+      background: #fef3c7;
+      border: 1px solid #fcd34d;
+      border-radius: 4px;
+      padding: 0.4rem 0.6rem;
+    }
   }
 
   .ho-denom-table input {

@@ -8,7 +8,9 @@ import { buildReceiptHtml } from './receiptUtils';
 //
 // created — the saved ClinicAdmission (numbers the server gave on save);
 // form    — the Admission screen's form; consultant — the picked doctor.
-export function buildAdmissionDepositSlipHtml({ created, form, consultant, printedBy }) {
+// Reprint (Reports → Reprint, Slip #) passes the saved admission as both
+// `created` and `form` (same field names) and isDuplicate: true.
+export function buildAdmissionDepositSlipHtml({ created, form, consultant, printedBy, isDuplicate = false }) {
   const advance = Math.max(0, parseFloat(form.advancePayment || 0) || 0);
   const serialNo = String(created?.serialNo || form.serialNo || '').trim();
   const admissionNo = String(created?.admissionNo || form.admissionNo || '').trim();
@@ -33,6 +35,8 @@ export function buildAdmissionDepositSlipHtml({ created, form, consultant, print
     ageMonths: num(form.ageMonths) || 0,
     ageDays: num(form.ageDays) || 0,
     createdAt: created?.createdAt || new Date(),
+    // On a reprint (DUPLICATE) the slip also names who made the admission.
+    createdByName: created?.createdByName || '',
     referredBy: form.referredBy || '',
     // The slip's own "Admission #" line (shown when these three are set).
     admitPatient: true,
@@ -53,6 +57,6 @@ export function buildAdmissionDepositSlipHtml({ created, form, consultant, print
     paymentType: ['cc', 'jazzcash', 'panel'].includes(form.patientCategory) ? form.patientCategory : 'cash',
   };
 
-  return buildReceiptHtml({ visit, tokenNo: 0, isDuplicate: false, barcodeDataUrl, printedBy })
+  return buildReceiptHtml({ visit, tokenNo: 0, isDuplicate: !!isDuplicate, barcodeDataUrl, printedBy })
     .replace(/<title>[^<]*<\/title>/, `<title>Admission Deposit - ${serialNo}</title>`);
 }

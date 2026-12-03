@@ -12,12 +12,15 @@ const { permissionsOf } = require('../../middleware/accountsBook.middleware');
 async function actorOf(req) {
   const isSuperAdmin = Boolean(req.user?.isSuperAdmin);
   const name = req.user?.name || req.user?.email || null;
-  if (isSuperAdmin || !req.user?.id) return { isSuperAdmin, name, canReserve: isSuperAdmin, canUseReserved: isSuperAdmin };
+  // Who is taking money — saved on each receipt (migration 091) so the
+  // Cashier Handover can count it on that cashier.
+  const userId = req.user?.id != null ? String(req.user.id) : null;
+  if (isSuperAdmin || !req.user?.id) return { isSuperAdmin, name, userId, canReserve: isSuperAdmin, canUseReserved: isSuperAdmin };
   const perms = await permissionsOf(req.user.id);
   const c = perms?.clinic;
   const tabs = Array.isArray(c) ? (c.includes('transactions') ? true : []) : c?.transactions;
   const has = (tab) => tabs === true || (Array.isArray(tabs) && tabs.includes(tab));
-  return { isSuperAdmin, name, canReserve: has('reserved-numbers'), canUseReserved: has('reserved-numbers-use') };
+  return { isSuperAdmin, name, userId, canReserve: has('reserved-numbers'), canUseReserved: has('reserved-numbers-use') };
 }
 
 // ─── Department ───────────────────────────────────────────────────────────────
@@ -2206,6 +2209,16 @@ async function canFormReprint(req) {
   return tabs === true || (Array.isArray(tabs) && tabs.includes('form-reprint'));
 }
 
+// Receive Balance Slip receipt — printed right after the balance is taken.
+async function getBalancePaymentForPrint(req, res, next) {
+  try {
+    success(res, await service.getBalancePaymentForPrint(req.params.id));
+  } catch (err) {
+    if (err.status) return fail(res, err.status, err.message);
+    next(err);
+  }
+}
+
 async function getOpdFormReprint(req, res, next) {
   try {
     if (!(await canFormReprint(req))) return fail(res, 403, 'Form Reprint ki ijazat nahi — Super Admin se User Management me tick karwayein');
@@ -2792,8 +2805,8 @@ async function getHandoverStatusToday(req, res, next) {
 }
 async function createHandover(req, res, next) {
   try {
-    const { fromUserId, fromUserName, assetToUserId, assetToUserName, cashToUserId, cashToUserName, pettyCash, assets, totalCash, draftPaymentsTotal, drafts, otherExpense, denominations, slipCount, firstSlipSerial, firstSlipTime, lastSlipSerial, lastSlipTime, netCash, notes } = req.body;
-    const data = await service.createHandover({ fromUserId, fromUserName, assetToUserId, assetToUserName, cashToUserId, cashToUserName, pettyCash, assets, totalCash, draftPaymentsTotal, drafts, otherExpense, denominations, slipCount, firstSlipSerial, firstSlipTime, lastSlipSerial, lastSlipTime, netCash, notes });
+    const { fromUserId, fromUserName, assetToUserId, assetToUserName, cashToUserId, cashToUserName, pettyCash, assets, totalCash, cashBreakdown, draftPaymentsTotal, drafts, otherExpense, denominations, slipCount, firstSlipSerial, firstSlipTime, lastSlipSerial, lastSlipTime, netCash, notes } = req.body;
+    const data = await service.createHandover({ fromUserId, fromUserName, assetToUserId, assetToUserName, cashToUserId, cashToUserName, pettyCash, assets, totalCash, cashBreakdown, draftPaymentsTotal, drafts, otherExpense, denominations, slipCount, firstSlipSerial, firstSlipTime, lastSlipSerial, lastSlipTime, netCash, notes });
     success(res, data, 'Handover save ho gaya');
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
@@ -2997,6 +3010,7 @@ module.exports = {
   reprintOpdVisitBySerial,
   getOpdFormReprint,
   saveOpdFormVitals,
+  getBalancePaymentForPrint,
   getTodayOpdVisitsForCancel,
   searchOpdVisitsForCancel,
   getOpdVisitForCancel,

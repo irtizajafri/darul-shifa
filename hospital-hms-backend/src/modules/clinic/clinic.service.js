@@ -1393,6 +1393,9 @@ async function createAntenatal({
   return numbering.withNumbers([{ kind: 'slip', typed: saved }], { actor, usedFor: `Antenatal — ${patientName || ''}` }, (nums, tx) => tx.clinicAntenatal.create({
     data: {
       serialNo:         (saved = nums.slip),
+      // Who took the money — Cashier Handover (migration 091).
+      createdByUserId:  actor?.userId || null,
+      createdByName:    actor?.name || null,
       mrNo:             mrNo || '',
       antenatalNo:      antenatalNo || '',
       registrationDate: registrationDate ? new Date(registrationDate) : new Date(),
@@ -2119,7 +2122,64 @@ async function reprintOpdVisitBySerial(serialNo) {
     }
   }
 
+  // Not an OPD slip: an admission deposit, an Admission Receiving or a
+  // Receive Balance Slip receipt — they take their Slip # from the same
+  // series (owner, 2026-12-03). Each comes back with its own `source`.
+  const receipt = await findReceiptBySerial(no);
+  if (receipt) return receipt;
+
   throw Object.assign(new Error('Is Slip # ka koi record nahi mila (na naye system mein, na Patients List mein)'), { status: 404 });
+}
+
+// Reprint of the other receipts on the slip series (Reports → Reprint, Slip):
+//   admissionDeposit   — the A6 deposit slip printed when the admission was
+//                        made (src/pages/clinic/admissionDepositSlip.js)
+//   admissionReceiving — the Receiving against Admission receipt
+//   balanceReceipt     — the Receive Balance Slip receipt
+// Always a DUPLICATE (as an OPD slip reprint is).
+async function findReceiptBySerial(no) {
+  const key = String(no || '').trim().toLowerCase();
+  if (!key) return null;
+  const [adm] = await prisma.$queryRaw`SELECT id FROM "ClinicAdmission" WHERE LOWER(TRIM("serialNo")) = ${key} ORDER BY id DESC LIMIT 1`;
+  if (adm) return { source: 'admissionDeposit', ...(await getAdmissionDepositForPrint(adm.id)), isDuplicate: true };
+  const [pay] = await prisma.$queryRaw`SELECT id FROM "ClinicAdmissionPayment" WHERE LOWER(TRIM("serialNo")) = ${key} LIMIT 1`;
+  if (pay) {
+    // Same getter (and print count) as the Admission screen's receipt reprint.
+    const { payment } = await getAdmissionPaymentForPrint(pay.id);
+    const { admission, ...rest } = payment;
+    return { source: 'admissionReceiving', payment: rest, admission, isDuplicate: true };
+  }
+  const [bal] = await prisma.$queryRaw`SELECT id FROM "ClinicOpdBalancePayment" WHERE LOWER(TRIM("serialNo")) = ${key} LIMIT 1`;
+  if (bal) return { source: 'balanceReceipt', ...(await getBalancePaymentForPrint(bal.id)), isDuplicate: true };
+  return null;
+}
+
+// What the admission deposit slip prints, from the saved admission.
+async function getAdmissionDepositForPrint(id) {
+  const admission = await prisma.clinicAdmission.findUnique({ where: { id: Number(id) } });
+  if (!admission) throw Object.assign(new Error('Admission nahi mili'), { status: 404 });
+  const consultant = admission.consultantId
+    ? await prisma.clinicDoctor.findUnique({ where: { id: admission.consultantId }, select: { name: true, qualification: true, speciality: true } })
+    : null;
+  return { admission, consultant };
+}
+
+// What a Receive Balance Slip receipt prints: the receipt + its OPD slip.
+async function getBalancePaymentForPrint(id) {
+  const payment = await prisma.clinicOpdBalancePayment.findUnique({
+    where: { id: Number(id) },
+    include: {
+      visit: {
+        select: {
+          id: true, serialNo: true, patientType: true, patientName: true, mrNo: true,
+          age: true, ageMonths: true, ageDays: true, department: true, totalAmount: true, receive: true,
+        },
+      },
+    },
+  });
+  if (!payment) throw Object.assign(new Error('Balance receipt nahi mili'), { status: 404 });
+  const { visit, ...rest } = payment;
+  return { payment: rest, visit };
 }
 
 // ─── Form Reprint (Reports → Form Reprint, owner 2026-12-02) ─────────────────
@@ -2459,6 +2519,9 @@ async function addAdmissionPayment(admissionId, { serialNo, amount, paymentType,
       ...(back ? { receivedAt: back } : {}),
       // Received on Cash Pending Transaction (pendingTx.service.js).
       ...(againstCashPending ? { againstCashPending: true } : {}),
+      // Who took the money — Cashier Handover (migration 091).
+      createdByUserId: actor?.userId || null,
+      createdByName: actor?.name || null,
     },
   }));
   return { payment, receivedBy, admission };
@@ -13453,7 +13516,12 @@ async function receiveBalancePayment(id, amount, paymentType, { serialNo, actor 
       select: { id: true, serialNo: true, patientName: true, totalAmount: true, receive: true },
     });
     const payment = await tx.clinicOpdBalancePayment.create({
-      data: { visitId: Number(id), amount, paymentType: mode, serialNo: nums.slip },
+      data: {
+        visitId: Number(id), amount, paymentType: mode, serialNo: nums.slip,
+        // Who took the money — Cashier Handover (migration 091).
+        createdByUserId: actor?.userId || null,
+        createdByName: actor?.name || null,
+      },
     });
     return { ...updated, receiptSerialNo: payment.serialNo, paymentId: payment.id };
   });
@@ -13680,48 +13748,82 @@ async function getHandoverSummary(userId) {
     orderBy: { createdAt: 'desc' },
     select: { createdAt: true },
   });
+  // Strictly after the last handover, to the millisecond: cut to whole
+  // seconds, anything saved in the same second just BEFORE the handover was
+  // counted again in the next one (found in testing, 2026-12-03).
   const fromDateTime = lastHandover
-    ? lastHandover.createdAt.toISOString().replace('T', ' ').slice(0, 19)
+    ? new Date(lastHandover.createdAt.getTime() + 1).toISOString().replace('T', ' ').replace('Z', '')
     : dayStart;
 
-  const cashRows = await prisma.$queryRawUnsafe(`
-    SELECT COALESCE(SUM(receive), 0) AS total, COUNT(*)::int AS count
-    FROM "ClinicOpdVisit"
-    WHERE "createdByUserId" = $1
-      AND LOWER("paymentType") = 'cash'
-      AND LOWER(COALESCE(status, '')) NOT IN ('cancelled', 'canceled')
-      AND "createdAt" BETWEEN $2::timestamp AND $3::timestamp
-  `, uid, fromDateTime, toDateTime);
-  const totalCash  = Number(cashRows?.[0]?.total || 0);
-  const slipCount  = Number(cashRows?.[0]?.count || 0);
+  // Every cash this cashier took in the window (owner, 2026-12-03,
+  // migration 091) — not only OPD cash slips:
+  //   opd                OPD cash slips (cancelled out) — unchanged
+  //   admissionAdvance   cash (private) admission advance
+  //   admissionReceiving cash Receiving against Admission, Cash Pending too
+  //   antenatal          cash (private) Antenatal registration
+  //   balance            cash Receive Balance Slip
+  // Receipts count on receivedAt (as Patients List does), the rest on
+  // createdAt — and ALL from the same window (since this cashier's last
+  // handover today), so a second handover never counts anything twice.
+  // Credit Card / JazzCash / Panel are not drawer cash and stay out.
+  // $1/$2 = the window; `who` narrows to one cashier ($3) or to rows that
+  // never recorded who took them.
+  const cashSourcesSql = (who, { skipExcel = false } = {}) => `
+    SELECT 'opd' AS src, "serialNo" AS no, "createdAt" AS at, COALESCE(receive, 0)::numeric AS amt
+      FROM "ClinicOpdVisit"
+     WHERE ${who} AND LOWER("paymentType") = 'cash'
+       AND LOWER(COALESCE(status, '')) NOT IN ('cancelled', 'canceled')
+       AND "createdAt" BETWEEN $1::timestamp AND $2::timestamp
+    UNION ALL
+    SELECT 'admissionAdvance', "serialNo", "createdAt", COALESCE("advancePayment", 0)::numeric
+      FROM "ClinicAdmission"
+     WHERE ${who} AND LOWER(COALESCE("patientCategory", '')) = 'private'
+       AND LOWER(COALESCE(status, '')) NOT IN ('cancelled', 'canceled')
+       AND COALESCE("advancePayment", 0) > 0
+       AND "createdAt" BETWEEN $1::timestamp AND $2::timestamp
+       ${skipExcel ? `AND NOT ${ADMISSION_IS_EXCEL_ROW}` : ''}
+    UNION ALL
+    SELECT 'admissionReceiving', "serialNo", "receivedAt", COALESCE(amount, 0)::numeric
+      FROM "ClinicAdmissionPayment"
+     WHERE ${who} AND LOWER(COALESCE("paymentType", 'cash')) = 'cash'
+       AND "receivedAt" BETWEEN $1::timestamp AND $2::timestamp
+       ${skipExcel ? `AND NOT ${PAYMENT_IS_EXCEL_ROW}` : ''}
+    UNION ALL
+    SELECT 'antenatal', "serialNo", "createdAt", COALESCE(amount, 0)::numeric
+      FROM "ClinicAntenatal"
+     WHERE ${who} AND LOWER(COALESCE("paymentType", 'private')) = 'private'
+       AND LOWER(COALESCE(status, '')) NOT IN ('cancelled', 'canceled')
+       AND "createdAt" BETWEEN $1::timestamp AND $2::timestamp
+    UNION ALL
+    SELECT 'balance', "serialNo", "receivedAt", COALESCE(amount, 0)::numeric
+      FROM "ClinicOpdBalancePayment"
+     WHERE ${who} AND LOWER(COALESCE("paymentType", 'cash')) = 'cash'
+       AND "receivedAt" BETWEEN $1::timestamp AND $2::timestamp`;
+  const mine = cashSourcesSql('"createdByUserId" = $3');
+  const [bySource, firstRow, lastRow, noName] = await Promise.all([
+    prisma.$queryRawUnsafe(`SELECT src, COUNT(*)::int AS count, COALESCE(SUM(amt), 0) AS total FROM (${mine}) s GROUP BY src`, fromDateTime, toDateTime, uid),
+    prisma.$queryRawUnsafe(`SELECT no, at FROM (${mine}) s ORDER BY at ASC LIMIT 1`, fromDateTime, toDateTime, uid),
+    prisma.$queryRawUnsafe(`SELECT no, at FROM (${mine}) s ORDER BY at DESC LIMIT 1`, fromDateTime, toDateTime, uid),
+    // Cash in the same window that never recorded who took it (rows from
+    // before migration 091) — on no cashier, but shown, never hidden.
+    prisma.$queryRawUnsafe(`SELECT COUNT(*)::int AS count, COALESCE(SUM(amt), 0) AS total FROM (${cashSourcesSql('"createdByUserId" IS NULL', { skipExcel: true })}) s WHERE amt > 0`, fromDateTime, toDateTime),
+  ]);
+  const CASH_SOURCES = ['opd', 'admissionAdvance', 'admissionReceiving', 'antenatal', 'balance'];
+  const cashBreakdown = Object.fromEntries(CASH_SOURCES.map((k) => {
+    const r = bySource.find((x) => x.src === k);
+    return [k, { amount: Number(r?.total || 0), count: Number(r?.count || 0) }];
+  }));
+  const totalCash = CASH_SOURCES.reduce((sum, k) => sum + cashBreakdown[k].amount, 0);
+  const slipCount = CASH_SOURCES.reduce((sum, k) => sum + cashBreakdown[k].count, 0);
+  const unattributedCash = { amount: Number(noName?.[0]?.total || 0), count: Number(noName?.[0]?.count || 0) };
 
-  // Slip serial range — the first and last slip (chronologically, by
-  // createdAt) this cashier processed in the window, so the print can show
-  // "worked from slip # X to slip # Y" like the paper sheet's two scan
-  // references at the top.
-  let firstSlipSerial = null, firstSlipTime = null, lastSlipSerial = null, lastSlipTime = null;
-  if (slipCount > 0) {
-    const [firstRow, lastRow] = await Promise.all([
-      prisma.$queryRawUnsafe(`
-        SELECT "serialNo", "createdAt" FROM "ClinicOpdVisit"
-        WHERE "createdByUserId" = $1 AND LOWER("paymentType") = 'cash'
-          AND LOWER(COALESCE(status, '')) NOT IN ('cancelled', 'canceled')
-          AND "createdAt" BETWEEN $2::timestamp AND $3::timestamp
-        ORDER BY "createdAt" ASC LIMIT 1
-      `, uid, fromDateTime, toDateTime),
-      prisma.$queryRawUnsafe(`
-        SELECT "serialNo", "createdAt" FROM "ClinicOpdVisit"
-        WHERE "createdByUserId" = $1 AND LOWER("paymentType") = 'cash'
-          AND LOWER(COALESCE(status, '')) NOT IN ('cancelled', 'canceled')
-          AND "createdAt" BETWEEN $2::timestamp AND $3::timestamp
-        ORDER BY "createdAt" DESC LIMIT 1
-      `, uid, fromDateTime, toDateTime),
-    ]);
-    firstSlipSerial = firstRow?.[0]?.serialNo || null;
-    firstSlipTime   = firstRow?.[0]?.createdAt || null;
-    lastSlipSerial  = lastRow?.[0]?.serialNo || null;
-    lastSlipTime    = lastRow?.[0]?.createdAt || null;
-  }
+  // Slip serial range — the first and last receipt (by time) this cashier
+  // took in the window, over all five sources, so the print can show
+  // "worked from slip # X to slip # Y" like the paper sheet.
+  const firstSlipSerial = firstRow?.[0]?.no || null;
+  const firstSlipTime   = firstRow?.[0]?.at || null;
+  const lastSlipSerial  = lastRow?.[0]?.no || null;
+  const lastSlipTime    = lastRow?.[0]?.at || null;
 
   // Same "since last handover" narrowing as the cash slips above — an
   // already-handed-over draft must not reappear (and get counted again as
@@ -13742,7 +13844,7 @@ async function getHandoverSummary(userId) {
   return {
     businessDate,
     assets,
-    totalCash, slipCount,
+    totalCash, slipCount, cashBreakdown, unattributedCash,
     firstSlipSerial, firstSlipTime, lastSlipSerial, lastSlipTime,
     draftPaymentsTotal,
     drafts: drafts.map((d) => ({
@@ -13766,7 +13868,7 @@ async function getHandoverStatusToday(userId) {
   return { businessDate, done: !!existing, handover: existing || null };
 }
 
-async function createHandover({ fromUserId, fromUserName, assetToUserId, assetToUserName, cashToUserId, cashToUserName, pettyCash, assets, totalCash, draftPaymentsTotal, drafts, otherExpense, denominations, slipCount, firstSlipSerial, firstSlipTime, lastSlipSerial, lastSlipTime, netCash, notes }) {
+async function createHandover({ fromUserId, fromUserName, assetToUserId, assetToUserName, cashToUserId, cashToUserName, pettyCash, assets, totalCash, cashBreakdown, draftPaymentsTotal, drafts, otherExpense, denominations, slipCount, firstSlipSerial, firstSlipTime, lastSlipSerial, lastSlipTime, netCash, notes }) {
   if (!fromUserId || !fromUserName) throw Object.assign(new Error('From user required'), { status: 400 });
   // Asset Handover and Cash Handover can go to two different employees —
   // each needs its own receiving user selected, independently.
@@ -13782,6 +13884,8 @@ async function createHandover({ fromUserId, fromUserName, assetToUserId, assetTo
       pettyCash: (pettyCash != null && pettyCash !== '') ? Number(pettyCash) : null,
       assetsJson: Array.isArray(assets) ? assets : undefined,
       totalCash: totalCash != null ? Number(totalCash) : null,
+      // The five parts of totalCash (migration 091); null on old handovers.
+      cashBreakdownJson: cashBreakdown && typeof cashBreakdown === 'object' ? cashBreakdown : undefined,
       draftPaymentsTotal: draftPaymentsTotal != null ? Number(draftPaymentsTotal) : null,
       draftsJson: Array.isArray(drafts) ? drafts : undefined,
       otherExpense: (otherExpense != null && otherExpense !== '') ? Number(otherExpense) : null,
@@ -14403,6 +14507,7 @@ module.exports = {
   reprintOpdVisitBySerial,
   getOpdFormReprint,
   saveOpdFormVitals,
+  getBalancePaymentForPrint,
   getTodayOpdVisitsForCancel,
   searchOpdVisitsForCancel,
   getOpdVisitForCancel,

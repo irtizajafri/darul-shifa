@@ -164,6 +164,7 @@ router.get('/opd/slip-transfer/:source/:id', controller.getVisitForSlipTransfer)
 router.put('/opd/slip-transfer/:source/:id', controller.transferSlipAdmission);
 router.get('/opd/balance-slips', controller.getBalanceSlips);
 router.post('/opd/:id/receive-balance', controller.receiveBalancePayment);
+router.get('/opd/balance-payment/:id/print', controller.getBalancePaymentForPrint);
 
 // Cashier Handover
 router.get('/reception-assets', controller.listReceptionAssets);

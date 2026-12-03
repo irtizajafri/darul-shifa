@@ -1116,6 +1116,9 @@ model ClinicOpdBalancePayment {
   serialNo   String?        @unique(map: "ClinicOpdBalancePayment_serialNo_key")
   receivedAt DateTime       @default(now())
   createdAt  DateTime       @default(now())
+  // Who took this money (migration 091) — Cashier Handover counts it on them.
+  createdByUserId String?
+  createdByName   String?
 
   @@index([visitId])
 }
@@ -2051,6 +2054,9 @@ model ClinicAdmissionPayment {
   // Received on Cash Pending Transaction against the file's pending balance (076).
   againstCashPending Boolean  @default(false)
   createdAt   DateTime        @default(now())
+  // Who took this money (migration 091) — Cashier Handover counts it on them.
+  createdByUserId String?
+  createdByName   String?
 
   @@index([admissionId])
 }
@@ -2307,6 +2313,9 @@ model ClinicAntenatal {
   cancelledAt      DateTime?
   cancelledBy      String?
   createdAt        DateTime  @default(now())
+  // Who took this money (migration 091) — Cashier Handover counts it on them.
+  createdByUserId  String?
+  createdByName    String?
   updatedAt        DateTime  @updatedAt
 }
 
@@ -2748,6 +2757,9 @@ model ClinicHandover {
   netCash            Decimal? @db.Decimal(12, 2)
   notes              String?
   createdAt          DateTime @default(now())
+  // Cash split by source (migration 091): opd / admissionAdvance /
+  // admissionReceiving / antenatal / balance; totalCash stays the sum.
+  cashBreakdownJson  Json?
 
   @@index([fromUserId, businessDate])
 }

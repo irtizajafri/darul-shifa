@@ -1,7 +1,8 @@
 const prisma = require('../../config/db');
 
 // Clinic → Reports → Reprint: the list to pick a record from (owner,
-// 2026-11-21). kind 'slip' (OPD slips + Excel Patients List rows — what the
+// 2026-11-21). kind 'slip' (OPD slips + Excel Patients List rows + admission
+// deposit / Admission Receiving / Receive Balance Slip receipts — what the
 // slip reprint finds), 'admission' (every admission document: Admission
 // form, Discharge, Birth, Death, Provisional / Final Bill) or 'antenatal'.
 // A number or name typed → searched over all dates (newest first); nothing
@@ -55,8 +56,11 @@ async function searchForReprint({ kind, q, from, to } = {}) {
     };
   }
 
-  // Slips: OPD slips and Excel rows.
-  const [opd, pv] = await Promise.all([
+  // Slips: OPD slips and Excel rows — and (owner, 2026-12-03) the other
+  // receipts on the same Slip # series: admission deposit, Receiving against
+  // Admission, Receive Balance Slip. Receipts on their receivedAt day.
+  const received = ranged ? { receivedAt: { gte: dayStart(from), lte: dayEnd(to) } } : {};
+  const [opd, pv, deposits, receivings, balances] = await Promise.all([
     prisma.clinicOpdVisit.findMany({
       where: { ...created, ...(term ? { OR: [{ serialNo: like }, { patientName: like }, ...(num != null ? [{ mrNo: num }] : [])] } : {}) },
       select: { serialNo: true, patientName: true, department: true, receive: true, status: true, createdAt: true },
@@ -73,6 +77,33 @@ async function searchForReprint({ kind, q, from, to } = {}) {
       orderBy: [{ visitDate: 'desc' }, { id: 'desc' }],
       take: LIMIT,
     }),
+    prisma.clinicAdmission.findMany({
+      where: {
+        serialNo: { not: null }, ...created,
+        ...(term ? { OR: [{ serialNo: like }, { patientName: like }, { admissionNo: like }, ...(num != null ? [{ mrNo: num }] : [])] } : {}),
+      },
+      select: { serialNo: true, admissionNo: true, patientTitle: true, patientName: true, advancePayment: true, createdAt: true },
+      orderBy: { createdAt: 'desc' },
+      take: LIMIT,
+    }),
+    prisma.clinicAdmissionPayment.findMany({
+      where: {
+        ...received,
+        ...(term ? { OR: [{ serialNo: like }, { admission: { is: { OR: [{ patientName: like }, { admissionNo: like }] } } }] } : {}),
+      },
+      select: { serialNo: true, amount: true, receivedAt: true, admission: { select: { admissionNo: true, patientTitle: true, patientName: true } } },
+      orderBy: { receivedAt: 'desc' },
+      take: LIMIT,
+    }),
+    prisma.clinicOpdBalancePayment.findMany({
+      where: {
+        serialNo: { not: null }, ...received,
+        ...(term ? { OR: [{ serialNo: like }, { visit: { is: { patientName: like } } }] } : {}),
+      },
+      select: { serialNo: true, amount: true, receivedAt: true, visit: { select: { serialNo: true, patientName: true } } },
+      orderBy: { receivedAt: 'desc' },
+      take: LIMIT,
+    }),
   ]);
   const rows = [
     ...opd.map((v) => ({
@@ -82,6 +113,18 @@ async function searchForReprint({ kind, q, from, to } = {}) {
     ...pv.filter((v) => v.serialNo != null).map((v) => ({
       no: String(v.serialNo), date: v.visitDate, patientName: v.patientName,
       detail: `${[v.department, v.subDepartment].filter(Boolean).join(' · ')} (Excel)`, amount: Number(v.received) || 0,
+    })),
+    ...deposits.map((a) => ({
+      no: a.serialNo, date: a.createdAt, patientName: `${a.patientTitle || ''} ${a.patientName || ''}`.trim(),
+      detail: `Admission Deposit · file ${a.admissionNo}`, amount: Number(a.advancePayment) || 0,
+    })),
+    ...receivings.map((p) => ({
+      no: p.serialNo, date: p.receivedAt, patientName: `${p.admission?.patientTitle || ''} ${p.admission?.patientName || ''}`.trim(),
+      detail: `Admission Receiving · file ${p.admission?.admissionNo || ''}`, amount: Number(p.amount) || 0,
+    })),
+    ...balances.map((b) => ({
+      no: b.serialNo, date: b.receivedAt, patientName: b.visit?.patientName || '',
+      detail: `Balance Receipt · slip ${b.visit?.serialNo || ''}`, amount: Number(b.amount) || 0,
     })),
   ].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, LIMIT);
   return { kind: 'slip', rows };

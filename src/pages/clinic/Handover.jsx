@@ -14,6 +14,15 @@ import { useShallow } from 'zustand/react/shallow';
 const fmt2 = (n) => Number(n || 0).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const CONDITIONS = ['working', 'damaged', 'maintenance'];
 const DENOMINATIONS = [10, 20, 50, 100, 500, 1000, 5000];
+// Every cash the cashier took (owner, 2026-12-03 — server getHandoverSummary,
+// migration 091): Total Cash is the sum of these five.
+const CASH_SOURCES = [
+  ['opd', 'OPD Cash Slips'],
+  ['admissionAdvance', 'Admission Advance'],
+  ['admissionReceiving', 'Admission Receiving'],
+  ['antenatal', 'Antenatal'],
+  ['balance', 'Balance Received'],
+];
 
 function fmtDateLong(d) {
   return new Date(d).toLocaleDateString('en-PK', { day: '2-digit', month: 'short', year: 'numeric' });
@@ -107,7 +116,7 @@ function printAssetHandoverSlip(args) {
 // (the Voucher Expense drafts), the slip range worked, and Takeover
 // From / Takeover To signature lines. Matches the hospital's existing
 // paper handover sheet.
-function cashHandoverSlipHtml({ fromUserName, cashToUserName, businessDate, slipCount, firstSlipSerial, firstSlipTime, lastSlipSerial, lastSlipTime, totalCash, draftPaymentsTotal, drafts, otherExpense, netCash, denominations, printBy }) {
+function cashHandoverSlipHtml({ fromUserName, cashToUserName, businessDate, slipCount, firstSlipSerial, firstSlipTime, lastSlipSerial, lastSlipTime, totalCash, cashBreakdown, draftPaymentsTotal, drafts, otherExpense, netCash, denominations, printBy }) {
   const denomRows = denominations
     .map((d) => `<tr><td>${d.denomination}</td><td>${d.qty}</td><td class="hop-r">${fmt2(d.qty * d.denomination)}</td></tr>`)
     .join('');
@@ -148,7 +157,12 @@ function cashHandoverSlipHtml({ fromUserName, cashToUserName, businessDate, slip
 
         <table class="hop-summary-tbl">
           <tbody>
-            <tr><td>Amount</td><td class="hop-r">${fmt2(totalCash)}</td></tr>
+            ${cashBreakdown
+              // Five parts, then their total (handovers from 2026-12-03 on).
+              ? `${CASH_SOURCES.map(([k, label]) => `<tr><td>${label} (${cashBreakdown[k]?.count || 0})</td><td class="hop-r">${fmt2(cashBreakdown[k]?.amount || 0)}</td></tr>`).join('')}
+            <tr class="hop-net"><td>Total Cash</td><td class="hop-r">${fmt2(totalCash)}</td></tr>`
+              // Older handovers: the one line they were printed with.
+              : `<tr><td>Amount</td><td class="hop-r">${fmt2(totalCash)}</td></tr>`}
             <tr><td>Exp</td><td class="hop-r">${fmt2(draftPaymentsTotal)}</td></tr>
             <tr><td>Other Exp</td><td class="hop-r">${fmt2(otherExpense)}</td></tr>
             <tr class="hop-net"><td>Total</td><td class="hop-r">${fmt2(netCash)}</td></tr>
@@ -288,6 +302,7 @@ export default function Handover() {
         pettyCash: pettyCash !== '' ? Number(pettyCash) : null,
         assets: (summary?.assets || []).map((a) => ({ ...a, condition: assetConditions[a.id] ?? a.condition })),
         totalCash: summary?.totalCash ?? 0,
+        cashBreakdown: summary?.cashBreakdown || null,
         draftPaymentsTotal: summary?.draftPaymentsTotal ?? 0,
         drafts: summary?.drafts || [],
         otherExpense: otherExpense !== '' ? Number(otherExpense) : null,
@@ -321,6 +336,7 @@ export default function Handover() {
           lastSlipSerial,
           lastSlipTime: summary?.lastSlipTime,
           totalCash: summary?.totalCash ?? 0,
+          cashBreakdown: summary?.cashBreakdown || null,
           draftPaymentsTotal: summary?.draftPaymentsTotal ?? 0,
           drafts: summary?.drafts || [],
           otherExpense: Number(otherExpense) || 0,
@@ -423,10 +439,24 @@ export default function Handover() {
 
                 <div className="ho-card">
                   <h3>Cash Handover</h3>
-                  <div className="ho-summary-row">
+                  {/* Every cash this cashier took since their last handover —
+                      five parts (owner, 2026-12-03), then their total. */}
+                  {CASH_SOURCES.map(([k, label]) => (
+                    <div key={k} className="ho-summary-row ho-summary-row--part">
+                      <span>{label} ({summary?.cashBreakdown?.[k]?.count || 0})</span>
+                      <span>Rs {fmt2(summary?.cashBreakdown?.[k]?.amount || 0)}</span>
+                    </div>
+                  ))}
+                  <div className="ho-summary-row ho-summary-row--total">
                     <span>Total Cash ({summary?.slipCount || 0} slip{summary?.slipCount === 1 ? '' : 's'})</span>
                     <span>Rs {fmt2(summary?.totalCash)}</span>
                   </div>
+                  {(summary?.unattributedCash?.amount || 0) > 0 && (
+                    <p className="ho-hint ho-hint--warn">
+                      Bina naam ka cash (purani entries): Rs {fmt2(summary.unattributedCash.amount)} ({summary.unattributedCash.count}) —
+                      kis ne liya darj nahi, is liye kisi cashier ke Total me shamil nahi.
+                    </p>
+                  )}
                   {(summary?.slipCount || 0) > 0 && (
                     <div className="ho-field ho-field--split">
                       <div>
@@ -574,6 +604,7 @@ export default function Handover() {
                             lastSlipSerial: h.lastSlipSerial,
                             lastSlipTime: h.lastSlipTime,
                             totalCash: h.totalCash ?? 0,
+                            cashBreakdown: h.cashBreakdownJson || null,
                             draftPaymentsTotal: h.draftPaymentsTotal ?? 0,
                             drafts: h.draftsJson || [],
                             otherExpense: h.otherExpense ?? 0,

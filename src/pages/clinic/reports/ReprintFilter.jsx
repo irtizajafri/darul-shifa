@@ -14,6 +14,9 @@ import useModalKeys from '../../../hooks/useModalKeys';
 import './ReprintFilter.scss';
 import { printedByCode } from '../../../utils/printedBy';
 import { openPrintWindow } from '../../../utils/printRelay';
+import { buildAdmissionDepositSlipHtml } from '../admissionDepositSlip';
+import { buildAdmissionPaymentReceiptHtml } from '../admissionReceivingReceiptUtils';
+import { buildBalanceReceiptHtml } from '../balanceReceiptSlip';
 import { API_BASE_URL } from '../../../config';
 
 const API = `${API_BASE_URL}/api/clinic`;
@@ -38,6 +41,28 @@ const ALL_DOC_TYPES = [
 // The binoculars next to the box open that list in a popup to pick from.
 const kindOf = (docType) => (docType === 'slip' ? 'slip' : docType === 'antenatal' ? 'antenatal' : 'admission');
 const KIND_LABEL = { slip: 'Slip #', admission: 'Admission #', antenatal: 'Antenatal #' };
+
+// The other receipts on the Slip # series (owner, 2026-12-03) — the server's
+// slip reprint says which one it found (`source`); each prints in the design
+// it was first printed in, as a DUPLICATE. null = an OPD / Excel slip.
+function buildOtherReceiptHtml(d, printedBy) {
+  if (d?.source === 'admissionDeposit') {
+    return buildAdmissionDepositSlipHtml({ created: d.admission, form: d.admission, consultant: d.consultant, printedBy, isDuplicate: true });
+  }
+  if (d?.source === 'admissionReceiving') {
+    let barcodeDataUrl = '';
+    try {
+      const canvas = document.createElement('canvas');
+      JsBarcode(canvas, d.payment.serialNo, { format: 'CODE128', width: 2, height: 48, displayValue: true, fontSize: 11, margin: 4 });
+      barcodeDataUrl = canvas.toDataURL('image/png');
+    } catch { barcodeDataUrl = ''; }
+    return buildAdmissionPaymentReceiptHtml({ payment: d.payment, admission: d.admission, printedBy, barcodeDataUrl, isDuplicate: true });
+  }
+  if (d?.source === 'balanceReceipt') {
+    return buildBalanceReceiptHtml({ payment: d.payment, visit: d.visit, printedBy, isDuplicate: true });
+  }
+  return null;
+}
 const KIND_HINT = { slip: 'Slip #, MR # ya naam', admission: 'Admission #, MR # ya naam', antenatal: 'Antenatal #, slip # ya naam' };
 const KIND_DETAIL = { slip: 'Department', admission: 'Category · Status', antenatal: 'Slip' };
 const KIND_TITLE = { slip: 'Slip dhoondein', admission: 'Admission dhoondein', antenatal: 'Antenatal dhoondein' };
@@ -111,6 +136,12 @@ export default function ReprintFilter() {
     if (!res.ok) throw new Error(json.message || 'Slip nahi mila');
     const { visit, tokenNo, isDuplicate } = json.data;
     const printedBy = user?.name || user?.username || user?.email || '';
+    const receiptHtml = buildOtherReceiptHtml(json.data, printedBy);
+    if (receiptHtml) {
+      w.document.write(receiptHtml);
+      w.document.close();
+      return;
+    }
 
     // Route to the SAME template the visit was originally printed with — each
     // department has its own layout (Emergency = full A4 clinical form,

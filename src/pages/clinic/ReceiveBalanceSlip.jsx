@@ -7,6 +7,9 @@ import { RECEIVING_MODES } from './receivingModes';
 import './ReceiveBalanceSlip.scss';
 import { API_BASE_URL } from '../../config';
 import AutoNumberField from '../../components/clinic/AutoNumberField';
+import { useAuthStore } from '../../store/useAuthStore';
+import { openPrintWindow } from '../../utils/printRelay';
+import { buildBalanceReceiptHtml } from './balanceReceiptSlip';
 
 const API = `${API_BASE_URL}/api/clinic`;
 
@@ -113,6 +116,8 @@ export default function ReceiveBalanceSlip() {
   const [payMode,     setPayMode]     = useState('cash'); // mode of payment (owner, 2026-11-20)
   const [receiveDate, setReceiveDate] = useState('');
   const [saving,      setSaving]      = useState(false);
+  const { user } = useAuthStore();
+  const printedBy = user?.name || user?.username || user?.email || '';
 
   useEffect(() => {
     // Serial No auto-fill temporarily disabled (2026-09) — staff are typing
@@ -139,6 +144,9 @@ export default function ReceiveBalanceSlip() {
     if (!amt || amt <= 0)          return toast.error('Balance Amount mein amount enter karein (0 nahi)');
     if (amt > slip.balance + 0.01) return toast.error(`Maximum ${fmt2(slip.balance)} receive ho sakta hai`);
 
+    // The receipt (owner, 2026-12-03) — its window is opened on the click,
+    // before the save (popup blockers); this PC's normal printer when set.
+    const w = openPrintWindow('width=420,height=680', { targets: ['normal'] });
     setSaving(true);
     try {
       const res  = await fetch(`${API}/opd/${slip.id}/receive-balance`, {
@@ -150,6 +158,23 @@ export default function ReceiveBalanceSlip() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || 'Failed');
       toast.success('Balance received successfully');
+      // Balance is saved; a receipt that can't be built must not undo that.
+      const receiptNo = data.data?.receiptSerialNo;
+      try {
+        const pr = await fetch(`${API}/opd/balance-payment/${data.data?.paymentId}/print`);
+        const pj = await pr.json().catch(() => ({}));
+        if (!pr.ok) throw new Error(pj.message || 'Receipt nahi mili');
+        const html = buildBalanceReceiptHtml({ payment: pj.data.payment, visit: pj.data.visit, printedBy });
+        if (w.isServerPrint) {
+          w.serverPrint([{ html, target: 'normal' }]);
+        } else {
+          w.document.write(html);
+          w.document.close();
+        }
+      } catch (pe) {
+        w.close();
+        toast.error(`Balance save ho gaya, magar parcha nahi bana (${pe.message}) — Reports → Reprint me Slip # ${receiptNo || ''} se nikal lein`, { duration: 9000 });
+      }
       setNumKey((k) => k + 1);
       // reset
       setSlip(null);
@@ -161,6 +186,7 @@ export default function ReceiveBalanceSlip() {
       // setSerial(sRes.data?.serialNo || sRes.data || '');
       setSerial('');
     } catch (e) {
+      if (!w.filled) w.close();
       toast.error(e.message || 'Error saving');
     } finally {
       setSaving(false);
