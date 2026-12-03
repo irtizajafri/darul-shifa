@@ -1,9 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import toast from 'react-hot-toast';
 import JsBarcode from 'jsbarcode';
 import ClinicMenuBar from '../../components/clinic/ClinicMenuBar';
+import AdmissionSearchModal from '../../components/clinic/AdmissionSearchModal';
 import BackDateField, { getBackDate, useBackDateStore } from '../../components/clinic/BackDateField';
 import AutoNumberField from '../../components/clinic/AutoNumberField';
 import { useAuthStore } from '../../store/useAuthStore';
@@ -29,82 +30,11 @@ function fmtDateTime(d) {
 
 function fmt2(n) { return Number(n || 0).toFixed(2); }
 
-// ── Admission Lookup Modal ─────────────────────────────────────────────────────
-function AdmissionLookupModal({ onSelect, onClose }) {
-  const [rows, setRows] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [q, setQ] = useState('');
-
-  useEffect(() => {
-    fetch(`${API}/admission/receiving/search`)
-      .then(r => r.json())
-      .then(res => setRows(res.data || []))
-      .catch(() => setRows([]))
-      .finally(() => setLoading(false));
-  }, []);
-
-  const filtered = rows.filter(r =>
-    !q.trim() ||
-    r.admissionNo?.toLowerCase().includes(q.trim().toLowerCase()) ||
-    r.patientName?.toLowerCase().includes(q.trim().toLowerCase())
-  );
-
-  return (
-    <div className="raa-overlay">
-      <div className="raa-modal">
-        <div className="raa-modal-hdr">
-          <span>Select Admission</span>
-          <button className="raa-modal-close" onClick={onClose}>✕</button>
-        </div>
-        <div className="raa-modal-search">
-          <Search size={13} className="raa-modal-search-icon" />
-          <input
-            autoFocus
-            className="raa-modal-search-input"
-            placeholder="Search Admission # or Patient Name…"
-            value={q}
-            onChange={e => setQ(e.target.value)}
-          />
-        </div>
-        <div className="raa-modal-body">
-          {loading ? (
-            <div className="raa-modal-loading">Loading…</div>
-          ) : (
-            <table className="raa-modal-tbl">
-              <thead>
-                <tr>
-                  <th>Admission #</th>
-                  <th>Patient</th>
-                  <th>Admission Date</th>
-                  <th>Paid So Far</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map(r => (
-                  <tr key={r.id} onClick={() => onSelect(r)}>
-                    <td>{r.admissionNo}</td>
-                    <td>{r.patientName}</td>
-                    <td>{fmtDateTime(r.createdAt)}</td>
-                    <td className="raa-td-r">{fmt2(r.paidSoFar)}</td>
-                  </tr>
-                ))}
-                {!filtered.length && (
-                  <tr><td colSpan={4} className="raa-td-empty">Koi admission nahi mila</td></tr>
-                )}
-              </tbody>
-            </table>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 // ── Main Page ─────────────────────────────────────────────────────────────────
 export default function ReceivingAgainstAdmission() {
   const { user } = useAuthStore();
   const printedBy = user?.name || user?.username || user?.email || '';
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const backDate = useBackDateStore((s) => s.value);
 
   const [serialNo, setSerialNo] = useState('');
@@ -115,6 +45,12 @@ export default function ReceivingAgainstAdmission() {
   const [amount, setAmount] = useState('');
   const [paymentType, setPaymentType] = useState('cash');
   const [saving, setSaving] = useState(false);
+  // The admission # being loaded right now ('' = none). Each pick gets a
+  // number; only the LAST pick may fill the screen — an older, slower answer
+  // arriving later used to put a different admission on screen (owner,
+  // 2026-12-03), and a payment could then be saved against it.
+  const [loadingAdmission, setLoadingAdmission] = useState('');
+  const loadSeqRef = useRef(0);
 
   function loadNextSerial() {
     // Serial No auto-fill temporarily disabled (2026-09) — staff are typing
@@ -132,21 +68,37 @@ export default function ReceivingAgainstAdmission() {
 
   // Deep-link from Bed parameter page (or anywhere else): ?admissionNo=... skips
   // the lookup and jumps straight to this admission's receiving screen.
+  // Used once: the number is taken off this tab's link, so coming back to the
+  // tab never loads it again over an admission picked since.
   useEffect(() => {
     const admissionNo = searchParams.get('admissionNo');
-    if (admissionNo) handleSelect({ admissionNo });
+    if (!admissionNo) return;
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.delete('admissionNo');
+      return next;
+    }, { replace: true });
+    handleSelect({ admissionNo });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
 
   async function handleSelect(row) {
     setShowLookup(false);
+    const seq = ++loadSeqRef.current;
+    // Nothing to pay against until this admission is in.
+    setAdmission(null);
+    setLoadingAdmission(String(row.admissionNo || ''));
     try {
       const res = await fetch(`${API}/admission/receiving/by-number/${encodeURIComponent(row.admissionNo)}`);
       const json = await res.json();
+      if (seq !== loadSeqRef.current) return; // a newer pick won
       if (!res.ok) throw new Error(json.message || 'Load failed');
       setAdmission(json.data);
       setReceivingDate(fmtDateTime(new Date()));
     } catch (e) {
-      toast.error(e.message || 'Admission load nahi hui');
+      if (seq === loadSeqRef.current) toast.error(e.message || 'Admission load nahi hui');
+    } finally {
+      if (seq === loadSeqRef.current) setLoadingAdmission('');
     }
   }
 
@@ -257,7 +209,7 @@ export default function ReceivingAgainstAdmission() {
             <label className="raa-label">Admission #</label>
             <input
               className="raa-input raa-input--serial"
-              value={admission?.admissionNo || ''}
+              value={admission?.admissionNo || loadingAdmission || ''}
               readOnly
               placeholder=""
             />
@@ -268,6 +220,9 @@ export default function ReceivingAgainstAdmission() {
               <span className="raa-inline-patient">
                 {admission.patientTitle} {admission.patientName}
               </span>
+            )}
+            {!admission && loadingAdmission && (
+              <span className="raa-inline-patient">Admission load ho raha hai…</span>
             )}
             <label className="raa-check-label raa-check-label--closed">
               <input type="checkbox" disabled />
@@ -328,15 +283,15 @@ export default function ReceivingAgainstAdmission() {
 
         <div className="raa-footer">
           <button
-            className="raa-add-btn" data-enter-submit onClick={handleAdd} disabled={saving || !admission}
+            className="raa-add-btn" data-enter-submit onClick={handleAdd} disabled={saving || !admission || !!loadingAdmission}
             title="Ctrl+Enter = Add from anywhere · Esc = close popup"
           >Add</button>
-          <button className="raa-print-btn" onClick={handlePrintSlip} disabled={saving || !admission}>Print Slip</button>
+          <button className="raa-print-btn" onClick={handlePrintSlip} disabled={saving || !admission || !!loadingAdmission}>Print Slip</button>
         </div>
       </div>
 
       {showLookup && (
-        <AdmissionLookupModal onSelect={handleSelect} onClose={() => setShowLookup(false)} />
+        <AdmissionSearchModal onSelect={handleSelect} onClose={() => setShowLookup(false)} />
       )}
     </div>
   );

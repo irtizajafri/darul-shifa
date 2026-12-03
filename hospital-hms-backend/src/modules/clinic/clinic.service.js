@@ -2354,31 +2354,52 @@ function admPaidSoFar(admission) {
 
 // `surgeryOnly` — Surgery Information / OT Register pickers list only files
 // admitted as Surgery (owner, 2026-10-23; see assertSurgeryFile).
-async function searchAdmissionsForReceiving(q, { surgeryOnly = false } = {}) {
+// `page` (owner, 2026-12-03): the shared admission picker
+// (AdmissionSearchModal) asks one page at a time — newest first, the typed
+// term searched over the WHOLE table on the server — and gets
+// { rows, total, page, pageSize, hasMore }. Scrolling asks the next page, so
+// every admission can still be reached (nothing silently hidden). Without
+// `page` it is the full list as before (the other pickers still use that).
+// Paid So Far is summed in the database (GROUP BY), not by loading every
+// payment row — same figure, several times faster.
+async function searchAdmissionsForReceiving(q, { surgeryOnly = false, page = null, pageSize = 200 } = {}) {
   const term = String(q || '').trim();
   const where = term
     ? { OR: [{ admissionNo: { contains: term, mode: 'insensitive' } }, { patientName: { contains: term, mode: 'insensitive' } }] }
     : {};
   if (surgeryOnly) where.surgery = true;
-  // No cap, blank search or not — shared by all 5 screens using this search
-  // (their own admission pickers). Used to cap the blank/browse case at the
-  // most-recent 100, which silently hid any admission not among those 100
-  // (with no on-screen indication it was hidden) unless the user already
-  // knew to type a search term. Removed per explicit request — the picker
-  // must always show every admission.
-  const rows = await prisma.clinicAdmission.findMany({
-    where,
-    include: { payments: { select: { amount: true } } },
-    orderBy: { id: 'desc' },
-  });
-  return rows.map(a => ({
+  const pageNo = Number(page);
+  const paged = Number.isInteger(pageNo) && pageNo >= 1;
+  const size = Math.min(500, Math.max(20, Number(pageSize) || 200));
+  // No cap without `page` — blank search or not, every admission (explicit
+  // request: the old blank-search cap of 100 hid admissions silently).
+  const [rows, total] = await Promise.all([
+    prisma.clinicAdmission.findMany({
+      where,
+      select: { id: true, admissionNo: true, patientTitle: true, patientName: true, createdAt: true, status: true, advancePayment: true },
+      orderBy: { id: 'desc' },
+      ...(paged ? { skip: (pageNo - 1) * size, take: size } : {}),
+    }),
+    paged ? prisma.clinicAdmission.count({ where }) : Promise.resolve(null),
+  ]);
+  const sums = rows.length
+    ? await prisma.clinicAdmissionPayment.groupBy({
+      by: ['admissionId'],
+      ...(paged ? { where: { admissionId: { in: rows.map((r) => r.id) } } } : {}),
+      _sum: { amount: true },
+    })
+    : [];
+  const paidById = new Map(sums.map((x) => [x.admissionId, Number(x._sum.amount || 0)]));
+  const out = rows.map((a) => ({
     id: a.id,
     admissionNo: a.admissionNo,
     patientName: `${a.patientTitle || ''} ${a.patientName}`.trim(),
     createdAt: a.createdAt,
-    paidSoFar: admPaidSoFar(a),
+    paidSoFar: (Number(a.advancePayment) || 0) + (paidById.get(a.id) || 0),
     status: a.status,
   }));
+  if (!paged) return out;
+  return { rows: out, total, page: pageNo, pageSize: size, hasMore: pageNo * size < total };
 }
 
 // Admission Form print (Save & Print and Report > Reprint) — everything the

@@ -1,0 +1,125 @@
+// Shared "Select Admission" picker — same look as the Receiving against
+// Admission picker it replaces (ReceivingAgainstAdmission.scss raa-modal*).
+
+$asm-blue: #1a3c6e;
+$asm-border: #bbb;
+
+.asm-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 16px;
+}
+
+.asm-modal {
+  background: #fff;
+  border: 1px solid #999;
+  border-radius: 5px;
+  width: 720px;
+  max-width: 100%;
+  max-height: 80vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
+}
+
+.asm-hdr {
+  background: $asm-blue;
+  color: #fff;
+  padding: 8px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.asm-close {
+  background: none;
+  border: none;
+  color: #fff;
+  font-size: 16px;
+  cursor: pointer;
+  line-height: 1;
+  padding: 0 4px;
+  &:hover { color: #ffcccc; }
+  &:focus-visible { outline: 2px solid #fff; }
+}
+
+.asm-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid #ddd;
+  background: #f5f7fa;
+}
+
+.asm-search-icon { color: #777; flex-shrink: 0; }
+
+.asm-search-input {
+  flex: 1;
+  font-family: inherit;
+  font-size: 12px;
+  border: 1px solid $asm-border;
+  border-radius: 3px;
+  padding: 4px 8px;
+  &:focus { outline: none; border-color: $asm-blue; }
+}
+
+.asm-info {
+  padding: 4px 12px;
+  font-size: 11px;
+  color: #475569;
+  background: #f8fafc;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.asm-body {
+  flex: 1;
+  overflow: auto;
+}
+
+.asm-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+
+  thead tr {
+    background: #e8eef8;
+    position: sticky;
+    top: 0;
+  }
+
+  th {
+    padding: 6px 10px;
+    text-align: left;
+    font-weight: 700;
+    color: $asm-blue;
+    border-bottom: 2px solid #b0c0dc;
+    white-space: nowrap;
+  }
+
+  tbody tr {
+    cursor: pointer;
+    &:nth-child(even) { background: #f9f9f9; }
+    &:hover, &:focus { background: #dbe8f8; outline: none; }
+  }
+
+  td {
+    padding: 5px 10px;
+    border-bottom: 1px solid #eee;
+    white-space: nowrap;
+  }
+
+  .asm-r { text-align: right; font-variant-numeric: tabular-nums; }
+}
+
+.asm-empty { text-align: center; color: #999; padding: 20px !important; }
+.asm-loading { padding: 12px; text-align: center; color: #888; font-size: 12px; }
+.asm-error { padding: 12px; text-align: center; color: #b91c1c; font-size: 12px; }
