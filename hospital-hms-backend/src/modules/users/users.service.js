@@ -149,4 +149,10 @@ async function pingActivity(id) {
   });
 }
 
-module.exports = { list, create, update, remove, toggleActive, changePassword, pingActivity };
+// A user's permissions as they are now (the activity ping hands them back).
+async function permissionsOf(id) {
+  const u = await prisma.user.findUnique({ where: { id }, select: { permissions: true } });
+  return u && u.permissions && typeof u.permissions === 'object' ? u.permissions : null;
+}
+
+module.exports = { list, create, update, remove, toggleActive, changePassword, pingActivity, permissionsOf };

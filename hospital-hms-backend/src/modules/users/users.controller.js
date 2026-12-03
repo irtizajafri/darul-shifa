@@ -71,7 +71,13 @@ async function pingActivity(req, res, next) {
   try {
     const { id } = req.params;
     await service.pingActivity(id);
-    return success(res, null, 'Activity updated');
+    // The caller's own permissions as they are now (owner, 2026-12-03): the
+    // browser keeps the ones it got at login, so a tick given or removed in
+    // User Management never reached an open session until logout/login.
+    // Sent only to the user themself.
+    const own = req.user?.id != null && String(req.user.id) === String(id);
+    const permissions = own ? await service.permissionsOf(id) : null;
+    return success(res, permissions ? { permissions } : null, 'Activity updated');
   } catch (err) {
     if (err?.status) return fail(res, err.status, err.message);
     next(err);

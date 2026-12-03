@@ -46,6 +46,27 @@ export function useInactivityLogout() {
     lastPingRef.current = start;
     writeShared(start);
 
+    // "Still here" ping — its answer carries this user's permissions as they
+    // are now (owner, 2026-12-03), so a tick given or removed in User
+    // Management reaches this session within a minute, no logout needed.
+    const ping = () => {
+      // Logged out meanwhile (e.g. the new-tab guard, useTabSessionGuard) —
+      // nothing to tell the server.
+      if (!useAuthStore.getState().token) return;
+      fetch(`${API_BASE_URL}/api/users/${userId}/activity`, { method: 'PATCH' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j) => {
+          const perms = j?.data?.permissions;
+          if (!perms || typeof perms !== 'object') return;
+          const cur = useAuthStore.getState().user;
+          if (!cur || String(cur.id) !== String(userId)) return;
+          if (JSON.stringify(cur.permissions || {}) === JSON.stringify(perms)) return;
+          useAuthStore.setState({ user: { ...cur, permissions: perms } });
+        })
+        .catch(() => {});
+    };
+    ping(); // page load / login: the latest permissions straight away
+
     const hideWarning = () => {
       if (!warnedRef.current) return;
       warnedRef.current = false;
@@ -83,7 +104,7 @@ export function useInactivityLogout() {
 
       if (now - lastPingRef.current >= PING_INTERVAL_MS) {
         lastPingRef.current = now;
-        fetch(`${API_BASE_URL}/api/users/${userId}/activity`, { method: 'PATCH' }).catch(() => {});
+        ping();
       }
     }, CHECK_INTERVAL_MS);
 

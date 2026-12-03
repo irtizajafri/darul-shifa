@@ -8,7 +8,6 @@ import { todayStr, tomorrowStr } from './reportDates';
 import { API_BASE_URL } from '../../../config';
 
 const API = `${API_BASE_URL}/api/clinic`;
-const STATEMENT_CATEGORIES = ['consultant', 'contractor'];
 
 
 export default function ConsultantStatementFilter() {
@@ -33,10 +32,11 @@ export default function ConsultantStatementFilter() {
     fetch(`${API}/doctors?minimal=true`)
       .then(r => r.json())
       .then(j => {
-        // Only doctors whose Staff Category is Consultant or Contractor
-        // (owner, 2026-10-23) — not every doctor/RMO/anaesthetist.
+        // Every doctor, whatever their Staff Category (owner, 2026-12-03 —
+        // Surgeon doctors like DR. YASMEEN ZIA were missing; the 2026-10-23
+        // Consultant/Contractor-only rule is dropped). The report itself
+        // never looked at the category. The name shows its category instead.
         const list = (j.data || [])
-          .filter(d => STATEMENT_CATEGORIES.includes(String(d.staffCategory?.name || '').trim().toLowerCase()))
           .filter(d => !activeOnly || d.status === 'active');
         setDoctors(list);
         if (list.length) setConsultant(String(list[0].id));
@@ -79,7 +79,7 @@ export default function ConsultantStatementFilter() {
                 options={doctors}
                 value={consultant}
                 onChange={v => setConsultant(v)}
-                getLabel={d => `${d.id} - ${d.name}`}
+                getLabel={d => `${d.id} - ${d.name}${d.staffCategory?.name ? ` (${d.staffCategory.name})` : ''}`}
                 placeholder="— Select —"
               />
               <label className="csf-chk-active">

@@ -2221,7 +2221,7 @@ async function getBalancePaymentForPrint(req, res, next) {
 
 async function getOpdFormReprint(req, res, next) {
   try {
-    if (!(await canFormReprint(req))) return fail(res, 403, 'Form Reprint ki ijazat nahi — Super Admin se User Management me tick karwayein');
+    if (!(await canFormReprint(req))) return fail(res, 403, 'Form Reprint ki ijazat nahi. Tick abhi lagi ho to 1 minute ruk kar dobara try karein; phir bhi na chale to Super Admin se User Management me tick karwayein');
     success(res, await service.getOpdFormReprint(req.params.serialNo));
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
@@ -2231,7 +2231,7 @@ async function getOpdFormReprint(req, res, next) {
 
 async function saveOpdFormVitals(req, res, next) {
   try {
-    if (!(await canFormReprint(req))) return fail(res, 403, 'Form Reprint ki ijazat nahi — Super Admin se User Management me tick karwayein');
+    if (!(await canFormReprint(req))) return fail(res, 403, 'Form Reprint ki ijazat nahi. Tick abhi lagi ho to 1 minute ruk kar dobara try karein; phir bhi na chale to Super Admin se User Management me tick karwayein');
     const { name } = await actorOf(req);
     success(res, await service.saveOpdFormVitals(req.body, name), 'Vitals saved');
   } catch (err) {
