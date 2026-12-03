@@ -2528,12 +2528,9 @@ async function getConsultantVisits(doctorName, dateFrom, dateTo) {
     // d.amount is the test's gross listed rate; the slip's discount comes off
     // the doctors' fees only, not the admin charge in the slip total. A slip
     // with several fee rows shares it in rate ratio, as the Patients List does.
-    const grossAmount   = Number(d.amount || 0);
-    const feeTotal      = d.visit.doctors.reduce((s, x) => s + Number(x.amount || 0), 0);
-    const visitDiscount = Number(d.visit.discount || 0);
-    const received = feeTotal > 0
-      ? Math.max(0, grossAmount - (visitDiscount * grossAmount / feeTotal))
-      : grossAmount;
+    // Same helper the Consultant Statement uses (clinic.service.js).
+    const feeTotal = d.visit.doctors.reduce((s, x) => s + Number(x.amount || 0), 0);
+    const received = clinicSvc.opdDoctorFeeReceived(d.amount, feeTotal, d.visit.discount);
     const subDept = d.subDept?.name || '';
     const rate = bySubDept[normDoctorRateName(subDept)] || firstRate;
     const hasRate = !!(rate && rate.normalFees);

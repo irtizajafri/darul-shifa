@@ -11355,6 +11355,19 @@ async function importDoctorSubDeptRates(doctorId, rows, deptTitle, doctorName) {
   return { matched, created, updated, autoCreatedSubDepts, notFound };
 }
 
+// One OPD doctor line's own fee after the slip's discount (owner, 2026-12-03).
+// The discount comes off the doctors' fees only — never the admin expense or
+// the CC charge that sit in the slip total — and a slip with several fee
+// lines shares it in their ratio. General Payment (accounts.service.js
+// getConsultantVisits) and the Consultant Statement both use this, so the
+// paper a doctor is shown and the voucher they are paid always agree.
+function opdDoctorFeeReceived(lineAmount, feeTotal, visitDiscount) {
+  const gross = Number(lineAmount || 0);
+  const total = Number(feeTotal || 0);
+  const discount = Number(visitDiscount || 0);
+  return total > 0 ? Math.max(0, gross - (discount * gross / total)) : gross;
+}
+
 async function getConsultantStatement({ consultantId, fromDate, toDate, fromTime, toTime, shift }) {
   const doctorId = Number(consultantId);
   if (!doctorId) throw new Error('consultantId required');
@@ -11449,35 +11462,46 @@ async function getConsultantStatement({ consultantId, fromDate, toDate, fromTime
   // ── 2. New ClinicOpdVisit table ────────────────────────────────────────────
   const newWhere = { doctors: { some: { doctorId } } };
   if (fromDt || toDt) newWhere.createdAt = { ...(fromDt ? { gte: fromDt } : {}), ...(toDt ? { lte: toDt } : {}) };
+  // Every fee line of the slip comes back (the discount is shared over all
+  // of them); this doctor's own lines are the rows.
   const newVisits = await prisma.clinicOpdVisit.findMany({
     where: newWhere,
     include: {
       doctors: {
-        where: { doctorId },
+        orderBy: { id: 'asc' },
         include: { subDept: { select: { id: true, name: true } } },
       },
     },
     orderBy: { createdAt: 'asc' },
   });
   for (const v of newVisits) {
-    const docEntry = v.doctors[0];
-    if (!docEntry) continue;
+    const mine = v.doctors.filter((d) => d.doctorId === doctorId);
+    if (!mine.length) continue;
     const t = toHHMM(v.createdAt);
     if (!inShift(t, v.shiftId)) continue;
-    const rateInfo = rateBySubDeptId[docEntry.subDeptId] || null;
-    result.push({
-      id:            `new_${v.id}`,
-      serialNo:      v.serialNo,
-      mrNo:          v.mrNo,
-      visitTime:     t,
-      patientName:   v.patientName,
-      paymentType:   (v.paymentType || 'cash').toLowerCase(),
-      amount:        v.totalAmount,
-      consAmt:       calcCons(v.totalAmount, v.admitPatient, rateInfo),
-      admitPatient:  v.admitPatient,
-      department:    v.department,
-      subDepartment: docEntry.subDept?.name || null,
-    });
+    const feeTotal = v.doctors.reduce((sum, d) => sum + Number(d.amount || 0), 0);
+    // Amount = this doctor's own fee, as General Payment pays it (owner,
+    // 2026-12-03) — it used to be the whole slip total, admin expense and
+    // CC charge included, so Cons. Amt came out too high. A slip with two
+    // lines of this doctor gives two rows, each under its own sub-department
+    // and rate.
+    for (const d of mine) {
+      const rateInfo = rateBySubDeptId[d.subDeptId] || null;
+      const amount = opdDoctorFeeReceived(d.amount, feeTotal, v.discount);
+      result.push({
+        id:            mine.length > 1 ? `new_${v.id}_${d.id}` : `new_${v.id}`,
+        serialNo:      v.serialNo,
+        mrNo:          v.mrNo,
+        visitTime:     t,
+        patientName:   v.patientName,
+        paymentType:   (v.paymentType || 'cash').toLowerCase(),
+        amount,
+        consAmt:       calcCons(amount, v.admitPatient, rateInfo),
+        admitPatient:  v.admitPatient,
+        department:    v.department,
+        subDepartment: d.subDept?.name || null,
+      });
+    }
   }
 
   return { consultant, visits: result, shiftName: pickedShift?.name || 'ALL' };
@@ -14708,6 +14732,7 @@ module.exports = {
   getBillComparisons,
   getBillComparisonLive,
   getConsultantStatement,
+  opdDoctorFeeReceived,
   getRevenueDashboard,
   getDailyDepartmentStatement,
   getBalanceSlips,
