@@ -235,6 +235,12 @@ export const PERMISSIONS_MAP = {
           // of Accounts (dashboard, reports, etc.), see the route guard's
           // anyOf check in ProtectedRoutes.jsx.
           { key: 'general-payment',             label: 'General Payment' },
+          // Panel file payments from General Payment (owner, 2026-12-04):
+          // the Panel Payment button saves a draft into the Corporate book.
+          // This tick allows only that (draft save + the Panel book's next
+          // Cash Serial) — not the rest of Accounts — Corporate. Works with
+          // "General Payment" ticked. See canPanelPayment below.
+          { key: 'general-payment-panel',       label: 'General Payment — Panel' },
         ],
       },
 
@@ -469,6 +475,18 @@ export const accountsModuleOf = (entityType) => (entityType === 'corporate' ? 'a
 export function hasAccounts(user, entityType = null, subModule = null, tab = null) {
   if (entityType) return hasPermission(user, accountsModuleOf(entityType), subModule, tab);
   return ACCOUNTS_MODULES.some((m) => hasPermission(user, m, subModule, tab));
+}
+
+// Clinic General Payment's "Panel Payment" button (owner, 2026-12-04): the
+// Super Admin, an Accounts — Corporate user, or a user with the
+// "General Payment — Panel" tick. Only an explicit tick counts — an old
+// "whole Transactions" grant does not. Same rule as the server's
+// hasGeneralPaymentPanel (accountsBook.middleware.js).
+export function canPanelPayment(user) {
+  if (!user) return false;
+  if (user.isSuperAdmin || hasAccounts(user, 'corporate')) return true;
+  const t = user.permissions?.clinic?.transactions;
+  return Array.isArray(t) && t.includes('general-payment') && t.includes('general-payment-panel');
 }
 
 // Which permission an Accounts page needs, from its path after

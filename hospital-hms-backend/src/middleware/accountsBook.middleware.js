@@ -43,6 +43,22 @@ const hasGeneralPayment = (perms) => {
   const t = c?.transactions;
   return t === true || (Array.isArray(t) && t.includes('general-payment'));
 };
+// "General Payment — Panel" (owner, 2026-12-04): a cashier without
+// Accounts — Corporate may still save a Panel file's payment from General
+// Payment. Only an explicit tick counts, next to "General Payment". It opens
+// just the two Corporate calls that button makes (PANEL_DRAFT_CALLS) — the
+// rest of the Corporate book stays closed. Same rule as the screen's
+// canPanelPayment (src/utils/permissions.js).
+const hasGeneralPaymentPanel = (perms) => {
+  const t = perms?.clinic?.transactions;
+  return Array.isArray(t) && t.includes('general-payment') && t.includes('general-payment-panel');
+};
+const PANEL_DRAFT_CALLS = [
+  ['POST', '/expense-drafts'],   // save the Panel draft
+  ['GET', '/cash-serial/next'],  // the Panel book's next Cash Serial
+];
+const isPanelDraftCall = (req) => PANEL_DRAFT_CALLS.some(([m, path]) => req.method === m && req.path === path);
+
 const bookOf = (v) => (v === 'corporate' ? 'corporate' : v === 'non-corporate' ? 'non-corporate' : null);
 const num = (v) => (/^\d+$/.test(String(v ?? '')) ? Number(v) : null);
 const BOOK_LABEL = { 'non-corporate': 'Accounts — Cash GL', corporate: 'Accounts — Corporate' };
@@ -104,7 +120,8 @@ async function accountsBookGuard(req, res, next) {
     const perms = await permissionsOf(user.id);
     const can = {
       'non-corporate': hasModule(perms, 'accounts') || hasGeneralPayment(perms),
-      corporate: hasModule(perms, 'accounts-corporate'),
+      corporate: hasModule(perms, 'accounts-corporate')
+        || (hasGeneralPaymentPanel(perms) && isPanelDraftCall(req)),
     };
     if (!can['non-corporate'] && !can.corporate) return deny(res, 'Aap ko Accounts ki ijazat nahi — Super Admin se rabta karein');
 

@@ -12,6 +12,7 @@ import VoucherSearch from '../../../components/accounts/VoucherSearch';
 import { fetchExpenseVoucher } from '../../../components/accounts/voucherSearchApi';
 import './VoucherExpenseForm.scss';
 import { API_BASE_URL } from '../../../config';
+import { canPanelPayment } from '../../../utils/permissions';
 
 
 // IPD / Surgery file picker — oldest file at the top, today's at the bottom
@@ -350,6 +351,9 @@ function VoucherExpenseFormInner() {
   const navigate = useNavigate();
   const { mainGLs, fetchMainGLs, createMainGL, createSubGL, createMainAccount, createSubAccount } = useAccountsStore();
   const { user } = useAuthStore();
+  // Panel Payment button: Super Admin, Accounts — Corporate, or the
+  // "General Payment — Panel" tick (owner, 2026-12-04).
+  const panelAllowed = canPanelPayment(user);
 
   const editingVoucher = state?.editVoucher || null;
   const isEditMode = Boolean(editingVoucher);
@@ -1364,7 +1368,13 @@ function VoucherExpenseFormInner() {
     // Payment only, Cash file → Cash only. Lines with no file: user's choice.
     const books = new Set(snapshot.map((e) => e.admissionBook).filter(Boolean));
     if (books.size > 1) { toast.error('Cash aur Panel files ki lines ek saath save nahi ho sakti — alag alag save karein'); return; }
-    if (books.has('panel') && !panel) { toast.error('Yeh panel file hai — "Panel Payment" button se save karein'); return; }
+    if (books.has('panel') && !panel) {
+      toast.error(panelAllowed
+        ? 'Yeh panel file hai — "Panel Payment" button se save karein'
+        : 'Yeh panel file hai — Panel file ki payment ki ijazat nahi. Super Admin se "General Payment — Panel" ki ijazat lein');
+      return;
+    }
+    if (panel && !panelAllowed) { toast.error('Panel Payment ki ijazat nahi — Super Admin se "General Payment — Panel" ki ijazat lein'); return; }
     if (books.has('cash') && panel) { toast.error('Yeh cash file hai — Cash wale "Save as Draft & Print" se save karein'); return; }
     // Print window opened now (still inside the click / confirm-dialog
     // gesture), before the save's awaits — popup blockers.
@@ -1375,8 +1385,19 @@ function VoucherExpenseFormInner() {
       // Cash Serial runs per book — a Panel line takes the Panel book's next
       // serial, not the Cash one the form showed.
       if (panel && mode === 'cash') {
-        const sr = await fetch(`${API}/cash-serial/next?entityType=corporate`).then((r) => r.json()).catch(() => null);
-        const next = Number(sr?.data?.nextSerial) || 1;
+        // No proper reply → stop with the error; never fall back to serial 1.
+        let sr = null;
+        let ok = false;
+        try {
+          const r = await fetch(`${API}/cash-serial/next?entityType=corporate`);
+          ok = r.ok;
+          sr = await r.json().catch(() => null);
+        } catch {
+          throw new Error('Panel ka Cash Serial nahi mila — server se rabta nahi');
+        }
+        if (!ok) throw new Error(sr?.message || 'Panel ka Cash Serial nahi mila');
+        const next = Number(sr?.data?.nextSerial);
+        if (!Number.isInteger(next) || next < 1) throw new Error('Panel ka Cash Serial nahi mila — dobara koshish karein');
         snapshot = snapshot.map((e, i) => ({ ...e, chequeNo: String(next + i).padStart(2, '0') }));
       }
       for (const e of snapshot) {
@@ -2131,7 +2152,7 @@ function VoucherExpenseFormInner() {
                 {savingDraft ? 'Saving…' : '🖨️ Save as Draft & Print'}
               </button>
             )}
-            {!isEditMode && isClinic && entityType === 'non-corporate' && (
+            {!isEditMode && isClinic && entityType === 'non-corporate' && panelAllowed && (
               <button
                 className="ve-form__draft-btn ve-form__draft-btn--panel"
                 onClick={() => handleSaveDraft(true, true)}
