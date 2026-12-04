@@ -12,6 +12,7 @@ import { buildSequentialPrintHtml } from './clinicalRecordPrintUtils';
 import './Antenatal.scss';
 import { openPrintWindow } from '../../utils/printRelay';
 import AutoNumberField from '../../components/clinic/AutoNumberField';
+import AntenatalNoField from '../../components/clinic/AntenatalNoField';
 import { useShallow } from 'zustand/react/shallow';
 
 function fullName(emp) {
@@ -396,7 +397,7 @@ export default function Antenatal() {
   // Returns the first validation error message, or null if the form is
   // valid. Checked in the order fields appear on the page.
   function validate() {
-    if (!form.antenatalNo.trim()) return 'Antenatal # is required';
+    // Antenatal # is given on save (blank = automatic; only the Super Admin types one).
     if (!form.registrationDate) return 'Date is required';
     if (!form.patientName.trim()) return 'Patient Name is required';
     if (!form.husbandName.trim()) return 'Husband Name is required';
@@ -438,7 +439,8 @@ export default function Antenatal() {
       JsBarcode(canvas, serialNo, { format: 'CODE128', width: 2, height: 48, displayValue: true, fontSize: 11, margin: 4 });
       const barcodeDataUrl = canvas.toDataURL('image/png');
       const printedBy = user?.name || user?.username || user?.email || '';
-      const antenatalForPrint = { ...form, serialNo, paymentType };
+      // The Antenatal # the server gave on save (blank on the form = automatic).
+      const antenatalForPrint = { ...form, serialNo, antenatalNo: saved?.antenatalNo || form.antenatalNo, paymentType };
 
       const html = buildAntenatalReceiptHtml({ antenatal: antenatalForPrint, doctor, isDuplicate: false, barcodeDataUrl, printedBy });
       // Slip 2 (Antenatal Card, no Amount) goes in the SAME window, printed
@@ -479,7 +481,7 @@ export default function Antenatal() {
               placeholder="Enter MR number"
             />
             <span className="ant-lbl" style={{ marginLeft: '1rem' }}>Antenatal #</span>
-            <input className="ant-inp ant-inp--no" value={form.antenatalNo} onChange={e => set('antenatalNo', e.target.value)} placeholder="e.g. 2026/00250/6129" />
+            <AntenatalNoField className="ant-inp ant-inp--no" value={form.antenatalNo} onChange={v => set('antenatalNo', v)} date={form.registrationDate} refreshKey={numKey} />
             <span className="ant-lbl" style={{ marginLeft: '1rem' }}>Date</span>
             <input className="ant-inp ant-inp--date" type="date" value={form.registrationDate} onChange={e => set('registrationDate', e.target.value)} />
             <span className="ant-lbl" style={{ marginLeft: '1rem' }}>Slip #</span>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { adminExpenseApplies } from '../adminExpense';
 import toast from 'react-hot-toast';
 import JsBarcode from 'jsbarcode';
 import { Search, Trash2, Plus, Printer, AlertTriangle, History } from 'lucide-react';
@@ -129,7 +130,8 @@ export default function FullSlipEdit() {
       setRows(v.doctors.map((d) => ({
         key: `r${d.id}`, id: d.id, doctorId: d.doctorId, subDeptId: d.subDeptId,
         doctorName: d.doctor?.name, subDeptName: d.subDept?.name,
-        adminEnabled: d.doctor?.administrativeExpenseEnabled, adminRate: d.doctor?.administrativeExpenseRate,
+        // Admin charge only where it applies in this slip's department (094).
+        adminEnabled: adminExpenseApplies(d.doctor, v.department), adminRate: d.doctor?.administrativeExpenseRate,
         amount: String(d.amount ?? 0), quantity: d.quantity || 1, isPaid: d.isPaid,
       })));
       setDiscount(String(v.discount || ''));
@@ -158,7 +160,7 @@ export default function FullSlipEdit() {
     setRows((rs) => [...rs, {
       key: `n${Date.now()}`, id: null, doctorId: item.doctorId, subDeptId: item.subDeptId,
       doctorName: item.doctor?.name, subDeptName: item.subDept?.name,
-      adminEnabled: item.doctor?.administrativeExpenseEnabled, adminRate: item.doctor?.administrativeExpenseRate,
+      adminEnabled: adminExpenseApplies(item.doctor, original?.department), adminRate: item.doctor?.administrativeExpenseRate,
       // An On Call slip's new line takes Odd Charges, like at slip creation.
       amount: String(slipRate(item, original?.onCall)), quantity: 1, isPaid: false,
     }]);

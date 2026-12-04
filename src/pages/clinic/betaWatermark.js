@@ -2,7 +2,8 @@
 // as a beta, every slip prints with a faint diagonal "NOT FOR USE" so a beta
 // print can't pass as a real receipt. Turn it off at go-live by setting
 // BETA_WATERMARK to false (one line); nothing else needs to change.
-export const BETA_WATERMARK = true;
+// Off at go-live (owner, 2026-12-04).
+export const BETA_WATERMARK = false;
 
 // Dropped in right after <body> of each slip's print HTML (not before
 // </body>: buildSequentialPrintHtml keeps only what comes before the print

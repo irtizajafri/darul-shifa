@@ -92,6 +92,63 @@ function CounterCard({ counter, onSaved }) {
   );
 }
 
+// Antenatal # (owner, 2026-12-04; migration 092): year / that year's number /
+// overall number. Super Admin sets where this year's and the overall numbers
+// continue from; used numbers are always skipped.
+function AntenatalCounterCard({ info, onSaved }) {
+  const [form, setForm] = useState({ yearNext: '', overallNext: '' });
+  const [saving, setSaving] = useState(false);
+  const set = (k, v) => setForm((f) => ({ ...f, [k]: v.replace(/\D/g, '') }));
+  const dirty = form.yearNext !== '' || form.overallNext !== '';
+
+  async function save() {
+    setSaving(true);
+    try {
+      await api('/antenatal', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ year: info.year, ...form }),
+      });
+      toast.success('Antenatal # settings saved');
+      setForm({ yearNext: '', overallNext: '' });
+      onSaved();
+    } catch (e) {
+      toast.error(e.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section className="rsn-card">
+      <div className="rsn-card__top">
+        <span className="rsn-card__kind">Antenatal #</span>
+        <span className="rsn-card__next" title="Agli save pe yahi number lagega">
+          <small>Next</small>{info.number}
+        </span>
+      </div>
+      <div className="rsn-card__fields">
+        <label>
+          <span>{info.year} ka agla number</span>
+          <input inputMode="numeric" value={form.yearNext} placeholder={String(info.yearNext)} onChange={(e) => set('yearNext', e.target.value)} />
+        </label>
+        <label>
+          <span>Overall agla number</span>
+          <input inputMode="numeric" value={form.overallNext} placeholder={String(info.overallNext)} onChange={(e) => set('overallNext', e.target.value)} />
+        </label>
+      </div>
+      <div className="rsn-card__foot">
+        <span>
+          {info.updatedByName ? `Last changed by ${info.updatedByName}, ${fmtDT(info.updatedAt)}` : 'Naye saal pe saal ka number 1 se shuru hota hai.'}
+        </span>
+        <button type="button" className="rsn-btn rsn-btn--primary" onClick={save} disabled={!dirty || saving}>
+          <Save size={14} /> {saving ? 'Saving…' : 'Save'}
+        </button>
+      </div>
+    </section>
+  );
+}
+
 export default function ReservedNumbers() {
   const user = useAuthStore((s) => s.user);
   const superAdmin = Boolean(user?.isSuperAdmin);
@@ -99,6 +156,7 @@ export default function ReservedNumbers() {
   const canReserve = superAdmin || hasPermission(user, 'clinic', 'transactions', 'reserved-numbers');
   const [reserving, setReserving] = useState(null); // 'slip' | 'admission'
   const [counters, setCounters] = useState([]);
+  const [antenatal, setAntenatal] = useState(null);
   const [rows, setRows] = useState(null);
   const [filters, setFilters] = useState({ kind: '', status: 'all', from: daysAgo(30), to: ymd(new Date()) });
   const [tick, setTick] = useState(0); // Refresh / after a save
@@ -107,6 +165,7 @@ export default function ReservedNumbers() {
   useEffect(() => {
     let live = true;
     api('/counters').then((d) => { if (live) setCounters(d); }).catch((e) => toast.error(e.message));
+    api('/antenatal/next').then((d) => { if (live) setAntenatal(d); }).catch(() => { if (live) setAntenatal(null); });
     return () => { live = false; };
   }, [tick]);
 
@@ -180,10 +239,12 @@ export default function ReservedNumbers() {
       {superAdmin ? (
         <div className="rsn__counters">
           {counters.map((c) => <CounterCard key={`${c.kind}-${c.updatedAt}`} counter={c} onSaved={reload} />)}
+          {antenatal && <AntenatalCounterCard key={`antenatal-${antenatal.number}`} info={antenatal} onSaved={reload} />}
         </div>
       ) : (
         <p className="rsn__next">
           {counters.map((c) => <span key={c.kind}>Next {KIND_LABEL[c.kind]} <b>{c.next}</b></span>)}
+          {antenatal && <span>Next Antenatal # <b>{antenatal.number}</b></span>}
         </p>
       )}
 

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { adminExpenseApplies } from './adminExpense';
 import { Printer, Search, X, User, Building2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useClinicStore } from '../../store/useClinicStore';
@@ -329,7 +330,8 @@ export default function EmergencyOPD() {
   // so it never leaks into the doctor-fee-split/IPD Consultant Fee
   // reporting those rows feed). Not charged on a complementary slip.
   const adminExpenseTotal = isComplementary ? 0 : [...new Map(
-    rightDoctors.filter(r => r.doctor?.administrativeExpenseEnabled).map(r => [r.doctor.id, r.doctor.administrativeExpenseRate || 0])
+    // only where this doctor's admin charge applies in this department (094)
+    rightDoctors.filter(r => adminExpenseApplies(r.doctor, 'Emergency')).map(r => [r.doctor.id, r.doctor.administrativeExpenseRate || 0])
   ).values()].reduce((s, rate) => s + rate, 0);
 
   // Credit Card surcharge — if paying by CC and the slip amount is >= the
@@ -500,6 +502,13 @@ export default function EmergencyOPD() {
       // Serial No auto-fill temporarily disabled — see note above.
       // const next = await fetchNextSerialNo();
       // set('serialNo', next);
+      // Next MR # for the next patient, as General / Consultant OPD do — here
+      // it stayed blank after every save until the screen was opened again
+      // (owner, 2026-12-04). Not awaited, so the print below never waits on
+      // it; filled only if nobody has typed an MR # meanwhile.
+      fetchNextMrNo()
+        .then((n) => setForm((f) => (f.mrNo ? f : { ...f, mrNo: String(n).padStart(3, '0') })))
+        .catch(() => {});
       loadDoctors(false);
       if (newId) {
         const { visit, tokenNo, isDuplicate } = await printOpdVisit(newId);

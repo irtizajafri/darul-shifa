@@ -229,7 +229,8 @@ async function listReserved({ kind, status = 'free', from, to, backDate } = {}) 
 }
 
 async function getCounters() {
-  const rows = await prisma.clinicNumberCounter.findMany({ orderBy: { kind: 'desc' } });
+  // Slip # / Admission # only — the Antenatal # counters have their own card.
+  const rows = await prisma.clinicNumberCounter.findMany({ where: { kind: { in: KINDS } }, orderBy: { kind: 'desc' } });
   return Promise.all(rows.map(async (r) => ({ ...r, next: await peek(r.kind) })));
 }
 
@@ -324,4 +325,123 @@ async function releaseReserved(id) {
   return { id: row.id, number: row.number, kind: row.kind };
 }
 
-module.exports = { withNumbers, takeNumber, peek, listReserved, getCounters, updateCounter, reserveNumbers, releaseReserved, shiftAt, KINDS };
+// ─── Antenatal # (owner, 2026-12-04; migration 092) ─────────────────────────
+// "YYYY/NNNNN/N" — the registration's year / that year's running number
+// (5 digits, from 1 every new year) / the overall running number (never
+// resets), e.g. 2026/00593/6472. Counters in ClinicNumberCounter: 'antenatal'
+// (overall) and 'antenatal-YYYY' (one per year, made on that year's first
+// antenatal — after the year's highest number already in the register).
+// Taken inside the antenatal's own save transaction with both rows locked,
+// so two PCs never get the same number; a number an antenatal already holds
+// (one typed by hand) is skipped.
+const ANT_OVERALL = 'antenatal';
+const antYearKind = (year) => `antenatal-${year}`;
+const fmtAntenatal = (year, yearNo, overall) => `${year}/${String(yearNo).padStart(5, '0')}/${overall}`;
+
+// The registration date's year ("2026-12-04" as the form sends it); else PKT now.
+function antenatalYearOf(date) {
+  const m = String(date || '').match(/^(\d{4})-\d{2}-\d{2}/);
+  const year = m ? Number(m[1])
+    : Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric' }).format(date ? new Date(date) : new Date()));
+  if (!(year >= 2000 && year <= 2100)) throw err(400, 'Antenatal ki date sahi nahi');
+  return year;
+}
+
+// Highest running number of that year already in the register.
+async function maxAntenatalYearNo(client, year) {
+  const [r] = await client.$queryRaw`
+    SELECT COALESCE(MAX(split_part("antenatalNo", '/', 2)::int), 0) AS m
+      FROM "ClinicAntenatal"
+     WHERE "antenatalNo" ~ ${`^${year}/[0-9]{1,9}/[0-9]{1,9}$`}`;
+  return Number(r?.m || 0);
+}
+
+// From the given numbers on, the first year number and overall number no
+// antenatal holds yet.
+async function freeAntenatal(client, year, yearNo, overall) {
+  let o = overall;
+  let y = yearNo;
+  for (let i = 0; ; i++) {
+    if (i > 100000) throw err(500, 'Antenatal #: agla khali number nahi mila');
+    const [hit] = await client.$queryRaw`SELECT 1 AS x FROM "ClinicAntenatal" WHERE "antenatalNo" LIKE ${`%/${o}`} LIMIT 1`;
+    if (!hit) break;
+    o++;
+  }
+  for (let i = 0; ; i++) {
+    if (i > 100000) throw err(500, 'Antenatal #: agla khali number nahi mila');
+    const [hit] = await client.$queryRaw`SELECT 1 AS x FROM "ClinicAntenatal" WHERE "antenatalNo" LIKE ${`${year}/${String(y).padStart(5, '0')}/%`} LIMIT 1`;
+    if (!hit) break;
+    y++;
+  }
+  return { yearNo: y, overall: o };
+}
+
+// Takes the next Antenatal #. Must run inside the antenatal's save (tx).
+async function drawAntenatalNo(tx, year) {
+  const yk = antYearKind(year);
+  const start = (await maxAntenatalYearNo(tx, year)) + 1;
+  await tx.$executeRaw`INSERT INTO "ClinicNumberCounter" ("kind", "nextValue", "updatedAt") VALUES (${yk}, ${start}, NOW()) ON CONFLICT ("kind") DO NOTHING`;
+  // Same order every time (overall, then the year), so two saves never wait on each other.
+  const [o] = await tx.$queryRaw`SELECT "nextValue" FROM "ClinicNumberCounter" WHERE "kind" = ${ANT_OVERALL} FOR UPDATE`;
+  if (!o) throw err(500, 'Antenatal # ka counter nahi mila — migration 092 chalayein');
+  const [y] = await tx.$queryRaw`SELECT "nextValue" FROM "ClinicNumberCounter" WHERE "kind" = ${yk} FOR UPDATE`;
+  const { yearNo, overall } = await freeAntenatal(tx, year, Number(y.nextValue), Number(o.nextValue));
+  await tx.clinicNumberCounter.update({ where: { kind: ANT_OVERALL }, data: { nextValue: overall + 1 } });
+  await tx.clinicNumberCounter.update({ where: { kind: yk }, data: { nextValue: yearNo + 1 } });
+  return fmtAntenatal(year, yearNo, overall);
+}
+
+// The Antenatal # the next save will get for that date (read-only), plus the
+// counters for the Super Admin's card.
+async function peekAntenatal(date) {
+  const year = antenatalYearOf(date);
+  const o = await prisma.clinicNumberCounter.findUnique({ where: { kind: ANT_OVERALL } });
+  if (!o) throw err(500, 'Antenatal # ka counter nahi mila — migration 092 chalayein');
+  const y = await prisma.clinicNumberCounter.findUnique({ where: { kind: antYearKind(year) } });
+  const yearStart = y ? y.nextValue : (await maxAntenatalYearNo(prisma, year)) + 1;
+  const { yearNo, overall } = await freeAntenatal(prisma, year, yearStart, o.nextValue);
+  return {
+    number: fmtAntenatal(year, yearNo, overall),
+    year, yearNext: yearNo, overallNext: overall,
+    updatedAt: y && y.updatedAt > o.updatedAt ? y.updatedAt : o.updatedAt,
+    updatedByName: (y && y.updatedAt > o.updatedAt ? y.updatedByName : o.updatedByName) || null,
+  };
+}
+
+// Super Admin: where the year's and the overall numbers continue from.
+async function updateAntenatalCounter({ year, yearNext, overallNext } = {}, actor = null) {
+  const yr = antenatalYearOf(year ? `${year}-01-01` : null);
+  const data = {};
+  if (yearNext !== undefined && yearNext !== '') {
+    const n = asInt(yearNext);
+    if (!n) throw err(400, `${yr} ka agla number sahi likhein`);
+    data.yearNext = n;
+  }
+  if (overallNext !== undefined && overallNext !== '') {
+    const n = asInt(overallNext);
+    if (!n) throw err(400, 'Overall agla number sahi likhein');
+    data.overallNext = n;
+  }
+  if (!Object.keys(data).length) throw err(400, 'Koi number nahi likha');
+  return prisma.$transaction(async (tx) => {
+    const stamp = { updatedAt: new Date(), updatedByName: actor?.name || null };
+    if (data.overallNext) {
+      const [o] = await tx.$queryRaw`SELECT "nextValue" FROM "ClinicNumberCounter" WHERE "kind" = ${ANT_OVERALL} FOR UPDATE`;
+      if (!o) throw err(500, 'Antenatal # ka counter nahi mila — migration 092 chalayein');
+      await tx.clinicNumberCounter.update({ where: { kind: ANT_OVERALL }, data: { nextValue: data.overallNext, ...stamp } });
+    }
+    if (data.yearNext) {
+      await tx.clinicNumberCounter.upsert({
+        where: { kind: antYearKind(yr) },
+        create: { kind: antYearKind(yr), nextValue: data.yearNext, ...stamp },
+        update: { nextValue: data.yearNext, ...stamp },
+      });
+    }
+    return { year: yr };
+  }, TX_OPTS);
+}
+
+module.exports = {
+  withNumbers, takeNumber, peek, listReserved, getCounters, updateCounter, reserveNumbers, releaseReserved, shiftAt, KINDS,
+  drawAntenatalNo, antenatalYearOf, peekAntenatal, updateAntenatalCounter,
+};

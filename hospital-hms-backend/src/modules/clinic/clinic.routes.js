@@ -121,6 +121,9 @@ router.get('/opd/next-serial', controller.getNextSerialNo);
 // Auto Slip # / Admission # (migration 083): the next number (shown on the
 // screens), and — Super Admin only — the reserved numbers and the counters.
 router.get('/numbers/next/:kind', controller.getNextNumber);
+// Antenatal # — year / that year's number / overall (migration 092).
+router.get('/numbers/antenatal/next', controller.getNextAntenatalNumber);
+router.put('/numbers/antenatal', controller.updateAntenatalCounter);
 router.get('/numbers/reserved', controller.listReservedNumbers);
 router.post('/numbers/reserved', controller.reserveNumbers);
 router.delete('/numbers/reserved/:id', controller.releaseReservedNumber);

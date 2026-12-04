@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { adminExpenseApplies } from './adminExpense';
 import { Printer, Search, X, User, Building2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import JsBarcode from 'jsbarcode';
@@ -567,7 +568,8 @@ export default function ConsultantOPD() {
   // so it never leaks into the doctor-fee-split/IPD Consultant Fee
   // reporting those rows feed). Not charged on a complementary slip.
   const adminExpenseTotal = isComplementary ? 0 : [...new Map(
-    rightDoctors.filter(r => r.doctor?.administrativeExpenseEnabled).map(r => [r.doctor.id, r.doctor.administrativeExpenseRate || 0])
+    // only where this doctor's admin charge applies in this department (094)
+    rightDoctors.filter(r => adminExpenseApplies(r.doctor, departmentName)).map(r => [r.doctor.id, r.doctor.administrativeExpenseRate || 0])
   ).values()].reduce((s, rate) => s + rate, 0);
 
   // Credit Card surcharge — if paying by CC and the slip amount is >= the

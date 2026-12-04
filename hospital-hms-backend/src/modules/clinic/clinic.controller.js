@@ -730,10 +730,10 @@ async function getDoctors(req, res, next) {
 
 async function createDoctor(req, res, next) {
   try {
-    const { code, name, speciality, qualification, staffCategoryId, status, consultantDays, administrativeExpenseEnabled, administrativeExpenseRate, antenatalRate, subDepts } = req.body;
+    const { code, name, speciality, qualification, staffCategoryId, status, consultantDays, administrativeExpenseEnabled, administrativeExpenseRate, adminExpenseDepartments, antenatalRate, subDepts } = req.body;
     if (!code?.trim()) return fail(res, 400, 'Code is required');
     if (!name?.trim()) return fail(res, 400, 'Name is required');
-    const data = await service.createDoctor({ code, name, speciality, qualification, staffCategoryId, status, consultantDays, administrativeExpenseEnabled, administrativeExpenseRate, antenatalRate, subDepts });
+    const data = await service.createDoctor({ code, name, speciality, qualification, staffCategoryId, status, consultantDays, administrativeExpenseEnabled, administrativeExpenseRate, adminExpenseDepartments, antenatalRate, subDepts });
     success(res, data, 'Doctor created');
   } catch (err) {
     if (err.code === 'P2002') return fail(res, 409, 'Doctor code already exists');
@@ -743,10 +743,10 @@ async function createDoctor(req, res, next) {
 
 async function updateDoctor(req, res, next) {
   try {
-    const { code, name, speciality, qualification, staffCategoryId, status, consultantDays, administrativeExpenseEnabled, administrativeExpenseRate, antenatalRate, subDepts } = req.body;
+    const { code, name, speciality, qualification, staffCategoryId, status, consultantDays, administrativeExpenseEnabled, administrativeExpenseRate, adminExpenseDepartments, antenatalRate, subDepts } = req.body;
     if (!code?.trim()) return fail(res, 400, 'Code is required');
     if (!name?.trim()) return fail(res, 400, 'Name is required');
-    const data = await service.updateDoctor(req.params.id, { code, name, speciality, qualification, staffCategoryId, status, consultantDays, administrativeExpenseEnabled, administrativeExpenseRate, antenatalRate, subDepts });
+    const data = await service.updateDoctor(req.params.id, { code, name, speciality, qualification, staffCategoryId, status, consultantDays, administrativeExpenseEnabled, administrativeExpenseRate, adminExpenseDepartments, antenatalRate, subDepts });
     success(res, data, 'Doctor updated');
   } catch (err) {
     if (err.code === 'P2002') return fail(res, 409, 'Doctor code already exists');
@@ -2805,8 +2805,8 @@ async function getHandoverStatusToday(req, res, next) {
 }
 async function createHandover(req, res, next) {
   try {
-    const { fromUserId, fromUserName, assetToUserId, assetToUserName, cashToUserId, cashToUserName, pettyCash, assets, totalCash, cashBreakdown, draftPaymentsTotal, drafts, otherExpense, denominations, slipCount, firstSlipSerial, firstSlipTime, lastSlipSerial, lastSlipTime, netCash, notes } = req.body;
-    const data = await service.createHandover({ fromUserId, fromUserName, assetToUserId, assetToUserName, cashToUserId, cashToUserName, pettyCash, assets, totalCash, cashBreakdown, draftPaymentsTotal, drafts, otherExpense, denominations, slipCount, firstSlipSerial, firstSlipTime, lastSlipSerial, lastSlipTime, netCash, notes });
+    const { fromUserId, fromUserName, assetToUserId, assetToUserName, cashToUserId, cashToUserName, pettyCash, assets, totalCash, cashBreakdown, draftPaymentsTotal, drafts, otherExpense, otherExpenses, denominations, slipCount, firstSlipSerial, firstSlipTime, lastSlipSerial, lastSlipTime, netCash, notes } = req.body;
+    const data = await service.createHandover({ fromUserId, fromUserName, assetToUserId, assetToUserName, cashToUserId, cashToUserName, pettyCash, assets, totalCash, cashBreakdown, draftPaymentsTotal, drafts, otherExpense, otherExpenses, denominations, slipCount, firstSlipSerial, firstSlipTime, lastSlipSerial, lastSlipTime, netCash, notes });
     success(res, data, 'Handover save ho gaya');
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
@@ -2853,6 +2853,21 @@ async function reservedAccess(req, res, need) {
 }
 async function getNextNumber(req, res, next) {
   try { success(res, { kind: req.params.kind, number: String(await numbering.peek(req.params.kind)) }); } catch (err) {
+    if (err.status) return fail(res, err.status, err.message);
+    next(err);
+  }
+}
+// Antenatal # (owner, 2026-12-04): the next one for a registration date, and
+// — Super Admin only — where the year's / overall numbers continue from.
+async function getNextAntenatalNumber(req, res, next) {
+  try { success(res, await numbering.peekAntenatal(req.query.date)); } catch (err) {
+    if (err.status) return fail(res, err.status, err.message);
+    next(err);
+  }
+}
+async function updateAntenatalCounter(req, res, next) {
+  if (!superAdminOnly(req, res)) return;
+  try { success(res, await numbering.updateAntenatalCounter(req.body || {}, await actorOf(req)), 'Saved'); } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
     next(err);
   }
@@ -3010,6 +3025,8 @@ module.exports = {
   reprintOpdVisitBySerial,
   getOpdFormReprint,
   saveOpdFormVitals,
+  getNextAntenatalNumber,
+  updateAntenatalCounter,
   getBalancePaymentForPrint,
   getTodayOpdVisitsForCancel,
   searchOpdVisitsForCancel,

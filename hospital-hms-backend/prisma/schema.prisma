@@ -963,6 +963,9 @@ model ClinicDoctor {
   // separate, later change.
   administrativeExpenseEnabled Boolean  @default(false)
   administrativeExpenseRate    Float    @default(0)
+  // Admin expense only on slips of these departments (migration 094);
+  // empty = every department.
+  adminExpenseDepartments      String[] @default([])
   // Flat Antenatal registration fee for this doctor — quick-set from the
   // doctor list (Doctor Parameters), auto-filled into Antenatal.jsx's
   // registration amount when this doctor is picked as "Under Treatment".
@@ -2760,6 +2763,9 @@ model ClinicHandover {
   // Cash split by source (migration 091): opd / admissionAdvance /
   // admissionReceiving / antenatal / balance; totalCash stays the sum.
   cashBreakdownJson  Json?
+  // Other expenses one by one (migration 093): [{ name, amount }];
+  // otherExpense stays their total. Null on older handovers.
+  otherExpensesJson  Json?
 
   @@index([fromUserId, businessDate])
 }

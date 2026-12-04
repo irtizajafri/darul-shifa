@@ -347,7 +347,21 @@ function mapSubDept(s) {
   };
 }
 
-async function createDoctor({ code, name, speciality, qualification, staffCategoryId, status, consultantDays, administrativeExpenseEnabled, administrativeExpenseRate, antenatalRate, subDepts = [] }) {
+// Administrative Expense by department (owner, 2026-12-04; migration 094):
+// a doctor's admin charge applies on a slip when it is on for the doctor and
+// their department list is empty (every department — as before) or holds the
+// slip's department. Same rule as src/pages/clinic/adminExpense.js.
+const normDeptName = (s) => String(s || '').trim().toLowerCase();
+function adminExpenseApplies(doctor, departmentName) {
+  if (!doctor?.administrativeExpenseEnabled) return false;
+  const list = Array.isArray(doctor.adminExpenseDepartments) ? doctor.adminExpenseDepartments : [];
+  return !list.length || list.some((d) => normDeptName(d) === normDeptName(departmentName));
+}
+const cleanAdminDepartments = (enabled, list) => (enabled && Array.isArray(list)
+  ? [...new Set(list.map((d) => String(d || '').trim()).filter(Boolean))].slice(0, 50)
+  : []);
+
+async function createDoctor({ code, name, speciality, qualification, staffCategoryId, status, consultantDays, administrativeExpenseEnabled, administrativeExpenseRate, adminExpenseDepartments, antenatalRate, subDepts = [] }) {
   return prisma.clinicDoctor.create({
     data: {
       code: code.trim(),
@@ -359,6 +373,7 @@ async function createDoctor({ code, name, speciality, qualification, staffCatego
       consultantDays: consultantDays || [],
       administrativeExpenseEnabled: Boolean(administrativeExpenseEnabled),
       administrativeExpenseRate: administrativeExpenseEnabled ? (Number(administrativeExpenseRate) || 0) : 0,
+      adminExpenseDepartments: cleanAdminDepartments(administrativeExpenseEnabled, adminExpenseDepartments),
       antenatalRate: Number(antenatalRate) || 0,
       subDepts: { create: subDepts.map(mapSubDept) },
     },
@@ -366,7 +381,7 @@ async function createDoctor({ code, name, speciality, qualification, staffCatego
   });
 }
 
-async function updateDoctor(id, { code, name, speciality, qualification, staffCategoryId, status, consultantDays, administrativeExpenseEnabled, administrativeExpenseRate, antenatalRate, subDepts = [] }) {
+async function updateDoctor(id, { code, name, speciality, qualification, staffCategoryId, status, consultantDays, administrativeExpenseEnabled, administrativeExpenseRate, adminExpenseDepartments, antenatalRate, subDepts = [] }) {
   return prisma.$transaction(async (tx) => {
     await tx.clinicDoctorSubDept.deleteMany({ where: { doctorId: Number(id) } });
     return tx.clinicDoctor.update({
@@ -381,6 +396,7 @@ async function updateDoctor(id, { code, name, speciality, qualification, staffCa
         consultantDays: consultantDays || [],
         administrativeExpenseEnabled: Boolean(administrativeExpenseEnabled),
         administrativeExpenseRate: administrativeExpenseEnabled ? (Number(administrativeExpenseRate) || 0) : 0,
+        adminExpenseDepartments: cleanAdminDepartments(administrativeExpenseEnabled, adminExpenseDepartments),
         antenatalRate: Number(antenatalRate) || 0,
         subDepts: { create: subDepts.map(mapSubDept) },
       },
@@ -407,7 +423,7 @@ async function deleteDoctor(id) {
 // ─── OPD ─────────────────────────────────────────────────────────────────────
 
 const SUBDEPT_INCLUDE = {
-  doctor: { select: { id: true, code: true, name: true, consultantDays: true, status: true, administrativeExpenseEnabled: true, administrativeExpenseRate: true } },
+  doctor: { select: { id: true, code: true, name: true, consultantDays: true, status: true, administrativeExpenseEnabled: true, administrativeExpenseRate: true, adminExpenseDepartments: true } },
   subDept: {
     include: { department: { select: { id: true, name: true } } },
   },
@@ -1389,15 +1405,27 @@ async function createAntenatal({
 }, actor = null) {
   await assertSerialNoAvailable(serialNo, { patientName });
   let saved = serialNo?.trim() || '';
+  // Antenatal # is given on save (owner, 2026-12-04; numbering.service.js,
+  // migration 092): year / that year's number / overall number. Only the
+  // Super Admin may type one — it must not be on another antenatal already.
+  const typedAntenatalNo = actor?.isSuperAdmin ? String(antenatalNo || '').trim() : '';
+  if (typedAntenatalNo) {
+    const taken = await prisma.clinicAntenatal.findFirst({
+      where: { antenatalNo: { equals: typedAntenatalNo, mode: 'insensitive' } },
+      select: { patientName: true },
+    });
+    if (taken) throw Object.assign(new Error(`Antenatal # ${typedAntenatalNo} pehle se ${taken.patientName} ka hai — doosra likhein ya khali chhorein`), { status: 409 });
+  }
+  const antenatalYear = numbering.antenatalYearOf(registrationDate);
   // Blank Slip # — the next number from the locked counter (numbering.service.js).
-  return numbering.withNumbers([{ kind: 'slip', typed: saved }], { actor, usedFor: `Antenatal — ${patientName || ''}` }, (nums, tx) => tx.clinicAntenatal.create({
+  return numbering.withNumbers([{ kind: 'slip', typed: saved }], { actor, usedFor: `Antenatal — ${patientName || ''}` }, async (nums, tx) => tx.clinicAntenatal.create({
     data: {
       serialNo:         (saved = nums.slip),
+      antenatalNo:      typedAntenatalNo || await numbering.drawAntenatalNo(tx, antenatalYear),
       // Who took the money — Cashier Handover (migration 091).
       createdByUserId:  actor?.userId || null,
       createdByName:    actor?.name || null,
       mrNo:             mrNo || '',
-      antenatalNo:      antenatalNo || '',
       registrationDate: registrationDate ? new Date(registrationDate) : new Date(),
       paymentType:      paymentType || 'private',
       patientName:      patientName || '',
@@ -11128,6 +11156,8 @@ async function getPatientVisits({ fromDate, toDate, fromTime, toTime, paymentTyp
     received:      isCcPaymentType(p.paymentType) ? 0 : (Number(p.amount) || 0),
     balance:       isCcPaymentType(p.paymentType) ? (Number(p.amount) || 0) : 0,
     discount:      0,
+    // Who took the money (migration 091) — User wise reports; older rows have none.
+    createdByName: p.createdByName || null,
     _source:       'admission-payment',
   }));
 
@@ -11164,6 +11194,8 @@ async function getPatientVisits({ fromDate, toDate, fromTime, toTime, paymentTyp
     received:      v.status === 'cancelled' ? 0 : (Number(v.amount) || 0),
     balance:       0,
     discount:      0,
+    // Who took the money (migration 091) — User wise reports; older rows have none.
+    createdByName: v.createdByName || null,
     _source:       'antenatal',
   }));
 
@@ -11204,6 +11236,8 @@ async function getPatientVisits({ fromDate, toDate, fromTime, toTime, paymentTyp
     received:      Number(p.amount) || 0,
     balance:       0,
     discount:      0,
+    // Who took the money (migration 091) — User wise reports; older rows have none.
+    createdByName: p.createdByName || null,
     _source:       'opd-balance-payment',
   }));
 
@@ -13913,7 +13947,22 @@ async function getHandoverStatusToday(userId) {
   return { businessDate, done: !!existing, handover: existing || null };
 }
 
-async function createHandover({ fromUserId, fromUserName, assetToUserId, assetToUserName, cashToUserId, cashToUserName, pettyCash, assets, totalCash, cashBreakdown, draftPaymentsTotal, drafts, otherExpense, denominations, slipCount, firstSlipSerial, firstSlipTime, lastSlipSerial, lastSlipTime, netCash, notes }) {
+async function createHandover({ fromUserId, fromUserName, assetToUserId, assetToUserName, cashToUserId, cashToUserName, pettyCash, assets, totalCash, cashBreakdown, draftPaymentsTotal, drafts, otherExpense, otherExpenses, denominations, slipCount, firstSlipSerial, firstSlipTime, lastSlipSerial, lastSlipTime, netCash, notes }) {
+  // Other expenses one by one (owner, 2026-12-04): each needs a name and an
+  // amount; the saved Other Expense is their total.
+  let otherList = null;
+  if (Array.isArray(otherExpenses)) {
+    otherList = [];
+    for (const e of otherExpenses) {
+      const name = String(e?.name ?? '').trim().slice(0, 120);
+      const amt = Number(e?.amount);
+      if (!name && !(amt > 0)) continue;
+      if (!name) throw Object.assign(new Error('Other Expense: har raqam ke saath naam likhein'), { status: 400 });
+      if (!(amt > 0)) throw Object.assign(new Error(`Other Expense "${name}": raqam likhein`), { status: 400 });
+      otherList.push({ name, amount: Math.round(amt * 100) / 100 });
+    }
+    otherExpense = otherList.length ? Math.round(otherList.reduce((s, e) => s + e.amount, 0) * 100) / 100 : null;
+  }
   if (!fromUserId || !fromUserName) throw Object.assign(new Error('From user required'), { status: 400 });
   // Asset Handover and Cash Handover can go to two different employees —
   // each needs its own receiving user selected, independently.
@@ -13934,6 +13983,7 @@ async function createHandover({ fromUserId, fromUserName, assetToUserId, assetTo
       draftPaymentsTotal: draftPaymentsTotal != null ? Number(draftPaymentsTotal) : null,
       draftsJson: Array.isArray(drafts) ? drafts : undefined,
       otherExpense: (otherExpense != null && otherExpense !== '') ? Number(otherExpense) : null,
+      otherExpensesJson: otherList && otherList.length ? otherList : undefined,
       denominationsJson: Array.isArray(denominations) ? denominations : undefined,
       slipCount: slipCount != null ? Number(slipCount) : null,
       firstSlipSerial: firstSlipSerial || null,
@@ -14032,7 +14082,7 @@ async function loadVisitForFullEdit(id) {
     include: {
       doctors: {
         include: {
-          doctor: { select: { id: true, code: true, name: true, administrativeExpenseEnabled: true, administrativeExpenseRate: true } },
+          doctor: { select: { id: true, code: true, name: true, administrativeExpenseEnabled: true, administrativeExpenseRate: true, adminExpenseDepartments: true } },
           subDept: { select: { id: true, code: true, name: true } },
         },
         orderBy: { id: 'asc' },
@@ -14062,7 +14112,7 @@ async function getOpdVisitForFullEdit(id) {
 // (once per unique admin-expense doctor); complementary → everything 0.
 // A slip with no test lines (Ambulance, older slips) is priced by its own
 // amount instead (baseAmount).
-async function computeFullEditTotals({ doctors, discount, paymentType, ccPercentage, ccMinAmount, baseAmount }) {
+async function computeFullEditTotals({ doctors, discount, paymentType, ccPercentage, ccMinAmount, baseAmount, department = '' }) {
   const isComplementary = String(paymentType || '').toLowerCase() === 'complementary';
   const gross = doctors.length
     ? doctors.reduce((s, d) => s + Number(d.amount || 0), 0)
@@ -14071,9 +14121,10 @@ async function computeFullEditTotals({ doctors, discount, paymentType, ccPercent
   const net = isComplementary ? 0 : Math.max(0, gross - disc);
   const doctorIds = [...new Set(doctors.map((d) => Number(d.doctorId)).filter(Boolean))];
   const docs = doctorIds.length
-    ? await prisma.clinicDoctor.findMany({ where: { id: { in: doctorIds } }, select: { id: true, administrativeExpenseEnabled: true, administrativeExpenseRate: true } })
+    ? await prisma.clinicDoctor.findMany({ where: { id: { in: doctorIds } }, select: { id: true, administrativeExpenseEnabled: true, administrativeExpenseRate: true, adminExpenseDepartments: true } })
     : [];
-  const admin = isComplementary ? 0 : docs.filter((d) => d.administrativeExpenseEnabled).reduce((s, d) => s + Number(d.administrativeExpenseRate || 0), 0);
+  // Only doctors whose admin charge applies in this slip's department (094).
+  const admin = isComplementary ? 0 : docs.filter((d) => adminExpenseApplies(d, department)).reduce((s, d) => s + Number(d.administrativeExpenseRate || 0), 0);
   const isCc = String(paymentType || '').toLowerCase() === 'cc';
   const pct = isCc && !isComplementary ? Number(ccPercentage) || 0 : 0;
   const min = isCc && !isComplementary ? Number(ccMinAmount) || 0 : 0;
@@ -14146,7 +14197,7 @@ async function updateOpdVisitFull(id, payload = {}, { isSuperAdmin = false } = {
   const totals = await computeFullEditTotals({
     doctors: rows, discount: payload.discount, paymentType,
     ccPercentage: payload.ccPercentage, ccMinAmount: payload.ccMinAmount,
-    baseAmount: payload.baseAmount,
+    baseAmount: payload.baseAmount, department: before.department,
   });
   const receive = Math.max(0, Number(payload.receive) || 0);
   const refund = Math.max(0, receive - totals.totalAmount);

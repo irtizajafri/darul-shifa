@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
+import { SLIP_DEPARTMENTS } from '../adminExpense';
 import { Plus, Pencil, Trash2, Search, PlusCircle, X, Upload, Baby } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import toast from 'react-hot-toast';
@@ -71,6 +72,8 @@ const EMPTY_FORM = {
   code: '', name: '', speciality: '', qualification: '',
   staffCategoryId: '', status: 'active', consultantDays: [],
   administrativeExpenseEnabled: false, administrativeExpenseRate: '',
+  // [] = every department (migration 094)
+  adminExpenseDepartments: [],
 };
 
 const EMPTY_SUBDEPT = {
@@ -154,6 +157,7 @@ export default function ClinicDoctorPage() {
       consultantDays: doc.consultantDays || [],
       administrativeExpenseEnabled: Boolean(doc.administrativeExpenseEnabled),
       administrativeExpenseRate: doc.administrativeExpenseRate ? String(doc.administrativeExpenseRate) : '',
+      adminExpenseDepartments: Array.isArray(doc.adminExpenseDepartments) ? doc.adminExpenseDepartments : [],
     });
     setSubDeptRows(
       (doc.subDepts || []).map((s) => ({
@@ -289,14 +293,38 @@ export default function ClinicDoctorPage() {
     toast.success(`${selectedRows.length} sub-dept(s) pe ${bulkRate}% apply ho gaya`);
   }
 
+  // Administrative Expense by department (owner, 2026-12-04; migration 094):
+  // an empty saved list means every department — shown with all ticked.
+  const norm = (x) => String(x || '').trim().toLowerCase();
+  const adminDeptsTicked = () => {
+    const saved = form.adminExpenseDepartments || [];
+    if (!saved.length) return form.adminExpenseDeptsNone ? [] : [...SLIP_DEPARTMENTS];
+    return SLIP_DEPARTMENTS.filter((d) => saved.some((x) => norm(x) === norm(d)));
+  };
+  const toggleAdminDept = (dept) => {
+    const now = adminDeptsTicked();
+    const next = now.some((d) => norm(d) === norm(dept)) ? now.filter((d) => norm(d) !== norm(dept)) : [...now, dept];
+    setForm((f) => ({
+      ...f,
+      adminExpenseDepartments: next.length === SLIP_DEPARTMENTS.length ? [] : next,
+      // remembers "nothing ticked" (an empty list would mean every department)
+      adminExpenseDeptsNone: next.length === 0,
+    }));
+  };
+
   async function handleSave() {
     if (!form.code.trim()) return toast.error('Code is required');
     if (!form.name.trim()) return toast.error('Name is required');
+    if (form.administrativeExpenseEnabled && adminDeptsTicked().length === 0) {
+      return toast.error('Administrative Expenses: kam az kam ek department tick karein (ya Administrative Expenses band karein)');
+    }
     setSaving(true);
     const payload = {
       ...form,
       staffCategoryId: form.staffCategoryId || null,
       administrativeExpenseRate: parseFloat(form.administrativeExpenseRate) || 0,
+      // Every department ticked = [] (any department, incl. ones added later).
+      adminExpenseDepartments: adminDeptsTicked().length === SLIP_DEPARTMENTS.length ? [] : adminDeptsTicked(),
       subDepts: subDeptRows.map((r) => ({
         subDeptId: r.subDeptId,
         consultantDays: r.consultantDays || [],
@@ -659,6 +687,25 @@ export default function ClinicDoctorPage() {
                   onChange={(e) => setForm((f) => ({ ...f, administrativeExpenseRate: e.target.value }))}
                   placeholder="e.g. 500"
                 />
+              )}
+              {form.administrativeExpenseEnabled && (
+                <fieldset className="cdp-admin-depts">
+                  <legend>Kin departments ki slips pe lage</legend>
+                  {SLIP_DEPARTMENTS.map((d) => (
+                    <label key={d} className="cdp-radio">
+                      <input
+                        type="checkbox"
+                        checked={adminDeptsTicked().some((x) => norm(x) === norm(d))}
+                        onChange={() => toggleAdminDept(d)}
+                      />
+                      {d}
+                    </label>
+                  ))}
+                  <p className="cdp-admin-depts__hint">
+                    Jahan tick nahi, us department ki slip pe is doctor ka admin charge nahi lagega
+                    (jaise Consultant + Sonologist: sirf Consultant OPD tick).
+                  </p>
+                </fieldset>
               )}
             </div>
 

@@ -67,12 +67,20 @@ async function create(data) {
 }
 
 async function update(id, data) {
-  const { name, email, role, department, employeeCode, permissions, isActive, expiresAt } = data;
+  const { name, email, role, department, employeeCode, permissions, isActive, expiresAt, password } = data;
 
   const existing = await prisma.user.findUnique({ where: { id } });
   if (!existing) {
     throw { status: 404, message: 'User not found' };
   }
+
+  // A new password typed in Edit User (owner, 2026-12-04): it used to be sent
+  // but never saved, so the old password kept working. Blank = unchanged.
+  const newPassword = typeof password === 'string' ? password : '';
+  if (newPassword && newPassword.length < 6) {
+    throw { status: 400, message: 'Password must be at least 6 characters' };
+  }
+  const hashedPassword = newPassword ? await bcrypt.hash(newPassword, 10) : null;
 
   // Check email uniqueness if changing
   if (email && email !== existing.email) {
@@ -90,6 +98,7 @@ async function update(id, data) {
       ...(employeeCode !== undefined && { employeeCode: employeeCode || null }),
       ...(permissions !== undefined && { permissions }),
       ...(isActive !== undefined && { isActive }),
+      ...(hashedPassword && { password: hashedPassword }),
       expiresAt: expiresAt === null ? null : expiresAt ? new Date(expiresAt) : undefined,
     },
     select: {

@@ -13,7 +13,7 @@ import { useShallow } from 'zustand/react/shallow';
 
 const fmt2 = (n) => Number(n || 0).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const CONDITIONS = ['working', 'damaged', 'maintenance'];
-const DENOMINATIONS = [10, 20, 50, 100, 500, 1000, 5000];
+const DENOMINATIONS = [5, 10, 20, 50, 100, 500, 1000, 5000]; // Rs 5 note too (owner, 2026-12-04)
 // Every cash the cashier took (owner, 2026-12-03 — server getHandoverSummary,
 // migration 091): Total Cash is the sum of these five.
 const CASH_SOURCES = [
@@ -116,7 +116,7 @@ function printAssetHandoverSlip(args) {
 // (the Voucher Expense drafts), the slip range worked, and Takeover
 // From / Takeover To signature lines. Matches the hospital's existing
 // paper handover sheet.
-function cashHandoverSlipHtml({ fromUserName, cashToUserName, businessDate, slipCount, firstSlipSerial, firstSlipTime, lastSlipSerial, lastSlipTime, totalCash, cashBreakdown, draftPaymentsTotal, drafts, otherExpense, netCash, denominations, printBy }) {
+function cashHandoverSlipHtml({ fromUserName, cashToUserName, businessDate, slipCount, firstSlipSerial, firstSlipTime, lastSlipSerial, lastSlipTime, totalCash, cashBreakdown, draftPaymentsTotal, drafts, otherExpense, otherExpenses, netCash, denominations, printBy }) {
   const denomRows = denominations
     .map((d) => `<tr><td>${d.denomination}</td><td>${d.qty}</td><td class="hop-r">${fmt2(d.qty * d.denomination)}</td></tr>`)
     .join('');
@@ -128,6 +128,15 @@ function cashHandoverSlipHtml({ fromUserName, cashToUserName, businessDate, slip
       <td>${d.payeeName || d.mainGlName || '—'}</td>
       <td>${d.particulars || '—'}</td>
       <td class="hop-r">${fmt2(d.amount)}</td>
+    </tr>
+  `).join('')
+    // Other expenses, each with its own name (owner, 2026-12-04).
+    + (otherExpenses || []).map((e, i) => `
+    <tr>
+      <td>${(drafts || []).length + i + 1}</td>
+      <td>${e.name || '—'}</td>
+      <td>Other expense</td>
+      <td class="hop-r">${fmt2(e.amount)}</td>
     </tr>
   `).join('');
 
@@ -223,7 +232,15 @@ export default function Handover() {
   const [denomQty, setDenomQty] = useState(() => Object.fromEntries(DENOMINATIONS.map((d) => [d, ''])));
   // Manual amount for anything not already tracked as a Voucher Expense
   // draft (the paper sheet's separate "Other Exp" line).
-  const [otherExpense, setOtherExpense] = useState('');
+  // Other expenses one by one — a name and an amount each, as many as needed
+  // (owner, 2026-12-04); their total is the Other Expense.
+  const blankExpense = () => ({ name: '', amount: '' });
+  const [otherExpenses, setOtherExpenses] = useState(() => [blankExpense()]);
+  const setExpense = (i, k, v) => setOtherExpenses((list) => list.map((e, j) => (j === i ? { ...e, [k]: v } : e)));
+  const addExpense = () => setOtherExpenses((list) => [...list, blankExpense()]);
+  const removeExpense = (i) => setOtherExpenses((list) => (list.length > 1 ? list.filter((_, j) => j !== i) : [blankExpense()]));
+  const filledExpenses = otherExpenses.filter((e) => String(e.name).trim() || Number(e.amount) > 0);
+  const otherExpense = filledExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
   // Slip serial range — pre-filled from the auto-detected first/last cash
   // slip, but editable: the auto-detection can be wrong (e.g. a slip typed
   // in manually with an out-of-sequence serial), so the cashier can correct
@@ -281,11 +298,16 @@ export default function Handover() {
 
   const denominations = DENOMINATIONS.map((d) => ({ denomination: d, qty: Number(denomQty[d]) || 0, amount: (Number(denomQty[d]) || 0) * d }));
   const denomTotal = denominations.reduce((s, d) => s + d.amount, 0);
-  const finalNetCash = (summary?.netCash ?? 0) - (Number(otherExpense) || 0);
+  const finalNetCash = (summary?.netCash ?? 0) - otherExpense;
 
   const handleSubmit = async (andPrint = false) => {
     if (!assetToUserId) return toast.error('Asset Handover kis employee ko de rahe hain, select karein');
     if (!cashToUserId) return toast.error('Cash Handover kis employee ko de rahe hain, select karein');
+    for (const e of filledExpenses) {
+      if (!String(e.name).trim()) return toast.error('Other Expense: har raqam ke saath naam likhein');
+      if (!(Number(e.amount) > 0)) return toast.error(`Other Expense "${String(e.name).trim()}": raqam likhein`);
+    }
+    const otherList = filledExpenses.map((e) => ({ name: String(e.name).trim(), amount: Number(e.amount) }));
     const assetToUser = otherUsers.find((u) => u.id === assetToUserId);
     const cashToUser = otherUsers.find((u) => u.id === cashToUserId);
     // Print window opened on the click, before the submit (popup blockers).
@@ -305,7 +327,8 @@ export default function Handover() {
         cashBreakdown: summary?.cashBreakdown || null,
         draftPaymentsTotal: summary?.draftPaymentsTotal ?? 0,
         drafts: summary?.drafts || [],
-        otherExpense: otherExpense !== '' ? Number(otherExpense) : null,
+        otherExpense: otherList.length ? otherExpense : null,
+        otherExpenses: otherList,
         denominations,
         slipCount: summary?.slipCount ?? 0,
         firstSlipSerial: firstSlipSerial || null,
@@ -339,14 +362,15 @@ export default function Handover() {
           cashBreakdown: summary?.cashBreakdown || null,
           draftPaymentsTotal: summary?.draftPaymentsTotal ?? 0,
           drafts: summary?.drafts || [],
-          otherExpense: Number(otherExpense) || 0,
+          otherExpense,
+          otherExpenses: otherList,
           netCash: finalNetCash,
           denominations,
           printBy: printedByName,
         });
         openHandoverPrint('Handover Slips', `${assetHtml}<div style="break-before:page;page-break-before:always"></div>${cashHtml}`, printWin);
       }
-      setAssetToUserId(''); setCashToUserId(''); setPettyCash(''); setNotes(''); setOtherExpense('');
+      setAssetToUserId(''); setCashToUserId(''); setPettyCash(''); setNotes(''); setOtherExpenses([blankExpense()]);
       setDenomQty(Object.fromEntries(DENOMINATIONS.map((d) => [d, ''])));
       loadSummary();
       if (activeTab === 'history') loadHistory();
@@ -481,13 +505,41 @@ export default function Handover() {
                     </ul>
                   )}
                   <div className="ho-field">
-                    <label>Other Expense (Rs) — kuch aur jo draft mein nahi hai</label>
-                    <input
-                      type="number" min="0" step="0.01"
-                      value={otherExpense}
-                      onChange={(e) => setOtherExpense(e.target.value)}
-                      placeholder="0.00"
-                    />
+                    <label>Other Expense — kuch aur jo draft mein nahi hai (har kharcha alag line me)</label>
+                    <table className="ho-oexp">
+                      <thead>
+                        <tr><th>Naam / kis cheez ka</th><th className="ho-oexp__amt">Raqam (Rs)</th><th aria-label="Hatayein" /></tr>
+                      </thead>
+                      <tbody>
+                        {otherExpenses.map((e, i) => (
+                          <tr key={i}>
+                            <td>
+                              <input
+                                value={e.name}
+                                onChange={(ev) => setExpense(i, 'name', ev.target.value)}
+                                placeholder="e.g. Chai, Photocopy"
+                                maxLength={120}
+                              />
+                            </td>
+                            <td className="ho-oexp__amt">
+                              <input
+                                type="number" min="0" step="0.01"
+                                value={e.amount}
+                                onChange={(ev) => setExpense(i, 'amount', ev.target.value)}
+                                placeholder="0.00"
+                              />
+                            </td>
+                            <td>
+                              <button type="button" className="ho-oexp__x" onClick={() => removeExpense(i)} title="Yeh line hatayein" aria-label="Yeh line hatayein">✕</button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    <div className="ho-oexp__foot">
+                      <button type="button" className="ho-oexp__add" onClick={addExpense}>+ Aur kharcha</button>
+                      <span>Other Expense: <b>Rs {fmt2(otherExpense)}</b>{filledExpenses.length > 1 ? ` (${filledExpenses.length} kharche)` : ''}</span>
+                    </div>
                   </div>
                   <div className="ho-summary-row ho-net">
                     <span>Net Cash to Head Cashier</span>
@@ -608,6 +660,7 @@ export default function Handover() {
                             draftPaymentsTotal: h.draftPaymentsTotal ?? 0,
                             drafts: h.draftsJson || [],
                             otherExpense: h.otherExpense ?? 0,
+                            otherExpenses: h.otherExpensesJson || [],
                             netCash: h.netCash ?? 0,
                             denominations: h.denominationsJson || [],
                             printBy: user.name || 'Cashier',

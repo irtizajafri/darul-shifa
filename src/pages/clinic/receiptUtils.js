@@ -109,11 +109,21 @@ export function buildReceiptHtml({ visit, tokenNo, isDuplicate, barcodeDataUrl, 
   // in here, display-only, onto that doctor's first line item, so the
   // printed amount next to each service still adds up to the Total below.
   const shownAdminExpenseDoctors = new Set();
+  // Only the admin charge this slip really carries is folded in (owner,
+  // 2026-12-04): a doctor's charge can be off in some departments
+  // (migration 094), so the doctor's switch alone doesn't mean this slip was
+  // charged. Charged = total − CC charge − (fees − discount). Complementary
+  // slips keep the display they always had.
+  const feeGross = docEntries.reduce((s, d) => s + Number(d.amount || 0), 0);
+  let adminLeft = isComplementary ? Infinity
+    : Math.max(0, Math.round((total - ccCharge - Math.max(0, feeGross - discount)) * 100) / 100);
   const lineItemsHtml = (docEntries.length ? docEntries : [{ subDept: { name: doc.department || 'OPD' }, amount: grossAmt }])
     .map((d) => {
       let amt = d.amount;
-      if (d.doctor?.administrativeExpenseEnabled && !shownAdminExpenseDoctors.has(d.doctor.id)) {
-        amt = Number(amt || 0) + Number(d.doctor.administrativeExpenseRate || 0);
+      const adminRate = Number(d.doctor?.administrativeExpenseRate || 0);
+      if (d.doctor?.administrativeExpenseEnabled && !shownAdminExpenseDoctors.has(d.doctor.id) && adminLeft >= adminRate - 0.005) {
+        amt = Number(amt || 0) + adminRate;
+        adminLeft -= adminRate;
         shownAdminExpenseDoctors.add(d.doctor.id);
       }
       return `<div class="line-item"><span>${(d.subDept?.name || '').toUpperCase()}${d.quantity > 1 ? ` x${d.quantity}` : ''}</span><span>${fmt(amt)}</span></div>`;

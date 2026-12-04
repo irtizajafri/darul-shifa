@@ -458,3 +458,28 @@
   color: #475569;
   line-height: 1.5;
 }
+
+// Administrative Expense — departments it applies in (2026-12-04, migration 094).
+.cdp-admin-depts {
+  margin: 0.6rem 0 0;
+  padding: 0.5rem 0.75rem 0.6rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 0.25rem 0.75rem;
+
+  legend {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #334155;
+    padding: 0 0.25rem;
+  }
+
+  &__hint {
+    grid-column: 1 / -1;
+    margin: 0.3rem 0 0;
+    font-size: 0.72rem;
+    color: #64748b;
+  }
+}
