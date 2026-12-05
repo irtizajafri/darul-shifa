@@ -2082,6 +2082,10 @@ model ClinicBillHead {
   // (which drives discount computation order, not display order). Null for
   // any head outside that canonical list (falls back to appearing last).
   panelSortOrder        Int?
+  // Row order on the printed Medical Bill / Discharge Bill (migration 095,
+  // Bill Heads → Print Order arrows). Null = not arranged → after the
+  // arranged rows, in their old order.
+  billPrintOrder        Int?
   status                String                   @default("active")
   createdAt             DateTime                 @default(now())
   updatedAt             DateTime                 @updatedAt

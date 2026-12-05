@@ -73,6 +73,33 @@
     color: #64748b;
   }
 
+  // Bill Heads → Print Order (BillPrintOrderModal)
+  .cpp-order-note {
+    font-size: 0.8rem;
+    color: #475569;
+    margin: 0 0 10px;
+  }
+  .cpp-order-list {
+    max-height: 60vh;
+    overflow: auto;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    .cpp-table thead th { position: sticky; top: 0; z-index: 1; background: #f8fafc; }
+    .cpp-order-move { text-align: right; white-space: nowrap; }
+    .cpp-order-btns { display: inline-flex; gap: 4px; }
+    .cpp-btn-icon:disabled { opacity: 0.35; cursor: not-allowed; }
+  }
+  .cpp-order-moved td { background: #eff6ff; }
+  .cpp-order-new {
+    margin-left: 8px;
+    font-size: 0.66rem;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: #f1f5f9;
+    color: #64748b;
+  }
+
   .cpp-table-wrap {
     border: 1px solid #e2e8f0;
     border-radius: 10px;

@@ -1017,6 +1017,20 @@ async function getAllBillHeads() {
   });
 }
 
+// Bill Heads → Print Order (owner, 2026-12-05; migration 095): the heads in
+// the order the printed Medical Bill / Discharge Bill should list them. Each
+// listed head gets its place (1, 2, 3 …); heads not in the list keep theirs.
+async function saveBillHeadPrintOrder(ids) {
+  if (!Array.isArray(ids) || !ids.length) throw { status: 400, message: 'Bill Heads ki list khaali hai' };
+  const list = ids.map(Number);
+  if (list.some((n) => !Number.isInteger(n) || n <= 0)) throw { status: 400, message: 'Ghalat Bill Head' };
+  if (new Set(list).size !== list.length) throw { status: 400, message: 'Ek Bill Head do dafa aa gaya' };
+  const found = await prisma.clinicBillHead.count({ where: { id: { in: list } } });
+  if (found !== list.length) throw { status: 400, message: 'Koi Bill Head nahi mila — page refresh karein' };
+  await prisma.$transaction(list.map((id, i) => prisma.clinicBillHead.update({ where: { id }, data: { billPrintOrder: i + 1 } })));
+  return { saved: list.length };
+}
+
 async function getBillHeadById(id) {
   return prisma.clinicBillHead.findUnique({ where: { id: Number(id) }, include: BILL_HEAD_INCLUDE });
 }
@@ -14630,6 +14644,7 @@ module.exports = {
   updateBed,
   deleteBed,
   getAllBillHeads,
+  saveBillHeadPrintOrder,
   getBillHeadById,
   createBillHead,
   updateBillHead,

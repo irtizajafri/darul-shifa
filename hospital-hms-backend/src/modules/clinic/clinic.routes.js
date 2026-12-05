@@ -193,6 +193,8 @@ router.delete('/beds/:id', controller.deleteBed);
 
 // Bill Head
 router.get('/bill-heads', controller.getBillHeads);
+// Print Order arrows (migration 095) — before /bill-heads/:id.
+router.put('/bill-heads/print-order', controller.saveBillHeadPrintOrder);
 router.get('/bill-heads/:id', controller.getBillHead);
 router.post('/bill-heads', controller.createBillHead);
 router.put('/bill-heads/:id', controller.updateBillHead);

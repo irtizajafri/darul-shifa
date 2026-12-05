@@ -932,6 +932,15 @@ async function getBillHeads(req, res, next) {
   try { success(res, await service.getAllBillHeads()); } catch (err) { next(err); }
 }
 
+async function saveBillHeadPrintOrder(req, res, next) {
+  try {
+    success(res, await service.saveBillHeadPrintOrder(req.body?.ids), 'Print order saved');
+  } catch (err) {
+    if (err.status) return fail(res, err.status, err.message);
+    next(err);
+  }
+}
+
 async function getBillHead(req, res, next) {
   try {
     const data = await service.getBillHeadById(req.params.id);
@@ -3005,6 +3014,7 @@ module.exports = {
   updateBed,
   deleteBed,
   getBillHeads,
+  saveBillHeadPrintOrder,
   getBillHead,
   createBillHead,
   updateBillHead,

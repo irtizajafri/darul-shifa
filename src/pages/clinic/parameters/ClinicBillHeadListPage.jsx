@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Pencil, Trash2, Search } from 'lucide-react';
+import { Plus, Pencil, Trash2, Search, ArrowUpDown } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import ClinicMenuBar from '../../../components/clinic/ClinicMenuBar';
@@ -7,6 +7,7 @@ import PageHeader from '../../../components/shared/PageHeader';
 import Modal from '../../../components/ui/Modal';
 import Button from '../../../components/ui/Button';
 import { useClinicStore } from '../../../store/useClinicStore';
+import BillPrintOrderModal from './BillPrintOrderModal';
 import './ClinicParameterPage.scss';
 import { useShallow } from 'zustand/react/shallow';
 
@@ -15,6 +16,7 @@ export default function ClinicBillHeadListPage() {
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(null);
+  const [orderOpen, setOrderOpen] = useState(false);
 
   useEffect(() => { fetchBillHeads(); }, [fetchBillHeads]);
 
@@ -66,7 +68,10 @@ export default function ClinicBillHeadListPage() {
               className="cpp-search-input"
             />
           </div>
-          <span className="cpp-count">{filtered.length} record{filtered.length !== 1 ? 's' : ''}</span>
+          <div className="cpp-toolbar-right">
+            <Button label="Print Order" variant="secondary" icon={ArrowUpDown} onClick={() => setOrderOpen(true)} disabled={!billHeads.length} />
+            <span className="cpp-count">{filtered.length} record{filtered.length !== 1 ? 's' : ''}</span>
+          </div>
         </div>
 
         <div className="cpp-table-wrap">
@@ -119,6 +124,8 @@ export default function ClinicBillHeadListPage() {
           )}
         </div>
       </div>
+
+      {orderOpen && <BillPrintOrderModal billHeads={billHeads} onClose={() => setOrderOpen(false)} />}
 
       <Modal isOpen={!!confirmDelete} onClose={() => setConfirmDelete(null)} title="Delete Bill Head" size="sm">
         <p className="text-sm text-gray-600 mb-4">

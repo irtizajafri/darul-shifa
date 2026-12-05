@@ -1,4 +1,5 @@
 import { relationParts } from './relationText';
+import { joinBillRows, sortByPrintOrder, dischargeBillRowKey } from './billPrintOrder';
 
 // Discharge & Refund's print — the legacy "ITEMISED MEDICAL BILL" on A5
 // (owner, 2026-10-26, from a printed Duplicate of admission 174590):
@@ -77,6 +78,10 @@ export function DischargeBillPrintTemplate({ detail, isDuplicate }) {
   if (!detail) return null;
   const { admission, roomCategory, bed, billItems, paymentHistory, amountReceived, billAmount, discountAmount, otherIncomeAmount, cashPendingAmount = 0, balance, refund, dischargeDate, billLog = {} } = detail;
   const rel = relationParts(admission);
+  // Print only (owner, 2026-12-05): the same charge for the same doctor at the
+  // same rate is one line (Amount added), and rows follow Bill Heads → Print
+  // Order. Total / Bill Amount below are unchanged.
+  const printRows = sortByPrintOrder(joinBillRows(billItems.map((i) => ({ ...i, line: billLine(i) })), dischargeBillRowKey));
   const total = Math.round(Number(billAmount) || 0);
   const net = Math.max(0, total - Math.round(Number(discountAmount) || 0));
   // As the old software's Medical Bill (owner, 2026-11-27): Payment History's
@@ -143,16 +148,13 @@ export function DischargeBillPrintTemplate({ detail, isDuplicate }) {
         <table className="imb-items">
           <thead><tr><th>In Account of</th><th>Description</th><th className="r">Amount</th></tr></thead>
           <tbody>
-            {billItems.map((i) => {
-              const l = billLine(i);
-              return (
-                <tr key={i.id}>
-                  <td>{String(l.account || '').toUpperCase()}</td>
-                  <td>{l.description}</td>
-                  <td className="r">{fmtAmt(i.amount)}</td>
-                </tr>
-              );
-            })}
+            {printRows.map((i) => (
+              <tr key={i.id}>
+                <td>{String(i.line.account || '').toUpperCase()}</td>
+                <td>{i.line.description}</td>
+                <td className="r">{fmtAmt(i.amount)}</td>
+              </tr>
+            ))}
           </tbody>
         </table>
         <div className="imb-total-row">

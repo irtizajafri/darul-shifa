@@ -1,4 +1,5 @@
 import { RECEIPT_LOGO_DATA_URI } from './receiptLogo';
+import { joinBillRows, sortByPrintOrder, medicalBillRowKey } from './billPrintOrder';
 
 function fmtDateTime(d) {
   if (!d) return '';
@@ -45,6 +46,12 @@ export function ProvisionalBillPrintTemplate({ detail, isDuplicate, printedBy })
     const label = item.roomCategory?.name || 'Other';
     if (!groups[label]) groups[label] = [];
     groups[label].push(item);
+  });
+  // Print only (owner, 2026-12-05): in each ward, the same charge at the same
+  // rate is one line (Qty / Amount added), and rows follow Bill Heads → Print
+  // Order. The Diagnostic / Medicine lines below still come last.
+  Object.keys(groups).forEach((label) => {
+    groups[label] = sortByPrintOrder(joinBillRows(groups[label], medicalBillRowKey));
   });
   // Print keeps only one summed line per diagnostic department (e.g. a single
   // "Laboratory" row for 4785) — the individual test/particular breakdown is

@@ -446,6 +446,13 @@ export const useClinicStore = create((set) => ({
     set((s) => ({ billHeads: s.billHeads.filter((b) => b.id !== id) }));
   },
 
+  // Bill Heads → Print Order (migration 095): ids in print order.
+  saveBillHeadPrintOrder: async (ids) => {
+    await request('/bill-heads/print-order', { method: 'PUT', body: JSON.stringify({ ids }) });
+    const billHeads = await request('/bill-heads');
+    set({ billHeads });
+  },
+
   // ── Doctor ──────────────────────────────────────────────────────────────────
   fetchDoctors: async () => {
     set({ loading: true, error: null });
