@@ -6,6 +6,7 @@ import { useClinicStore } from '../../store/useClinicStore';
 import ClinicMenuBar from '../../components/clinic/ClinicMenuBar';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import { panelRelation } from './panelRelation';
+import { panelPatient } from './panelPatientName';
 import useModalKeys from '../../hooks/useModalKeys';
 import './Admission.scss';
 import './Antenatal.scss';
@@ -173,11 +174,16 @@ function PanelModal({ onSelect, onClose }) {
     if (!companyId) return toast.error('Select a company');
     if (!employeeId) return toast.error('Select an employee');
     const dep = dependentIdx !== '' ? deps[Number(dependentIdx)] : null;
+    // Title in the Title dropdown, not inside the name (owner, 2026-12-05).
+    const who = panelPatient(dep || selEmp);
     onSelect({
       panelCompanyId:   Number(companyId),
       panelEmployeeId:  Number(employeeId),
       panelDependentId: dep?.id || null,
-      patientName:      dep ? `${dep.title} ${dep.name}` : `${selEmp.title} ${selEmp.name}`,
+      patientName:      who.patientName,
+      patientTitle:     who.patientTitle,
+      gender:           who.gender,
+      checkGender:      who.checkGender,
       panelLabel:       `${panelCompanies.find(c => c.id === Number(companyId))?.code} / ${selEmp.empCode}${dep ? ` / ${dep.code}` : ''}`,
       employeeName:     selEmp.name,
       isSelf:           !dep,
@@ -499,9 +505,11 @@ export default function AdmissionAdjustment() {
     setShowEmpModal(false);
   }
 
-  function handlePanelSelect({ panelCompanyId, panelEmployeeId, panelDependentId, patientName, panelLabel, ...pick }) {
-    setForm(f => ({ ...f, panelCompanyId, panelEmployeeId, panelDependentId, patientName, panelLabel, ...panelRelation(pick, f.relationType) }));
+  function handlePanelSelect({ panelCompanyId, panelEmployeeId, panelDependentId, patientName, patientTitle, gender, checkGender, panelLabel, ...pick }) {
+    setForm(f => ({ ...f, panelCompanyId, panelEmployeeId, panelDependentId, patientName, panelLabel, ...panelRelation(pick, f.relationType), ...(patientTitle ? { patientTitle } : {}), ...(gender ? { gender } : {}) }));
     setShowPanelModal(false);
+    // "Baby" doesn't say boy or girl, and panel records mostly keep "male".
+    if (checkGender) toast(`Baby — Sex check karein (panel record: ${gender === 'female' ? 'Female' : 'Male'})`, { icon: '⚠️', duration: 6000 });
   }
 
   async function handleRoomChange(roomCategoryId) {
