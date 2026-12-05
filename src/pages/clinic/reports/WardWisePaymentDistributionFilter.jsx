@@ -28,6 +28,11 @@ export default function WardWisePaymentDistributionFilter() {
   const [otherAdd, setOtherAdd] = useState('');
   const [otherLess, setOtherLess] = useState('');
 
+  // Patient Type (owner, 2026-12-05): this statement is the doctors' payment;
+  // panel money comes from the company, so Cash is the default. Cash = every
+  // file that is not panel (jazzcash / cc / complementary included).
+  const [patientType, setPatientType] = useState('cash');
+
   const [includeEmergency, setIncludeEmergency] = useState(false);
   const [includeIndoor, setIncludeIndoor] = useState(false);
 
@@ -55,6 +60,7 @@ export default function WardWisePaymentDistributionFilter() {
       admissionFrom, admissionTo, dateFrom, dateTo,
       wardIds: [...selectedWards].join(','),
       salary, sharePercent, otherAdd, otherLess,
+      patientType,
       includeEmergency: includeEmergency ? '1' : '0',
       includeIndoor: includeIndoor ? '1' : '0',
     });
@@ -117,6 +123,16 @@ export default function WardWisePaymentDistributionFilter() {
                 <label className="cwf-lbl wpd-lbl2">Other (Less)</label>
                 <input type="number" className="cwf-input wpd-calc-input" value={otherLess} onChange={e => setOtherLess(e.target.value)} />
               </div>
+            </div>
+
+            <div className="wpd-ptype" role="radiogroup" aria-label="Patient Type">
+              <span className="cwf-lbl">Patient Type</span>
+              {[['cash', 'Cash'], ['panel', 'Panel'], ['both', 'Dono (Cash + Panel)']].map(([v, label]) => (
+                <label key={v} className="cwf-chk-label">
+                  <input type="radio" name="wpd-patient-type" value={v} checked={patientType === v} onChange={() => setPatientType(v)} />
+                  {label}
+                </label>
+              ))}
             </div>
 
             <div className="wpd-toggles">

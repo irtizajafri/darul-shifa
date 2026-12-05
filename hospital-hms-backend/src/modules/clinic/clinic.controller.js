@@ -2690,11 +2690,11 @@ async function getAdmissionDistribution(req, res, next) {
 
 async function getWardWisePaymentDistribution(req, res, next) {
   try {
-    const { admissionFrom, admissionTo, dateFrom, dateTo, wardIds, salary, sharePercent, otherAdd, otherLess } = req.query;
+    const { admissionFrom, admissionTo, dateFrom, dateTo, wardIds, salary, sharePercent, otherAdd, otherLess, patientType } = req.query;
     const data = await service.getWardWisePaymentDistribution({
       admissionFrom, admissionTo, dateFrom, dateTo,
       wardIds: wardIds ? wardIds.split(',').filter(Boolean) : [],
-      salary, sharePercent, otherAdd, otherLess,
+      salary, sharePercent, otherAdd, otherLess, patientType,
     });
     success(res, data);
   } catch (err) { next(err); }

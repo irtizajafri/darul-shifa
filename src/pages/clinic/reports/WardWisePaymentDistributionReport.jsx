@@ -32,6 +32,8 @@ const COLS = [
   ['tafd', 'TAFD', true],
 ];
 
+
+const PATIENT_TYPE_LABEL = { cash: 'Cash', panel: 'Panel', both: 'Dono (Cash + Panel)' };
 export default function WardWisePaymentDistributionReport() {
   const [params] = useSearchParams();
 
@@ -47,11 +49,14 @@ export default function WardWisePaymentDistributionReport() {
   const sharePercent = params.get('sharePercent') || '';
   const otherAdd = params.get('otherAdd') || '';
   const otherLess = params.get('otherLess') || '';
+  // Patient Type (owner, 2026-12-05) — an old link without it is Cash, as the
+  // server's default. The heading / print / Excel say which it was.
+  const patientType = params.get('patientType') || 'cash';
 
   const fetchData = async () => {
     setLoading(true);
     try {
-      const q = new URLSearchParams({ admissionFrom, admissionTo, dateFrom, dateTo, wardIds, salary, sharePercent, otherAdd, otherLess });
+      const q = new URLSearchParams({ admissionFrom, admissionTo, dateFrom, dateTo, wardIds, salary, sharePercent, otherAdd, otherLess, patientType });
       const res = await fetch(`${API}/reports/ward-wise-payment-distribution?${q}`).then(r => r.json());
       setData(res.data || null);
     } catch { toast.error('Data load failed'); }
@@ -75,6 +80,7 @@ export default function WardWisePaymentDistributionReport() {
         td{padding:2px 5px;}
         .td-num{text-align:right;}
         .wpr-total-row td{font-weight:800;border-top:1px solid #000;}
+        .wpr-ptype{font-size:10px;font-weight:700;margin:0 0 6px;}
         .wpr-summary{margin-top:14px;border-top:2px solid #000;padding-top:6px;font-size:9.5px;}
         .wpr-summary div{display:flex;justify-content:space-between;max-width:320px;padding:1px 0;}
         .wpr-summary .wpr-net{font-weight:800;border-top:1px solid #000;margin-top:4px;padding-top:4px;}
@@ -87,7 +93,7 @@ export default function WardWisePaymentDistributionReport() {
 
   const handleExportExcel = () => {
     if (!data || !data.wards.length) { toast.error('No data to export'); return; }
-    const aoa = [['Ward Wise Payment Distribution'], [`From: ${fmtDate(dateFrom)}  To: ${fmtDate(dateTo)}`], []];
+    const aoa = [['Ward Wise Payment Distribution'], [`From: ${fmtDate(dateFrom)}  To: ${fmtDate(dateTo)}`], [`Patient Type: ${ptypeLabel}`], []];
     data.wards.forEach((w) => {
       aoa.push([`${w.name} Statement`]);
       aoa.push(COLS.map(([, label]) => label));
@@ -115,6 +121,7 @@ export default function WardWisePaymentDistributionReport() {
   };
 
   const hasData = data && data.wards && data.wards.length > 0;
+  const ptypeLabel = PATIENT_TYPE_LABEL[data?.summary?.patientType || patientType] || 'Cash';
   const totalPatients = hasData ? data.wards.reduce((n, w) => n + w.rows.length, 0) : 0;
 
   return (
@@ -125,6 +132,7 @@ export default function WardWisePaymentDistributionReport() {
         <div className="ddp-report-page wpr-report-page rpt-arial9" id="wpr-printable">
           {loading && <div className="ddp-empty">Loading data…</div>}
           {!loading && !hasData && <div className="ddp-empty">No records found for the selected filters.</div>}
+          {!loading && hasData && <div className="wpr-ptype">Patient Type: {ptypeLabel}</div>}
 
           {!loading && hasData && data.wards.map((w) => (
             <div key={w.id} className="wpr-ward-block">

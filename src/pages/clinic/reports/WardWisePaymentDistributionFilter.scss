@@ -70,6 +70,14 @@
   margin-left: 20px;
 }
 
+.wpd-ptype {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 2px 0;
+}
+
 .wpd-toggles {
   display: flex;
   gap: 20px;

@@ -13074,7 +13074,7 @@ const wwpHas = (h, words) => !!h && words.some((k) => wwpDesc(h).includes(k));
 
 async function getWardWisePaymentDistribution({
   admissionFrom, admissionTo, dateFrom, dateTo, wardIds,
-  salary, sharePercent, otherAdd, otherLess,
+  salary, sharePercent, otherAdd, otherLess, patientType,
 }) {
   if (!wardIds || !wardIds.length) return { wards: [], summary: null };
   const wardIdNums = wardIds.map(Number).filter(Boolean);
@@ -13084,9 +13084,19 @@ async function getWardWisePaymentDistribution({
 
   const rooms = await prisma.clinicRoomCategory.findMany({ where: { id: { in: wardIdNums } } });
 
+  // Patient Type (owner, 2026-12-05): this statement is the doctors' payment
+  // (TAFD). A panel file's money comes from the company (Panel Cheque
+  // Transaction), and its billing is separate (ClinicPanelBillingItem) — so
+  // the default is Cash only. "Cash" = not panel: patientCategory also holds
+  // jazzcash / cc / complementary, and a list of names would silently drop
+  // them (hence NOT, not `in`). patientCategory is never null.
+  const ptype = (patientType === 'panel' || patientType === 'both') ? patientType : 'cash';
+
   const admissionWhere = {
     status: { in: ['discharge', 'closed'] },
     OR: [{ roomCategoryId: { in: wardIdNums } }, { roomCategoryId: null }],
+    ...(ptype === 'panel' ? { patientCategory: 'panel' } : {}),
+    ...(ptype === 'cash' ? { NOT: { patientCategory: 'panel' } } : {}),
   };
   if (admissionFrom || admissionTo) {
     admissionWhere.admissionNo = {};
@@ -13189,7 +13199,7 @@ async function getWardWisePaymentDistribution({
   return {
     wards: wardsOut,
     grandTotal: grand,
-    summary: { salary: salaryN, sharePercent: shareN, otherAdd: addN, otherLess: lessN, netPayable },
+    summary: { salary: salaryN, sharePercent: shareN, otherAdd: addN, otherLess: lessN, netPayable, patientType: ptype },
   };
 }
 
