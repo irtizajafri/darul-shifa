@@ -2451,7 +2451,13 @@ async function getConsultantVisits(doctorName, dateFrom, dateTo) {
     isPaid: false,
     ...(draftRes.opdDoctorIds.length ? { id: { notIn: draftRes.opdDoctorIds } } : {}),
     doctor: { name: { equals: doctorName, mode: 'insensitive' } },
-    visit: { status: 'active' },
+    // A slip adjusted into the admission with nothing taken at the counter
+    // (owner, 2026-12-05): its fee is settled in the admission, so it is not
+    // paid again here. Adjusted slips that did take money (receive > 0) and
+    // admitted-but-not-adjusted slips stay. IPD fees are not from this list
+    // (getPendingConsultantFees). The date bounds below spread this object,
+    // so the NOT stays.
+    visit: { status: 'active', NOT: { adjustPayment: true, receive: 0 } },
   };
   if (dateFrom) {
     const from = new Date(dateFrom + 'T00:00:00+05:00');
