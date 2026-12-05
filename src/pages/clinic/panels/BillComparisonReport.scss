@@ -96,7 +96,13 @@
 .bcr-td-name { font-weight: 500; }
 .bcr-num     { text-align: right; font-variant-numeric: tabular-nums; }
 .bcr-tf      { font-weight: 700; }
-.bcr-neg     { color: #dc2626; font-weight: 700; }
+// DEFF colours — scoped under .bcr-table so they beat its own td colour
+// (.bcr-table tbody td sets #1e293b, which used to hide the red on rows).
+.bcr-neg, .bcr-table td.bcr-neg { color: #dc2626; font-weight: 700; }
+.bcr-pos, .bcr-table td.bcr-pos { color: #16a34a; font-weight: 700; }
+// Whole row in the DEFF colour (owner, 2026-12-05).
+.bcr-table tr.bcr-row-neg td { color: #dc2626; }
+.bcr-table tr.bcr-row-pos td { color: #16a34a; }
 .bcr-tf-label { font-weight: 700; color: #1a3c6e; }
 
 /* ── Filter screen (BillComparisonFilter) — no filters of its own, just the

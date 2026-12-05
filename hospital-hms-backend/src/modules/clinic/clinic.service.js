@@ -15262,8 +15262,9 @@ async function getBillComparisons() {
 
 // Bill Comparison Report — live "Bill Report" filter (owner, 2026-10-26):
 // Admission or OPD, From/To on the admission / slip date, Company, and
-// ALL / Billed / Unbilled. Billed = Amount or Bill Amount (either one) is
-// non-zero; Unbilled = both are zero (owner, 2026-10-26). "Amount" = the hospital's own bill
+// ALL / Billed / Unbilled. Billed = Bill Amount is non-zero; Unbilled = Bill
+// Amount is zero — the hospital's Amount plays no part (owner, 2026-12-05;
+// it used to be "either one non-zero", 2026-10-26). "Amount" = the hospital's own bill
 // (Provisional Bill's Bill Amount; OPD: the slip total), "Bill Amount" =
 // the Panel Billing total sent to the company, DEFF = Bill Amount − Amount
 // (owner, 2026-10-26 — same as the legacy Excel).
@@ -15377,7 +15378,7 @@ async function getBillComparisonLive({ mode, from, to, panelCompanyId, billed })
       billAmount: amt.get(a.id) || 0,
     }));
   }
-  recs.forEach((r) => { r.billed = !!(r.hospitalAmount || r.billAmount); });
+  recs.forEach((r) => { r.billed = !!Number(r.billAmount || 0); });
   recs = recs.filter((r) => (bill === 'billed' ? r.billed : bill === 'unbilled' ? !r.billed : true));
 
   const compIds = [...new Set(recs.map((r) => r.panelCompanyId).filter(Boolean))];

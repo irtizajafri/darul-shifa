@@ -15,6 +15,16 @@ const API = `${API_BASE_URL}/api/clinic`;
 const fmt = (n) => Number(n || 0).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtDay = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }).replace(/\//g, '-') : '');
 const BILLED_LABEL = { all: 'ALL', billed: 'Billed', unbilled: 'Unbilled' };
+// DEFF colour (owner, 2026-12-05): minus red, plus green; black when it is 0
+// or when there is no Bill Amount yet (nothing sent to the company). The
+// whole row takes the colour (rowClass); the DEFF cell is also bold.
+const diffClass = (diff, billAmount) => {
+  if (!Number(billAmount)) return '';
+  if (diff < 0) return 'bcr-neg';
+  if (diff > 0) return 'bcr-pos';
+  return '';
+};
+const rowClass = (diff, billAmount) => ({ 'bcr-neg': 'bcr-row-neg', 'bcr-pos': 'bcr-row-pos' }[diffClass(diff, billAmount)] || '');
 
 // Preview step — BillComparisonFilter opens this at
 // /clinic/panels/bill-comparison/view?mode=&from=&to=&companyId=&billed=
@@ -78,7 +88,11 @@ export default function BillComparisonReport() {
       table { width: 100%; border-collapse: collapse; }
       th { background: #1a3c6e; color: #fff; padding: 4px 5px; text-align: left; }
       td { padding: 3px 5px; border-bottom: 1px solid #eee; }
-      .neg { color: red; font-weight: 700; }
+      .bcr-num { text-align: right; }
+      .bcr-neg { color: #dc2626; font-weight: 700; }
+      .bcr-pos { color: #16a34a; font-weight: 700; }
+      .bcr-row-neg td { color: #dc2626; }
+      .bcr-row-pos td { color: #16a34a; }
       .num { text-align: right; }
       tfoot td { font-weight: 700; border-top: 2px solid #1a3c6e; background: #eef2f8; }
       ${REPORT_PRINT_FONT_CSS}
@@ -142,7 +156,7 @@ export default function BillComparisonReport() {
               {visibleRows.map((r, i) => {
                 const diff = Number(r.diff || 0);
                 return (
-                  <tr key={r.id} className={i % 2 === 0 ? 'bcr-even' : ''}>
+                  <tr key={r.id} className={`${i % 2 === 0 ? 'bcr-even' : ''} ${rowClass(diff, r.billAmount)}`.trim()}>
                     <td>{r.sno}</td>
                     <td>{r.admitNo || ''}</td>
                     <td>{fmtDay(r.date)}</td>
@@ -153,17 +167,17 @@ export default function BillComparisonReport() {
                     <td>{r.billed ? 'Billed' : 'Unbilled'}</td>
                     <td className="bcr-num">{fmt(r.amount)}</td>
                     <td className="bcr-num">{fmt(r.billAmount)}</td>
-                    <td className={`bcr-num ${diff < 0 ? 'bcr-neg' : ''}`}>{fmt(diff)}</td>
+                    <td className={`bcr-num ${diffClass(diff, r.billAmount)}`}>{fmt(diff)}</td>
                   </tr>
                 );
               })}
             </tbody>
             <tfoot>
-              <tr>
+              <tr className={rowClass(totalDiff, totalBillAmount)}>
                 <td colSpan={8} className="bcr-tf-label">Total Patients: {rows.length}</td>
                 <td className="bcr-num bcr-tf">{fmt(totalAmount)}</td>
                 <td className="bcr-num bcr-tf">{fmt(totalBillAmount)}</td>
-                <td className={`bcr-num bcr-tf ${totalDiff < 0 ? 'bcr-neg' : ''}`}>{fmt(totalDiff)}</td>
+                <td className={`bcr-num bcr-tf ${diffClass(totalDiff, totalBillAmount)}`}>{fmt(totalDiff)}</td>
               </tr>
             </tfoot>
           </table>
