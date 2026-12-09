@@ -444,7 +444,9 @@ export default function PanelBilling() {
   const [showLookup, setShowLookup] = useState(false);
   const [copying, setCopying] = useState(false);
   const [editCell, setEditCell] = useState(null); // { itemId, field: 'rate'|'qty', value } | null
-  const [savingCell, setSavingCell] = useState(false);
+  // The cell being saved ("<itemId>:<field>") — only that box is disabled, so
+  // a box clicked open meanwhile is usable at once (owner, 2026-12-07).
+  const [savingCell, setSavingCell] = useState(null);
 
   const isOpd = data?.admission.sourceType === 'opd';
   // Reports dialog looks up a Slip # when a slip bill is open (or Slip # mode).
@@ -986,61 +988,85 @@ export default function PanelBilling() {
   // `opts.advance` (Enter, not a click away): after Qty, open the next row's
   // Rate — so Rate ⏎ Qty ⏎ walks down the bill (owner, 2026-11-12). A blur
   // never advances, so clicking elsewhere can't start a chain of edits.
-  // One save at a time: the box is disabled while it saves, which blurs it and
-  // would otherwise start the same save again (without the Enter's advance)
-  // and close the next cell the first save just opened.
-  const savingCellRef = useRef(false);
-  async function handleSaveCell(opts) {
-    if (!editCell || savingCellRef.current) return;
-    savingCellRef.current = true;
-    try {
-      await saveCell(opts?.advance === true);
-    } finally {
-      savingCellRef.current = false;
-    }
+  //
+  // Saves run one after another, in a queue (owner, 2026-12-07): a box
+  // clicked open while another saves is usable at once, so its own save may
+  // come while the first is still running — it must wait its turn, not be
+  // dropped, and must read the row as the first save left it (rowsRef), or a
+  // Qty save could send back the old Rate. The same box + value queued twice
+  // (Enter saves, and the box then blurs as it is disabled) saves once.
+  const saveQueueRef = useRef(Promise.resolve());
+  const queuedSavesRef = useRef(new Set());
+  const rowsRef = useRef([]);
+  useEffect(() => { rowsRef.current = data?.rows || []; }, [data]);
+  function handleSaveCell(opts) {
+    const cell = editCell;
+    if (!cell) return;
+    const key = `${cell.itemId}:${cell.field}:${cell.value}`;
+    if (queuedSavesRef.current.has(key)) return;
+    queuedSavesRef.current.add(key);
+    const advance = opts?.advance === true;
+    saveQueueRef.current = saveQueueRef.current
+      .then(() => saveCell(cell, advance))
+      .catch(() => {})
+      .finally(() => queuedSavesRef.current.delete(key));
   }
 
-  async function saveCell(advance) {
+  // A save started by clicking another box (blur) must not take that click
+  // away when it finishes: the next box (this row's Qty, the next row's Rate)
+  // or closing only happens while the saved box is still the open one. Before
+  // (owner, 2026-12-07) typing a Rate and clicking Room Charges' Rate took 3
+  // clicks — the save opened this row's Qty, then the Qty save closed all.
+  const moveOnFrom = (savedId, savedField, next) => setEditCell((cur) => (
+    cur && (cur.itemId !== savedId || cur.field !== savedField) ? cur : next
+  ));
+
+  async function saveCell(cell, advance) {
     const updateItemFn = isOpd ? updatePanelOpdBillingItem : updatePanelBillingItem;
-    if (editCell.field === 'remarks') {
-      setSavingCell(true);
+    const savedId = cell.itemId;
+    const savedField = cell.field;
+    if (savedField === 'remarks') {
+      setSavingCell(`${savedId}:${savedField}`);
       try {
-        const updated = await updateItemFn(editCell.itemId, { remarks: editCell.value });
+        const updated = await updateItemFn(savedId, { remarks: cell.value });
+        rowsRef.current = rowsRef.current.map((r) => (r.id === updated.id ? { ...r, remarks: updated.remarks } : r));
         setData((d) => ({ ...d, rows: d.rows.map((r) => (r.id === updated.id ? { ...r, remarks: updated.remarks } : r)) }));
-        setEditCell(null);
+        moveOnFrom(savedId, savedField, null);
       } catch (e) {
         toast.error(e.message || 'Remarks save nahi hue');
       } finally {
-        setSavingCell(false);
+        setSavingCell(null);
       }
       return;
     }
-    const val = Number(editCell.value);
+    const val = Number(cell.value);
     if (!Number.isFinite(val) || val < 0) { toast.error('Valid number daalo'); return; }
-    const row = data.rows.find((r) => r.id === editCell.itemId);
-    const editedField = editCell.field;
-    const payload = editedField === 'rate' ? { qty: row.qty, rate: val } : { qty: val, rate: row.rate };
-    setSavingCell(true);
+    const rows = rowsRef.current;
+    const row = rows.find((r) => r.id === savedId);
+    if (!row) return;
+    const payload = savedField === 'rate' ? { qty: row.qty, rate: val } : { qty: val, rate: row.rate };
+    setSavingCell(`${savedId}:${savedField}`);
     try {
-      const updated = await updateItemFn(editCell.itemId, payload);
+      const updated = await updateItemFn(savedId, payload);
+      rowsRef.current = rowsRef.current.map((r) => (r.id === updated.id ? { ...r, qty: updated.qty, rate: updated.rate, amount: updated.amount } : r));
       setData((d) => ({
         ...d,
         rows: d.rows.map((r) => (r.id === updated.id ? { ...r, qty: updated.qty, rate: updated.rate, amount: updated.amount } : r)),
         billingAmount: d.rows.reduce((s, r) => s + Number((r.id === updated.id ? updated.amount : r.amount) || 0), 0),
       }));
       // Rate → this row's Qty; Qty + Enter → the next row's Rate.
-      const nextRow = advance ? data.rows[data.rows.findIndex((r) => r.id === updated.id) + 1] : null;
-      if (editedField === 'rate') {
-        setEditCell({ itemId: updated.id, field: 'qty', value: String(updated.qty ?? 0) });
+      const nextRow = advance ? rows[rows.findIndex((r) => r.id === updated.id) + 1] : null;
+      if (savedField === 'rate') {
+        moveOnFrom(savedId, savedField, { itemId: updated.id, field: 'qty', value: String(updated.qty ?? 0) });
       } else if (nextRow && !readOnly) {
-        setEditCell({ itemId: nextRow.id, field: 'rate', value: String(nextRow.rate ?? 0) });
+        moveOnFrom(savedId, savedField, { itemId: nextRow.id, field: 'rate', value: String(nextRow.rate ?? 0) });
       } else {
-        setEditCell(null);
+        moveOnFrom(savedId, savedField, null);
       }
     } catch (e) {
       toast.error(e.message || 'Save nahi hua');
     } finally {
-      setSavingCell(false);
+      setSavingCell(null);
     }
   }
 
@@ -1955,7 +1981,7 @@ function EditableCell({ row, field, editCell, savingCell, onStart, onChange, onS
           {...(type === 'number' ? { min: '0', step: '0.01' } : {})}
           className="pnb-edit-input"
           value={editCell.value}
-          disabled={savingCell}
+          disabled={savingCell === `${row.id}:${field}`}
           onChange={(e) => onChange(e.target.value)}
           onFocus={(e) => e.target.select()}
           onBlur={onSave}
