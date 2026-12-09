@@ -3685,6 +3685,44 @@ model PharmacyGD {
 
   @@index([requestDate])
 }
+// ─── Panel Billing → Laboratory popup → Result / Print, migration 096 ───────
+// Owner, 2026-12-08: a lab report for the Laboratory items on a panel bill,
+// one per bill per date — hand-typed Serial # and results, lines / ranges
+// from Laboratories → Setup. Its own tables, apart from Laboratories results,
+// Lab Billing (PanelLab*) and slips.
+model PanelBillLabReport {
+  id            Int      @id @default(autoincrement())
+  sourceType    String // admission | opd
+  parentId      Int // ClinicAdmission.id | ClinicOpdVisit.id
+  reportDay     String // YYYY-MM-DD (PKT)
+  serialNo      String?
+  printCount    Int      @default(0)
+  createdByName String?
+  updatedByName String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([sourceType, parentId, reportDay])
+}
+
+model PanelBillLabResult {
+  id            Int      @id @default(autoincrement())
+  sourceType    String // admission | opd
+  itemId        Int // ClinicPanelBillingItem.id | ClinicPanelOpdBillingItem.id
+  parentId      Int
+  subDeptId     Int?
+  testName      String
+  remarks       String?
+  values        Json     @default("[]")
+  enteredByName String?
+  updatedByName String?
+  enteredAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([sourceType, itemId])
+  @@index([sourceType, parentId])
+}
+
 
 model PharmacyGDItem {
   id                Int               @id @default(autoincrement())

@@ -13,6 +13,7 @@ import '../AdmissionAdjustment.scss'; // .aa-* lookup-modal classes
 import './PanelBilling.scss';
 import PanelDummyDischargeCertModal from './PanelDummyDischargeCert';
 import PanelProvisionalView from './PanelProvisionalView';
+import PanelBillLabReport from './PanelBillLabReport';
 import { relationTypeLabel } from '../relationText';
 import { useShallow } from 'zustand/react/shallow';
 
@@ -1602,6 +1603,9 @@ export default function PanelBilling() {
             />
           ) : null}
           rows={data.diagnosticRows.filter((r) => r.department === diagnosticDept)}
+          labReport={diagnosticDept === 'Laboratory'
+            ? { sourceType: isOpd ? 'opd' : 'admission', parentId: data.admission.id, title: `${isOpd ? 'Slip #' : 'Admission #'} ${data.admission.admissionNo}` }
+            : null}
           onClose={() => setPopup(null)}
           onConfirmAdd={handleConfirmDetailCopy}
           onSaveRow={handleSaveDetailRow}
@@ -2241,7 +2245,7 @@ function PharmacyDetailModal({ rows, onClose, onConfirmAdd, onSaveRow, onOverrid
 // Rate defaults to the original Amount since these aren't naturally qty×rate
 // like medicine), each checked one gets repeated as its own row on the
 // actual bill below.
-function DiagnosticDetailModal({ title, rows, onClose, onConfirmAdd, onSaveRow, onOverrideRow, onDeleteRow, confirming, readOnly, addRow }) {
+function DiagnosticDetailModal({ title, rows, onClose, onConfirmAdd, onSaveRow, onOverrideRow, onDeleteRow, confirming, readOnly, addRow, labReport }) {
   const [selections, setSelections] = useState(() =>
     rows.map((r) => ({
       key: r.id, isManual: String(r.id).startsWith('manual-'), originalAmount: r.amount, particulars: r.particulars || r.department,
@@ -2266,6 +2270,19 @@ function DiagnosticDetailModal({ title, rows, onClose, onConfirmAdd, onSaveRow, 
 
   const checked = selections.filter((r) => r.checked);
   const checkedTotal = checked.reduce((s, r) => s + (Number(r.qty) || 0) * (Number(r.rate) || 0), 0);
+
+  // Laboratory only: Result / Print (owner, 2026-12-08) — the lab report of
+  // the saved tests, one per date; opens on a checked row's date, else the
+  // latest. It never changes the bill, so a closed (read-only) file can still
+  // have its results typed and printed.
+  const [labReportDay, setLabReportDay] = useState(null);
+  const labDates = labReport
+    ? [...new Set(selections.filter((r) => r.isManual).map((r) => r.saved.date).filter(Boolean))].sort()
+    : [];
+  function openLabReport() {
+    const pick = checked.find((r) => r.isManual && r.saved.date)?.saved.date;
+    setLabReportDay(pick || labDates[labDates.length - 1]);
+  }
 
   function handleAdd() {
     if (!checked.length) return toast.error('Kam az kam ek test select karo');
@@ -2390,10 +2407,26 @@ function DiagnosticDetailModal({ title, rows, onClose, onConfirmAdd, onSaveRow, 
         </div>
         <div className="pnb-pkg-footer">
           <button className="pnb-btn" onClick={onClose}>Cancel</button>
+          {labReport && (
+            <button className="pnb-btn pnb-labrep-open" onClick={openLabReport} disabled={!labDates.length}
+              title={labDates.length ? 'Lab tests ka result bharein aur department wise print karein' : 'Pehle koi lab test add karein'}>
+              <Printer size={14} /> Result / Print
+            </button>
+          )}
           <div className="pnb-pkg-footer-total">{checked.length} selected <span>{fmt(checkedTotal)}</span></div>
           {!readOnly && <button className="pnb-add-btn" onClick={handleAdd} disabled={confirming}>Add Selected</button>}
         </div>
       </div>
+      {labReportDay && (
+        <PanelBillLabReport
+          sourceType={labReport.sourceType}
+          parentId={labReport.parentId}
+          title={labReport.title}
+          dates={labDates}
+          initialDate={labReportDay}
+          onClose={() => setLabReportDay(null)}
+        />
+      )}
     </div>
   );
 }
