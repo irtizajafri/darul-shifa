@@ -320,6 +320,11 @@ const CATEGORIES = [
   { value: 'cc',            label: 'CC' },
   { value: 'jazzcash',      label: 'JazzCash' },
 ];
+// No advance at admission (owner, 2026-12-09): Panel — the company pays later;
+// Staff and Compl. — they pay nothing. Advance stays 0 and its box is locked,
+// so nobody types a fake Rs. 1 just to get past the minimum. Handover counts
+// Private advance only, so nothing changes there.
+const NO_ADVANCE_CATEGORIES = ['panel', 'staff', 'complementary'];
 
 const EMPTY = {
   serialNo: '',
@@ -396,9 +401,9 @@ function validateAdmissionForm(form) {
   const ageErr = validateAge(form.ageYears, form.ageMonths, form.ageDays);
   if (ageErr) return ageErr;
 
-  // Panel: company bills later, patient never pays an advance — 0 is correct,
-  // not a missing value. Every other category still requires a real advance.
-  if (form.patientCategory !== 'panel') {
+  // Panel / Staff / Compl. never pay an advance — 0 is correct, not a missing
+  // value (NO_ADVANCE_CATEGORIES). Every other category still requires a real advance.
+  if (!NO_ADVANCE_CATEGORIES.includes(form.patientCategory)) {
     if (form.advancePayment === '' || form.advancePayment == null || Number(form.advancePayment) < 1) {
       return 'Advance Payment kam se kam Rs. 1 honi chahiye';
     }
@@ -584,7 +589,7 @@ export default function Admission() {
 
   function handleCategoryChange(v) {
     if (v === 'staff') {
-      setForm(f => ({ ...f, patientCategory: v, panelCompanyId: null, panelEmployeeId: null, panelDependentId: null, panelLabel: '' }));
+      setForm(f => ({ ...f, patientCategory: v, panelCompanyId: null, panelEmployeeId: null, panelDependentId: null, panelLabel: '', advancePayment: '0' }));
       setShowEmpModal(true);
     } else if (v === 'panel') {
       // Panel company pays later, so nothing is ever collected as an advance
@@ -593,7 +598,10 @@ export default function Admission() {
       setForm(f => ({ ...f, patientCategory: v, employeeId: null, advancePayment: '0' }));
       setShowPanelModal(true);
     } else {
-      setForm(f => ({ ...f, patientCategory: v, employeeId: null, panelCompanyId: null, panelEmployeeId: null, panelDependentId: null, panelLabel: '' }));
+      setForm(f => ({
+        ...f, patientCategory: v, employeeId: null, panelCompanyId: null, panelEmployeeId: null, panelDependentId: null, panelLabel: '',
+        ...(v === 'complementary' ? { advancePayment: '0' } : {}),
+      }));
     }
   }
 
@@ -1126,7 +1134,7 @@ export default function Admission() {
                 </div>
                 <div className="adm-field">
                   <label>Advance Payment</label>
-                  <input type="number" min="0" value={form.advancePayment} onChange={e => set('advancePayment', e.target.value)} placeholder="0.00" disabled={form.patientCategory === 'panel'} />
+                  <input type="number" min="0" value={form.advancePayment} onChange={e => set('advancePayment', e.target.value)} placeholder="0.00" disabled={NO_ADVANCE_CATEGORIES.includes(form.patientCategory)} />
                 </div>
               </div>
             </div>
