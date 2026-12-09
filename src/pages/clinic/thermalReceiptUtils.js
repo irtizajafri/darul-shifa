@@ -24,7 +24,7 @@ export function buildThermalReceiptHtml({ visit, tokenNo, isDuplicate, barcodeDa
   }).join('');
 
   const pt = doc.paymentType;
-  const label = invoiceLabel(pt);
+  const label = invoiceLabel(pt, { adjusted: !!(doc.admitPatient && doc.adjustPayment) });
   const isComplementary = pt === 'complementary';
 
   const total     = isComplementary ? 0 : (doc.totalAmount || 0);
@@ -53,7 +53,8 @@ export function buildThermalReceiptHtml({ visit, tokenNo, isDuplicate, barcodeDa
 
   const fmt = (v) => Number(v || 0).toFixed(2);
 
-  const TOKEN_DEPTS = ['dental opd', 'therapy', 'consultant opd'];
+  // Token # shows for these departments (Ultrasound added, owner 2026-12-09).
+  const TOKEN_DEPTS = ['dental opd', 'therapy', 'consultant opd', 'ultra sound, echo & color doppler'];
   const showToken = TOKEN_DEPTS.includes(String(doc.department || '').trim().toLowerCase()) && tokenNo > 0;
 
   const lineItemsHtml = (docEntries.length ? docEntries : [{ subDept: { name: doc.department || 'OPD' }, amount: grossAmt }])

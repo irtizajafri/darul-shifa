@@ -1061,6 +1061,9 @@ model ClinicOpdVisit {
   ccMinAmount     Float                  @default(0)
   ccCharge        Float                  @default(0)
   printCount      Int                    @default(0)
+  // Token # given in the save, per doctor per business day (migration 097).
+  tokenNo         Int?
+  tokenDoctorId   Int?
   status          String                 @default("active")
   cancelReason    String?
   cancelNote      String?
@@ -1081,6 +1084,7 @@ model ClinicOpdVisit {
   labResults         LabResult[]
 
   @@index([createdAt])
+  @@index([tokenDoctorId, createdAt])
 }
 
 // Vital signs written on a reprinted OPD form (Clinic → Reports → Form

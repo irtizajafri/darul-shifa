@@ -8,7 +8,7 @@ export function buildEmergencyReceiptHtml({ visit, isDuplicate, printedBy }) {
   const drName = dr?.doctor?.name || '';
 
   const pt    = doc.paymentType;
-  const label = invoiceLabel(pt);
+  const label = invoiceLabel(pt, { adjusted: !!(doc.admitPatient && doc.adjustPayment) });
   const isComplementary = pt === 'complementary';
 
   const total    = isComplementary ? 0 : (doc.totalAmount || 0);

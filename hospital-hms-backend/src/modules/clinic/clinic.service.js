@@ -673,7 +673,7 @@ async function createOpdVisit({
   // number from the locked counter, taken in the same save.
   return numbering.withNumbers([{ kind: 'slip', typed: serialNo }], {
     actor, usedFor: `OPD slip (${department || 'General OPD'}) — ${patientName || ''}`,
-  }, (nums, tx) => tx.clinicOpdVisit.create({
+  }, async (nums, tx) => tx.clinicOpdVisit.create({
     data: {
       ...(back ? { createdAt: back } : {}),
       mrNo: mrNo ? Number(mrNo) : null,
@@ -691,6 +691,7 @@ async function createOpdVisit({
       antenatal: Boolean(antenatal),
       antenatalNo: antenatalNo || null,
       age: age ? Number(age) : null,
+      ...(await opdToken(tx, doctors, now)),
       ageMonths: Number(ageMonths) || 0,
       ageDays: Number(ageDays) || 0,
       gender: gender || 'male',
@@ -1559,13 +1560,52 @@ async function getOpdVisitForReceipt(id) {
   return attachPanelNames(visit);
 }
 
-async function getTokenNumber(doctorId, dateStr) {
-  const start = new Date(dateStr);
-  start.setHours(0, 0, 0, 0);
-  const end = new Date(dateStr);
-  end.setHours(23, 59, 59, 999);
+// OPD Token # (owner, 2026-12-09) — per doctor (the slip's first doctor) per
+// hospital business day, 08:00 PKT → 07:59:59 next morning. It used to be
+// counted at PRINT time ("this doctor's slips today so far", on the UTC date),
+// so two slips saved together printed the same token, a reprint showed a
+// bigger one, and after midnight it counted yesterday. Now opdToken gives it
+// in the save, under a lock per doctor per day, and it is kept on the slip
+// (migration 097); print and reprint show it as saved (tokenOf).
+const TOKEN_DAY_MS = 24 * 60 * 60 * 1000;
+function tokenDayWindow(at) {
+  // PKT clock moved back 8 hours, so the business day starts at its 00:00.
+  const day = new Date(new Date(at).getTime() + (5 - 8) * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const start = new Date(`${day}T08:00:00+05:00`);
+  return { day, start, end: new Date(start.getTime() + TOKEN_DAY_MS) };
+}
+
+// { tokenNo, tokenDoctorId } for a slip being saved in `tx` at time `at`.
+// The lock makes a second save for the same doctor and day wait until this
+// one commits, so it counts this slip too. Next = above both the day's slip
+// lines for the doctor (slips from before migration 097 have no token) and
+// the biggest token already given.
+async function opdToken(tx, doctors, at) {
+  const doctorId = Number(doctors?.[0]?.doctorId) || null;
+  if (!doctorId) return {};
+  const { day, start, end } = tokenDayWindow(at);
+  await tx.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `opd-token:${doctorId}:${day}`);
+  // By the SLIP's time (a back-dated slip's doctor line is stamped "now").
+  const lines = await tx.clinicOpdVisitDoctor.count({ where: { doctorId, visit: { createdAt: { gte: start, lt: end } } } });
+  const top = await tx.clinicOpdVisit.aggregate({ _max: { tokenNo: true }, where: { tokenDoctorId: doctorId, createdAt: { gte: start, lt: end } } });
+  return { tokenNo: Math.max(lines, top._max.tokenNo || 0) + 1, tokenDoctorId: doctorId };
+}
+
+// The token a print shows: the saved one; a slip from before migration 097
+// shows its own place that day (this doctor's slip lines up to and including
+// it), not today's running count.
+async function tokenOf(visit) {
+  if (visit?.tokenNo) return visit.tokenNo;
+  const first = [...(visit?.doctors || [])].sort((a, b) => a.id - b.id)[0];
+  if (!first?.doctorId) return 0;
+  const at = visit.createdAt;
+  const { start } = tokenDayWindow(at);
   return prisma.clinicOpdVisitDoctor.count({
-    where: { doctorId: Number(doctorId), createdAt: { gte: start, lte: end } },
+    where: {
+      doctorId: first.doctorId,
+      visit: { createdAt: { gte: start } },
+      OR: [{ visit: { createdAt: { lt: at } } }, { visit: { createdAt: at }, id: { lte: first.id } }],
+    },
   });
 }
 
@@ -2083,10 +2123,7 @@ async function printOpdVisit(id) {
   if (!visit) throw Object.assign(new Error('Visit not found'), { status: 404 });
   const isDuplicate = (visit.printCount || 0) > 0;
   await prisma.$executeRaw`UPDATE "ClinicOpdVisit" SET "printCount" = COALESCE("printCount", 0) + 1 WHERE id = ${Number(id)}`;
-  const doctorId = visit.doctors[0]?.doctorId;
-  const tokenNo = doctorId
-    ? await getTokenNumber(doctorId, new Date().toISOString().slice(0, 10))
-    : 0;
+  const tokenNo = await tokenOf(visit);
   return { visit, tokenNo, isDuplicate };
 }
 
@@ -2128,10 +2165,7 @@ async function reprintOpdVisitBySerial(serialNo) {
     : null;
   if (visit) {
     await prisma.$executeRaw`UPDATE "ClinicOpdVisit" SET "printCount" = COALESCE("printCount", 0) + 1 WHERE id = ${visit.id}`;
-    const doctorId = visit.doctors[0]?.doctorId;
-    const tokenNo = doctorId
-      ? await getTokenNumber(doctorId, new Date().toISOString().slice(0, 10))
-      : 0;
+    const tokenNo = await tokenOf(visit);
     return { visit: await attachPanelNames(visit), tokenNo, isDuplicate: true, source: 'opd' };
   }
 

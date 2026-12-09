@@ -23,10 +23,14 @@ export function numberToWords(n) {
 }
 
 // ── Invoice label from payment type ──────────────────────────────────────────
-export function invoiceLabel(paymentType) {
+// Owner, 2026-12-09: Panel → PANEL INVOICE; an Admit Patient + Adjust Payment
+// slip (its amount goes to the admission's bill, nothing is taken here) →
+// CASH IPD INVOICE — a panel patient's stays PANEL INVOICE; CC stays CREDIT INVOICE.
+export function invoiceLabel(paymentType, { adjusted = false } = {}) {
+  if (paymentType === 'panel') return 'PANEL INVOICE';
+  if (adjusted) return 'CASH IPD INVOICE';
   switch (paymentType) {
-    case 'cc':
-    case 'panel':     return 'CREDIT INVOICE';
+    case 'cc':        return 'CREDIT INVOICE';
     case 'jazzcash':  return 'JAZZCASH';
     case 'complementary': return 'COMPLEMENTARY';
     default:          return 'CASH INVOICE';
@@ -54,7 +58,7 @@ export function buildConsultantReceiptHtml({ visit, tokenNo, isDuplicate, barcod
   }).join('');
 
   const pt = doc.paymentType;
-  const label = invoiceLabel(pt);
+  const label = invoiceLabel(pt, { adjusted: !!(doc.admitPatient && doc.adjustPayment) });
   const isComplementary = pt === 'complementary';
 
   const total     = isComplementary ? 0 : (doc.totalAmount || 0);

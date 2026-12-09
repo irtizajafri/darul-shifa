@@ -51,7 +51,7 @@ export default function ECGReportForm({ visit, barcodeDataUrl, printedBy }) {
 
       <div className="ecg-rpt-svc">
         <span>E C G</span>
-        <span>{isComplementary ? 'COMPLEMENTARY' : invoiceLabel(visit.paymentType)}</span>
+        <span>{isComplementary ? 'COMPLEMENTARY' : invoiceLabel(visit.paymentType, { adjusted: !!(visit.admitPatient && visit.adjustPayment) })}</span>
       </div>
 
       <div className="ecg-rpt-title">DEPARTMENT OF CARDIOLOGY</div>

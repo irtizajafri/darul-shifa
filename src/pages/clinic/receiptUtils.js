@@ -23,10 +23,14 @@ export function numberToWords(n) {
 }
 
 // ── Invoice label from payment type ──────────────────────────────────────────
-export function invoiceLabel(paymentType) {
+// Owner, 2026-12-09: Panel → PANEL INVOICE; an Admit Patient + Adjust Payment
+// slip (its amount goes to the admission's bill, nothing is taken here) →
+// CASH IPD INVOICE — a panel patient's stays PANEL INVOICE; CC stays CREDIT INVOICE.
+export function invoiceLabel(paymentType, { adjusted = false } = {}) {
+  if (paymentType === 'panel') return 'PANEL INVOICE';
+  if (adjusted) return 'CASH IPD INVOICE';
   switch (paymentType) {
-    case 'cc':
-    case 'panel':     return 'CREDIT INVOICE';
+    case 'cc':        return 'CREDIT INVOICE';
     case 'jazzcash':  return 'JAZZCASH';
     case 'online':    return 'ONLINE';
     case 'complementary': return 'COMPLEMENTARY';
@@ -60,7 +64,7 @@ export function buildReceiptHtml({ visit, tokenNo, isDuplicate, barcodeDataUrl, 
   }).join('');
 
   const pt = doc.paymentType;
-  const label = invoiceLabel(pt);
+  const label = invoiceLabel(pt, { adjusted: !!(doc.admitPatient && doc.adjustPayment) });
   const isComplementary = pt === 'complementary';
 
   const total     = isComplementary ? 0 : (doc.totalAmount || 0);
@@ -98,7 +102,8 @@ export function buildReceiptHtml({ visit, tokenNo, isDuplicate, barcodeDataUrl, 
 
   // Token # is only meaningful for doctor-consultation departments (Dental/Therapy) —
   // Lab/Ultrasound/Radiology/Blood Bank/Misc/General OPD don't show it on the slip.
-  const TOKEN_DEPTS = ['dental opd', 'therapy'];
+  // Token # shows for these departments (Ultrasound added, owner 2026-12-09).
+  const TOKEN_DEPTS = ['dental opd', 'therapy', 'ultra sound, echo & color doppler'];
   const showToken = TOKEN_DEPTS.includes(String(doc.department || '').trim().toLowerCase()) && tokenNo > 0;
 
   // Administrative Expenses (Doctor Parameter's own toggle+rate) is added
