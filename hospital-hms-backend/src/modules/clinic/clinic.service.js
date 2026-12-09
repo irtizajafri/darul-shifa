@@ -3139,20 +3139,8 @@ async function assertBillingNotClosed(admissionId) {
 async function assertDateWithinHeader(admissionId, date) {
   const header = await prisma.clinicPanelBillingHeader.findUnique({ where: { admissionId: Number(admissionId) } });
   if (!header) return; // seeded on first Billing load — always present by the time items exist
-  const d = new Date(date);
-  // admitDate/dischargeDate are full datetimes (e.g. 2026-09-17 14:19:00),
-  // but the date input only ever supplies a bare date (midnight) — comparing
-  // full timestamps wrongly rejected the SAME calendar day as the admit date
-  // (00:00 < 14:19). Compare calendar days only.
-  const dDay = new Date(d); dDay.setHours(0, 0, 0, 0);
-  if (header.admitDate) {
-    const admitDay = new Date(header.admitDate); admitDay.setHours(0, 0, 0, 0);
-    if (dDay < admitDay) throw Object.assign(new Error('Date, Admit Date se pehle nahi ho sakti'), { status: 400 });
-  }
-  if (header.dischargeDate) {
-    const dischargeDay = new Date(header.dischargeDate); dischargeDay.setHours(0, 0, 0, 0);
-    if (dDay > dischargeDay) throw Object.assign(new Error('Date, Discharge Date ke baad nahi ho sakti'), { status: 400 });
-  }
+  const out = dateOutsidePanelHeader(header, date);
+  if (out) throw Object.assign(new Error(PANEL_DATE_MSG[out]), { status: 400 });
 }
 
 // Panels > Billing — inline Rate/Qty/Date/Remarks edit on a snapshot row (see
@@ -3184,6 +3172,23 @@ async function updatePanelBillingItem(itemId, { qty, rate, date, remarks, dosage
       ...(dosage !== undefined ? { dosage: dosage?.trim() || null } : {}),
     },
   });
+// admitDate/dischargeDate are full datetimes (e.g. 2026-11-18 10:57:00), but
+// the date input only ever supplies a bare date (midnight) — comparing full
+// timestamps wrongly rejected the SAME calendar day as the admit date
+// (00:00 < 10:57). Compare calendar days only. One rule for the single add,
+// the bulk add (Pharmacy / Diagnostic "Copy to Date", "Add Selected") and
+// the header's Discharge vs Admit (owner, 2026-12-07).
+const panelBillDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+// 'before' (earlier day than Admit), 'after' (later day than Discharge) or null.
+function dateOutsidePanelHeader(header, date) {
+  if (!header || !date) return null;
+  const day = panelBillDay(date);
+  if (header.admitDate && day < panelBillDay(header.admitDate)) return 'before';
+  if (header.dischargeDate && day > panelBillDay(header.dischargeDate)) return 'after';
+  return null;
+}
+const PANEL_DATE_MSG = { before: 'Date, Admit Date se pehle nahi ho sakti', after: 'Date, Discharge Date ke baad nahi ho sakti' };
+
 }
 
 // Panels > Billing header — editable Admit Date/Discharge Date (see
@@ -3198,7 +3203,8 @@ async function updatePanelBillingHeader(admissionId, { admitDate, dischargeDate,
   const newDischarge = dischargeDate !== undefined ? (dischargeDate ? new Date(dischargeDate) : null) : header.dischargeDate;
   if (admitDate && Number.isNaN(newAdmit?.getTime())) throw Object.assign(new Error('Admit Date invalid hai'), { status: 400 });
   if (dischargeDate && Number.isNaN(newDischarge?.getTime())) throw Object.assign(new Error('Discharge Date invalid hai'), { status: 400 });
-  if (newAdmit && newDischarge && newDischarge < newAdmit) {
+  // Calendar days — a same-day discharge of a patient admitted at 10:57 is fine.
+  if (newAdmit && newDischarge && panelBillDay(newDischarge) < panelBillDay(newAdmit)) {
     throw Object.assign(new Error('Discharge Date, Admit Date se pehle nahi ho sakti'), { status: 400 });
   }
 
@@ -3437,14 +3443,9 @@ async function addPanelBillingItemsBulk(admissionId, items) {
     if (!description) throw Object.assign(new Error('Description zaroori hai'), { status: 400 });
     const date = it.date ? new Date(it.date) : header?.admitDate || null;
     if (it.date && Number.isNaN(date.getTime())) throw Object.assign(new Error(`Date invalid hai (${description})`), { status: 400 });
-    if (date && header) {
-      if (header.admitDate && date < new Date(header.admitDate)) {
-        throw Object.assign(new Error(`${description}: Date, Admit Date se pehle nahi ho sakti`), { status: 400 });
-      }
-      if (header.dischargeDate && date > new Date(header.dischargeDate)) {
-        throw Object.assign(new Error(`${description}: Date, Discharge Date ke baad nahi ho sakti`), { status: 400 });
-      }
-    }
+    // Calendar days, same rule as the single add (assertDateWithinHeader).
+    const outside = dateOutsidePanelHeader(header, date);
+    if (outside) throw Object.assign(new Error(`${description}: ${PANEL_DATE_MSG[outside]}`), { status: 400 });
     // Repeating an existing Medicine/Laboratory/Radiology/Ultrasound entry on
     // a new date (Pharmacy Bill / Diagnostic Bill popups) folds into that
     // head's row exactly like a fresh manual add does — Medicine Package
