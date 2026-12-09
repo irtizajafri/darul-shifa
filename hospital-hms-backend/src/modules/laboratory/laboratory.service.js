@@ -350,7 +350,7 @@ async function loadLabSlip(visitId) {
     ? await prisma.labTest.findMany({
         where: { subDeptId: { in: subDeptIds } },
         include: {
-          category: { select: { name: true } },
+          category: { select: { name: true, sortOrder: true } },
           parameters: { where: { isActive: true }, ...ROWS_ORDER },
         },
       })
@@ -387,6 +387,8 @@ async function getSlip(visitId) {
         name: d.subDept?.name || '',
         labTestId: lt?.id || null,
         categoryName: lt?.category?.name || null,
+        // The report prints one page per category, in this order (2026-12-08).
+        categorySort: lt?.category?.sortOrder ?? null,
         sampleType: lt?.sampleType || null,
         parameters: (lt?.parameters || []).map((p) => ({
           id: p.id, kind: p.kind, name: p.name, unit: p.unit, referenceRange: p.referenceRange, noteText: p.noteText,

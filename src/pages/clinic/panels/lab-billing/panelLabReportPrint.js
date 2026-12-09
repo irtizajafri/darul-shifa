@@ -1,57 +1,103 @@
 // Lab Billing (Panels) report print — a separate copy of the Laboratories
 // report (src/pages/lab/labReportPrint.js), so a change to one never moves the
-// other (owner, 2026-11-12). Same A4 letterhead layout, Arial 8pt, one page
-// per test, ranges on one centred line. Differences: the number row shows the
-// Admission # or Slip # instead of Lab No, and a row adds the Panel company
-// and Employee #.
+// other (owner, 2026-11-12). Same layout (owner, 2026-12-08): one page per
+// department, as on the old software's report — DIAGNOSTIC CENTER and the
+// doctors' row, the patient block, the department name, Test | Result |
+// Limit | Remarks, Remarks, the signature lines, the note and the form code,
+// Arial 9pt. A test's department is its Laboratories → Setup category (Lab
+// Billing's own setup has none). Differences: the number row shows the
+// Admission # or Slip # instead of Lab #, a row adds the Panel company and
+// Employee #, and a bill's report (no time of its own) shows the date only.
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+const pad2 = (n) => String(n).padStart(2, '0');
 const fmtDate = (d) => {
   if (!d) return '';
   const dt = new Date(d);
-  return `${String(dt.getDate()).padStart(2, '0')}-${dt.toLocaleString('en-GB', { month: 'short' })}-${dt.getFullYear()}`;
+  return `${pad2(dt.getDate())}-${dt.toLocaleString('en-GB', { month: 'short' })}-${dt.getFullYear()}`;
 };
-const fmtDT = (d) => `${fmtDate(d)} ${new Date(d).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}`;
+// "15-Oct-2026 00:55:19", as on the old report.
+const fmtDateTime = (d) => {
+  if (!d) return '';
+  const dt = new Date(d);
+  return `${fmtDate(dt)} ${pad2(dt.getHours())}:${pad2(dt.getMinutes())}:${pad2(dt.getSeconds())}`;
+};
+// "22Y 3M" (the server's age text) → "22 Years 3 Months"; Years and Months
+// always show, as on the old report, Days only when there are some.
+function ageLong(age) {
+  const part = {};
+  String(age || '').split(' ').forEach((p) => {
+    const m = /^(\d+)([YMD])$/i.exec(p);
+    if (m) part[m[2].toUpperCase()] = Number(m[1]);
+  });
+  if (!Object.keys(part).length) return String(age || '');
+  return [`${part.Y || 0} Years`, `${part.M || 0} Months`, part.D ? `${part.D} Days` : ''].filter(Boolean).join(' ');
+}
 
 // Blank space for the pre-printed letterhead, in mm. Bottom raised 30 → 45 →
-// 63 on the owner's letterhead prints (2026-11-11): Printed By / Printed On
-// sat on the letterhead's footer.
+// 63 on the owner's letterhead prints (2026-11-11): the footer sat on the
+// letterhead's address.
 const LETTERHEAD = { top: 40, bottom: 63, side: 12 };
 // A4 = 210 × 297mm; each page's block is what's left inside the margins.
 const BLOCK_W = 210 - 2 * LETTERHEAD.side;
 const BLOCK_H = 297 - LETTERHEAD.top - LETTERHEAD.bottom - 1;
 const MARGIN = `${LETTERHEAD.top}mm ${LETTERHEAD.side}mm ${LETTERHEAD.bottom}mm`;
 
+// Diagnostic Center doctors (owner, 2026-12-08): the first three are new, the
+// last two as on the old report.
+const DOCTORS = [
+  ['Dr S Naqib Hussain', 'M.B.B.S.,D.C.P.', 'F.C.P.S.(PATH)'],
+  ['Dr Mehmona', 'M.B.B.S,R.M.P', 'F.C.P.S.(RADIO)'],
+  ['Dr Abdullah', 'M.B.B.S.,M.S.U.P', 'M.A.I.U.M (USA)'],
+  ['Dr.K. Fatima', 'M.B.B.S.,R.M.P.', 'M.A.I.U.M.(USA)'],
+  ['Dr.Farhat Ata', 'M.B.B.S.,R.M.P.', 'M.C.P.S.(CHEST)'],
+];
+
+const NOTE = 'The Result Can Not be Compared with Any other Laboratory . As every Laboratory has Its OWN PROCEDURES and Equipments and Internal Quality Control standards.';
+const FORM_CODE = 'LAB/FM/001-03-00';
+
 const CSS = `
 * { box-sizing: border-box; margin: 0; padding: 0; }
-body { font-family: Arial, Helvetica, sans-serif; font-size: 8pt; color: #000; background: #fff; }
+body { font-family: Arial, Helvetica, sans-serif; font-size: 9pt; color: #000; background: #fff; }
 html, body { width: ${BLOCK_W}mm; }
 .page { width: ${BLOCK_W}mm; min-height: ${BLOCK_H}mm; display: flex; flex-direction: column; break-after: page; page-break-after: always; }
 .page:last-child { break-after: auto; page-break-after: auto; }
-.pt { width: 100%; border-collapse: collapse; border-top: 2px solid #000; border-bottom: 2px solid #000; }
-.pt td { padding: 3px 4px; vertical-align: top; font-size: 8pt; }
-.pt tr:first-child td { padding-top: 2.5mm; }
-.pt tr:last-child td { padding-bottom: 2.5mm; }
-.pt .l { font-weight: 700; white-space: nowrap; width: 1%; padding-right: 10px; }
-.pt .v { width: 44%; }
-.title { text-align: center; font-weight: 700; font-size: 8pt; text-decoration: underline; margin: 3mm 0 8px; text-transform: uppercase; }
-.res { width: calc(100% - 4mm); border-collapse: collapse; margin-left: 4mm; }
-.res th { text-align: left; font-weight: 700; font-size: 8pt; padding: 3px 4px 7px; }
-.res td { padding: 4px 4px; vertical-align: top; }
-/* The ranges column is the widest: every group prints on one line. */
-.res .c1 { width: 30%; } .res .c2 { width: 22%; }
-.res .hd td { font-weight: 700; text-decoration: underline; padding-top: 8px; }
+.dc { text-align: center; font-weight: 700; margin-bottom: 1.5mm; }
+.docs { display: flex; gap: 2mm; padding-bottom: 2mm; }
+.doc { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; text-align: center; line-height: 1.15; }
+.doc b { text-transform: uppercase; margin-bottom: 1px; }
+.pt { width: 100%; table-layout: fixed; border-collapse: collapse; border-top: 1px solid #000; border-bottom: 1px solid #000; }
+.pt td { padding: 1px 3px; vertical-align: top; overflow-wrap: anywhere; }
+.pt tr:first-child td { padding-top: 1.5mm; }
+.pt tr:last-child td { padding-bottom: 1.5mm; }
+.pt .l { font-weight: 700; white-space: nowrap; overflow-wrap: normal; }
+.dept { text-align: center; font-weight: 700; margin: 2mm 0; }
+.res { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.res th { text-align: left; font-weight: 700; padding: 3px 4px; border-top: 1px solid #000; border-bottom: 1px solid #000; }
+.res th:first-child { border-left: 1px solid #000; }
+.res th:last-child { border-right: 1px solid #000; }
+.res tr { break-inside: avoid; page-break-inside: avoid; }
+.res td { padding: 1px 4px; vertical-align: top; overflow-wrap: anywhere; line-height: 1.15; }
+.res tbody tr:first-child td { padding-top: 4px; }
+.res .hd td { font-weight: 700; padding-top: 4px; }
 .res .note td { white-space: pre-line; }
-.res .rng, .res th.rng { text-align: center; }
+.res .free td { white-space: pre-wrap; line-height: 1.45; }
+/* Each range prints line by line, as typed — same as Result Entry. */
+.res td.rng { white-space: pre-line; line-height: 1.15; }
 .res .abn { font-weight: 700; }
 .res .flag { font-weight: 700; margin-left: 6px; }
-.free { white-space: pre-wrap; margin: 4px 0 0 4mm; line-height: 1.45; }
-.rem { margin-top: 14px; }
-.rem b { display: block; margin-bottom: 4px; }
-.rem div { white-space: pre-wrap; margin-left: 4mm; }
-.foot { margin-top: auto; padding-top: 10mm; display: flex; justify-content: space-between; align-items: baseline; font-size: 8pt; }
-.foot b { margin-right: 10px; }
+.rule { border-top: 1px solid #000; margin-top: 4px; }
+.rem { margin-top: 2mm; }
+.rem .rl { margin-left: 14mm; min-height: 5mm; border-bottom: 1px solid #000; white-space: pre-wrap; padding: 1mm 0 .5mm; }
+.foot { margin-top: auto; padding-top: 7mm; }
+.cont { text-align: right; font-style: italic; margin-top: 2mm; }
+/* paginate() measures each page with this on — natural height, print width. */
+.measure .page { display: block; min-height: 0; padding: 0; margin: 0; width: ${BLOCK_W}mm; box-shadow: none; }
+.sign { display: flex; justify-content: space-between; }
+.sign span { width: 60mm; border-top: 1px solid #000; text-align: center; padding-top: 2px; }
+.foot .note { margin-top: 3mm; line-height: 1.2; }
+.foot .code { margin-top: 1mm; font-weight: 700; }
 @page { size: A4 portrait; margin: ${MARGIN}; }
 @media screen {
   html, body { width: auto; }
@@ -60,25 +106,35 @@ html, body { width: ${BLOCK_W}mm; }
 }
 `;
 
-function patientBlock(v) {
-  const age = String(v.age || '').split(' ').filter(Boolean).join(' - ');
+const centerHead = () => `<div class="dc">DIAGNOSTIC CENTER</div>
+<div class="docs">${DOCTORS.map(([name, a, b]) => `<div class="doc"><b>${esc(name)}</b><span>${esc(a)}</span><span>${esc(b)}</span></div>`).join('')}</div>`;
+
+const cell = (label, value) => `<td class="l">${esc(label)}</td><td class="v">${esc(value || '—')}</td>`;
+const COLS = '<colgroup><col style="width:22mm"/><col style="width:58mm"/><col style="width:21mm"/><col style="width:36mm"/><col style="width:23mm"/><col/></colgroup>';
+
+function patientBlock(v, printedBy) {
   const gender = v.gender ? v.gender[0].toUpperCase() + v.gender.slice(1) : '';
-  const ageGender = [age, gender].filter(Boolean).join(' /');
+  const name = `${v.patientType || ''} ${v.patientName || ''}`.trim();
   const emp = [v.empCode, v.employeeName ? `(${v.employeeName})` : ''].filter(Boolean).join(' ');
-  return `<table class="pt"><tbody>
-<tr><td class="l">MR No:</td><td class="v">${esc(v.mrNo ?? '—')}</td><td class="l">Age/Gender:</td><td>${esc(ageGender || '—')}</td></tr>
-<tr><td class="l">${esc(v.numberLabel || 'Slip #')}:</td><td class="v">${esc(v.serialNo)}</td><td class="l">Referred By:</td><td>${esc(v.referredBy || '—')}</td></tr>
-<tr><td class="l">Name:</td><td class="v">${esc(`${v.patientType || ''} ${v.patientName || ''}`.trim())}</td><td class="l">Sample Date:</td><td>${esc(fmtDate(v.createdAt))}</td></tr>
-<tr><td class="l">Panel:</td><td class="v">${esc(v.panelName || '—')}</td><td class="l">Emp #:</td><td>${esc(emp || '—')}</td></tr>
-${v.admitNo ? `<tr><td class="l">Admission #:</td><td class="v" colspan="3">${esc(v.admitNo)}</td></tr>` : ''}
+  // A slip has its own time; a bill's report is per day (sampleDate = 00:00).
+  const date = v.source === 'slip' ? fmtDateTime(v.createdAt) : fmtDate(v.createdAt);
+  return `<table class="pt">${COLS}<tbody>
+<tr>${cell('Patient:', name)}${cell('Date:', date)}${cell('Print By:', printedBy)}</tr>
+<tr>${cell(`${v.numberLabel || 'Slip #'}:`, v.serialNo)}${cell('Age:', ageLong(v.age))}${cell('Sex:', gender)}</tr>
+<tr>${cell('MR #:', v.mrNo)}${cell('Referred By:', v.referredBy)}${v.admitNo ? cell('Admission #:', v.admitNo) : '<td></td><td></td>'}</tr>
+<tr>${cell('Panel:', v.panelName)}${cell('Emp #:', emp)}<td></td><td></td></tr>
 </tbody></table>`;
 }
 
 // Test lines without a result don't print; a heading prints only when a line
 // under it does; notes always print.
-// The setup keeps each group on its own line; the report puts them on one
-// (owner, 2026-11-11): "Male: 13-17 / Female: 12-15 / Children: 11-14.5".
-const oneLine = (ref) => String(ref || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean).join(' / ');
+// The range prints exactly as Result Entry shows it — one line per line
+// typed in the setup, blank lines kept, left-aligned (owner, 2026-12-08;
+// it was joined into one " / " line, 2026-11-11, which turned long ranges
+// like Beta HCG's into one paragraph). `.rng` is white-space: pre-line,
+// same as the screen's .lab-ranges-text.
+const rangeText = (ref) => String(ref || '').replace(/\r\n?/g, '\n').trim();
+const hasLines = (r) => (r.values || []).some((v) => (v.kind || 'param') === 'param' && v.value);
 
 function resultRows(values) {
   const rows = values.map((v) => ({ ...v, kind: v.kind || 'param' }));
@@ -91,39 +147,107 @@ function resultRows(values) {
     keep[i] = any;
   });
   return rows.filter((_, i) => keep[i]).map((r) => {
-    if (r.kind === 'heading') return `<tr class="hd"><td colspan="3">${esc(r.parameterName)}</td></tr>`;
-    if (r.kind === 'note') return `<tr class="note"><td colspan="3">${r.parameterName ? `<b>${esc(r.parameterName)}:</b> ` : ''}${esc(r.noteText || '')}</td></tr>`;
+    if (r.kind === 'heading') return `<tr class="hd"><td colspan="4">${esc(r.parameterName)}</td></tr>`;
+    if (r.kind === 'note') return `<tr class="note"><td colspan="4">${r.parameterName ? `<b>${esc(r.parameterName)}:</b> ` : ''}${esc(r.noteText || '')}</td></tr>`;
     const unit = r.unit ? ` ${esc(r.unit)}` : '';
     const flag = r.flag ? `<span class="flag">${esc(r.flag)}</span>` : '';
-    return `<tr><td class="c1">${esc(r.parameterName)}</td><td class="c2"><span class="${r.flag ? 'abn' : ''}">${esc(r.value)}</span>${unit}${flag}</td><td class="rng">${esc(oneLine(r.referenceRange))}</td></tr>`;
+    return `<tr><td>${esc(r.parameterName)}</td><td><span class="${r.flag ? 'abn' : ''}">${esc(r.value)}</span>${unit}${flag}</td><td class="rng">${esc(rangeText(r.referenceRange))}</td><td></td></tr>`;
   }).join('');
 }
 
-function testPage(t, visit, printedBy, i, n) {
-  const r = t.result;
-  const lines = (r.values || []).some((v) => (v.kind || 'param') === 'param' && v.value);
-  const body = lines
-    ? `<table class="res"><thead><tr><th class="c1">TEST(s)</th><th class="c2">RESULT(s)</th><th class="rng">REFERENCE RANGE(s)</th></tr></thead><tbody>${resultRows(r.values)}</tbody></table>
-       ${r.remarks ? `<div class="rem"><b>REMARKS:</b><div>${esc(r.remarks)}</div></div>` : ''}`
-    : `<div class="free">${esc(r.remarks || '')}</div>`;
+// A test with no result lines (written result only) prints its name and the
+// text; a test's remarks go under Remarks, with its name when the page has
+// more than one test.
+function deptPage({ title, tests }, visit, printedBy) {
+  const body = tests.map((t) => (hasLines(t.result)
+    ? resultRows(t.result.values)
+    : `<tr class="hd"><td colspan="4">${esc(t.name)}</td></tr><tr class="free"><td colspan="4">${esc(t.result.remarks || '')}</td></tr>`)).join('');
+  const remarks = tests
+    .filter((t) => hasLines(t.result) && String(t.result.remarks || '').trim())
+    .map((t) => (tests.length > 1 ? `${t.name}: ${t.result.remarks.trim()}` : t.result.remarks.trim()));
+  while (remarks.length < 2) remarks.push('');
   return `<section class="page">
-${patientBlock(visit)}
-<div class="title">${esc(t.name)}</div>
-${body}
+<div class="hdr">${centerHead()}
+${patientBlock(visit, printedBy)}
+<div class="dept">${esc(title)}</div></div>
+<table class="res"><colgroup><col style="width:34%"/><col style="width:21%"/><col style="width:33%"/><col/></colgroup>
+<thead><tr><th>Test</th><th>Result</th><th>Limit</th><th>Remarks</th></tr></thead>
+<tbody>${body}</tbody></table>
+<div class="tail"><div class="rule"></div>
+<div class="rem"><b>Remarks:</b>${remarks.map((x) => `<div class="rl">${esc(x)}</div>`).join('')}</div></div>
 <div class="foot">
-  <span><b>Printed By:</b>${esc(printedBy || '')}</span>
-  <span><b>Printed On:</b>${esc(fmtDT(new Date()))}</span>
-  <span><b>Page ${i + 1} of ${n}</b></span>
+  <div class="sign"><span>Technician</span><span>Pathologist</span></div>
+  <div class="note"><b>Note:</b> ${esc(NOTE)}</div>
+  <div class="code">${esc(FORM_CODE)}</div>
 </div>
 </section>`;
 }
 
+// Runs in the print window before it prints. A department longer than one
+// page is split here, not by the browser, so every page carries the full
+// header (Chrome won't repeat a table header this tall): rows that don't fit
+// move to a copy of the page; Remarks and the signatures stay on the last
+// one, the others end with "Continued on next page". A heading never ends a
+// page on its own, and a short group (a heading and up to 6 rows, e.g. CBC's
+// Differential Count) moves over whole rather than leave one row behind.
+const PAGINATE = `function paginate() {
+  var LIMIT = ${BLOCK_H - 2} * 96 / 25.4;
+  var fits = function (sec) { return sec.getBoundingClientRect().height <= LIMIT; };
+  var last = function (tb) { return tb.rows[tb.rows.length - 1]; };
+  document.body.classList.add('measure');
+  var pages = Array.prototype.slice.call(document.querySelectorAll('section.page'));
+  for (var i = 0; i < pages.length; i++) {
+    var sec = pages[i];
+    var tbody = sec.querySelector('table.res > tbody');
+    if (fits(sec) || !tbody || tbody.rows.length < 2) continue;
+    var next = sec.cloneNode(true);
+    var cont = document.createElement('div');
+    cont.className = 'tail';
+    cont.innerHTML = '<div class="rule"></div><div class="cont">Continued on next page</div>';
+    sec.querySelector('.tail').replaceWith(cont);
+    sec.querySelector('.foot').remove();
+    var moved = 0;
+    while (tbody.rows.length > 1 && (!fits(sec) || moved === 0)) { tbody.deleteRow(-1); moved += 1; }
+    while (tbody.rows.length > 1 && last(tbody).classList.contains('hd')) { tbody.deleteRow(-1); }
+    var hd = -1;
+    for (var r = tbody.rows.length - 1; r > 0 && r >= tbody.rows.length - 6; r--) { if (tbody.rows[r].classList.contains('hd')) { hd = r; break; } }
+    while (hd > 0 && tbody.rows.length > hd) tbody.deleteRow(-1);
+    var keep = tbody.rows.length;
+    var nbody = next.querySelector('table.res > tbody');
+    for (var k = 0; k < keep; k++) nbody.deleteRow(0);
+    sec.after(next);
+    pages.splice(i + 1, 0, next);
+  }
+  document.body.classList.remove('measure');
+}`;
+
+// Done tests → department pages: categories by their order (then first seen),
+// tests in slip order; a test without a category gets a page of its own,
+// after the departments.
+function departmentPages(tests) {
+  const pages = [];
+  const byName = new Map();
+  tests.forEach((t, at) => {
+    if (!t.result || t.result.status !== 'done') return;
+    const name = String(t.categoryName || '').trim();
+    if (!name) { pages.push({ title: t.name, sort: Infinity, at, tests: [t] }); return; }
+    const key = name.toLowerCase();
+    if (!byName.has(key)) {
+      const page = { title: name, sort: Number.isFinite(t.categorySort) ? t.categorySort : 1e9, at, tests: [] };
+      byName.set(key, page);
+      pages.push(page);
+    }
+    byName.get(key).tests.push(t);
+  });
+  return pages.sort((a, b) => (a.sort - b.sort) || (a.at - b.at));
+}
+
 export function buildPanelLabReportHtml({ visit, tests, printedBy }) {
-  const done = tests.filter((t) => t.result && t.result.status === 'done');
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"/><title>Panel Lab Report - ${esc(visit.serialNo)}</title><style>${CSS}</style></head>
 <body>
-${done.map((t, i) => testPage(t, visit, printedBy, i, done.length)).join('\n')}
-<script>window.onload = function(){ window.print(); }</script>
+${departmentPages(tests).map((p) => deptPage(p, visit, printedBy)).join('\n')}
+<script>${PAGINATE}
+window.onload = function(){ paginate(); window.print(); }</script>
 </body></html>`;
 }

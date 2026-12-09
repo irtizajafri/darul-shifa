@@ -435,9 +435,20 @@ async function setupsFor(lines) {
   return new Map(tests.map((t) => [t.subDeptId, t]));
 }
 
+// The report groups tests by department (owner, 2026-12-08). Lab Billing's
+// own setup has no departments, so each test takes the category the same
+// test (sub-department) has in Laboratories → Setup; read only.
+async function categoriesFor(lines) {
+  const ids = [...new Set(lines.map((l) => l.subDeptId).filter(Boolean))];
+  const tests = ids.length
+    ? await prisma.labTest.findMany({ where: { subDeptId: { in: ids } }, select: { subDeptId: true, category: { select: { name: true, sortOrder: true } } } })
+    : [];
+  return new Map(tests.map((t) => [t.subDeptId, t.category]));
+}
+
 async function getEntry(entryKey) {
   const entry = await loadEntry(entryKey);
-  const [setups, results, info] = await Promise.all([setupsFor(entry.lines), resultsFor(entry), panelInfo([entry.person])]);
+  const [setups, results, info, categories] = await Promise.all([setupsFor(entry.lines), resultsFor(entry), panelInfo([entry.person]), categoriesFor(entry.lines)]);
   const p = entry.person;
   const pi = info(p);
   return {
@@ -468,6 +479,8 @@ async function getEntry(entryKey) {
         subDeptId: l.subDeptId,
         code: l.code,
         name: l.name,
+        categoryName: (l.subDeptId && categories.get(l.subDeptId)?.name) || null,
+        categorySort: (l.subDeptId && categories.get(l.subDeptId)?.sortOrder) ?? null,
         sampleType: setup?.sampleType || null,
         parameters: rows.map((x) => ({
           id: x.id, kind: x.kind, name: x.name, unit: x.unit, referenceRange: x.referenceRange, noteText: x.noteText,
