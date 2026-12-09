@@ -175,6 +175,7 @@ router.post('/reception-assets', controller.createReceptionAsset);
 router.put('/reception-assets/:id', controller.updateReceptionAsset);
 router.delete('/reception-assets/:id', controller.deleteReceptionAsset);
 router.get('/handover/summary', controller.getHandoverSummary);
+router.post('/handover/opening', controller.saveShiftOpening);
 router.get('/handover/status-today', controller.getHandoverStatusToday);
 router.post('/handover', controller.createHandover);
 router.get('/handover', controller.listHandovers);

@@ -22,7 +22,8 @@ async function request(path, options = {}) {
   });
 
   const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(json?.message || `Request failed (${res.status})`);
+  // .status lets a screen tell e.g. "changed since you opened it" (409) apart.
+  if (!res.ok) throw Object.assign(new Error(json?.message || `Request failed (${res.status})`), { status: res.status });
   return json?.data;
 }
 
@@ -183,6 +184,8 @@ export const useClinicStore = create((set) => ({
 
   fetchHandoverStatusToday: async (userId) => request(`/handover/status-today?userId=${encodeURIComponent(userId)}`),
 
+  // Shift Opening Balance — cash + parchiyan taken over (owner, 2026-12-09).
+  saveShiftOpening: async (payload) => request('/handover/opening', { method: 'POST', body: JSON.stringify(payload) }),
   createHandover: async (payload) => request('/handover', {
     method: 'POST',
     body: JSON.stringify(payload),

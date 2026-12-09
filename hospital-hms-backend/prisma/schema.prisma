@@ -2725,6 +2725,21 @@ model ClinicReceptionAsset {
   updatedAt DateTime @updatedAt
 }
 
+// Cashier shift Opening Balance (migration 098, owner 2026-12-09): the cash
+// and parchiyan (expense chits) taken over at the start of a shift. One open
+// row per cashier until a handover closes it (handoverId).
+model ClinicShiftOpening {
+  id               Int      @id @default(autoincrement())
+  userId           String
+  userName         String?
+  openingCash      Decimal  @default(0) @db.Decimal(12, 2)
+  openingParchiyan Decimal  @default(0) @db.Decimal(12, 2)
+  handoverId       Int?
+  createdAt        DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
 // One row per handover event. Asset section (pettyCash + a snapshot of
 // ClinicReceptionAsset at that moment, so later edits to the master list
 // don't rewrite history) and Cash section (totalCash from the cashier's own
@@ -2744,6 +2759,12 @@ model ClinicHandover {
   cashToUserId       String?
   cashToUserName     String?
   pettyCash          Decimal? @db.Decimal(12, 2)
+  // Opening Balance + parchiyan + non-cash (migration 098, owner 2026-12-09).
+  openingCash        Decimal? @db.Decimal(12, 2)
+  openingParchiyan   Decimal? @db.Decimal(12, 2)
+  closingParchiyan   Decimal? @db.Decimal(12, 2)
+  expectedCash       Decimal? @db.Decimal(12, 2)
+  nonCashJson        Json?
   assetsJson         Json?
   totalCash          Decimal? @db.Decimal(12, 2)
   draftPaymentsTotal Decimal? @db.Decimal(12, 2)
@@ -3664,31 +3685,6 @@ model PanelLabResultLog {
   @@index([resultId])
 }
 
-// ─── Al Shifa Hospital Pharmacy (7th module), migration 075 ─────────────────
-// GD / GIN like Inventory's, fully apart from it: no stock, no suppliers or
-// categories. Medicine (ClinicMedicine) / department (InventoryDepartment —
-// Inventory's Master Setup list) / employee ids are plain numbers with the
-// names copied in.
-
-model PharmacyGD {
-  id              Int              @id @default(autoincrement())
-  code            String           @unique
-  requestDate     DateTime         @db.Date
-  departmentId    Int
-  departmentName  String
-  admissionNumber String?
-  opdSlipNo       String?
-  patientName     String?
-  comment         String?
-  status          String           @default("open") // open | partial | closed
-  createdByName   String?
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
-  items           PharmacyGDItem[]
-  gins            PharmacyGIN[]
-
-  @@index([requestDate])
-}
 // ─── Panel Billing → Laboratory popup → Result / Print, migration 096 ───────
 // Owner, 2026-12-08: a lab report for the Laboratory items on a panel bill,
 // one per bill per date — hand-typed Serial # and results, lines / ranges
@@ -3727,6 +3723,31 @@ model PanelBillLabResult {
   @@index([sourceType, parentId])
 }
 
+// ─── Al Shifa Hospital Pharmacy (7th module), migration 075 ─────────────────
+// GD / GIN like Inventory's, fully apart from it: no stock, no suppliers or
+// categories. Medicine (ClinicMedicine) / department (InventoryDepartment —
+// Inventory's Master Setup list) / employee ids are plain numbers with the
+// names copied in.
+
+model PharmacyGD {
+  id              Int              @id @default(autoincrement())
+  code            String           @unique
+  requestDate     DateTime         @db.Date
+  departmentId    Int
+  departmentName  String
+  admissionNumber String?
+  opdSlipNo       String?
+  patientName     String?
+  comment         String?
+  status          String           @default("open") // open | partial | closed
+  createdByName   String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  items           PharmacyGDItem[]
+  gins            PharmacyGIN[]
+
+  @@index([requestDate])
+}
 
 model PharmacyGDItem {
   id                Int               @id @default(autoincrement())

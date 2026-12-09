@@ -23,6 +23,8 @@ const CASH_SOURCES = [
   ['antenatal', 'Antenatal'],
   ['balance', 'Balance Received'],
 ];
+// Not drawer cash — shown on the handover and its print (owner, 2026-12-09).
+const NON_CASH = [['cc', 'Credit Card'], ['jazzcash', 'JazzCash'], ['online', 'Online']];
 
 function fmtDateLong(d) {
   return new Date(d).toLocaleDateString('en-PK', { day: '2-digit', month: 'short', year: 'numeric' });
@@ -53,6 +55,8 @@ const HANDOVER_PRINT_CSS = `
   .hop-summary-tbl .hop-net td { font-weight: 700; border-top: 2px solid #333; font-size: 10.5pt; }
   .hop-r { text-align: right; font-variant-numeric: tabular-nums; }
   .hop-expense-title { font-weight: 700; letter-spacing: 0.05em; margin: 6px 0; border-top: 1px solid #333; padding-top: 8px; }
+  .hop-notes { margin-top: 8px; font-size: 9pt; white-space: pre-wrap; }
+  .hop-noncash { font-size: 8.5pt; color: #333; margin: -6px 0 10px; }
   .hop-sigs { display: flex; justify-content: space-between; margin-top: 50px; }
   .hop-sig { font-size: 9pt; text-align: center; width: 200px; }
   .hop-sig-line { border-top: 1px solid #555; margin-bottom: 4px; }
@@ -116,11 +120,22 @@ function printAssetHandoverSlip(args) {
 // (the Voucher Expense drafts), the slip range worked, and Takeover
 // From / Takeover To signature lines. Matches the hospital's existing
 // paper handover sheet.
-function cashHandoverSlipHtml({ fromUserName, cashToUserName, businessDate, slipCount, firstSlipSerial, firstSlipTime, lastSlipSerial, lastSlipTime, totalCash, cashBreakdown, draftPaymentsTotal, drafts, otherExpense, otherExpenses, netCash, denominations, printBy }) {
+function cashHandoverSlipHtml({ fromUserName, cashToUserName, businessDate, slipCount, firstSlipSerial, firstSlipTime, lastSlipSerial, lastSlipTime, totalCash, cashBreakdown, draftPaymentsTotal, drafts, otherExpense, otherExpenses, netCash, denominations, notes, openingCash, openingParchiyan, closingParchiyan, expectedCash, nonCash, printBy }) {
   const denomRows = denominations
     .map((d) => `<tr><td>${d.denomination}</td><td>${d.qty}</td><td class="hop-r">${fmt2(d.qty * d.denomination)}</td></tr>`)
     .join('');
   const denomTotal = denominations.reduce((s, d) => s + d.qty * d.denomination, 0);
+  // Short / extra against Net Cash (owner, 2026-12-09) — only when a count
+  // was made (older handovers have none).
+  const counted = denominations.some((d) => d.qty > 0);
+  // Against what the drawer should have when an Opening Balance was saved
+  // (migration 098); older handovers have none — against Net Cash.
+  const hasOpening = expectedCash != null;
+  const target = hasOpening ? Number(expectedCash) : Number(netCash || 0);
+  const diff = Math.round((denomTotal - target) * 100) / 100;
+  const diffRow = counted && Math.abs(diff) >= 1
+    ? `<tr><td colspan="2">${diff < 0 ? 'Kami (short)' : 'Ziyada (extra)'}</td><td class="hop-r">${fmt2(Math.abs(diff))}</td></tr>`
+    : '';
 
   const expenseRows = (drafts || []).map((d, i) => `
     <tr>
@@ -161,7 +176,7 @@ function cashHandoverSlipHtml({ fromUserName, cashToUserName, businessDate, slip
         <table class="hop-denom-tbl">
           <thead><tr><th>Note</th><th>Qty</th><th class="hop-r">Amount</th></tr></thead>
           <tbody>${denomRows}</tbody>
-          <tfoot><tr><td colspan="2">Total</td><td class="hop-r">${fmt2(denomTotal)}</td></tr></tfoot>
+          <tfoot><tr><td colspan="2">Total</td><td class="hop-r">${fmt2(denomTotal)}</td></tr>${diffRow}</tfoot>
         </table>
 
         <table class="hop-summary-tbl">
@@ -175,15 +190,22 @@ function cashHandoverSlipHtml({ fromUserName, cashToUserName, businessDate, slip
             <tr><td>Exp</td><td class="hop-r">${fmt2(draftPaymentsTotal)}</td></tr>
             <tr><td>Other Exp</td><td class="hop-r">${fmt2(otherExpense)}</td></tr>
             <tr class="hop-net"><td>Total</td><td class="hop-r">${fmt2(netCash)}</td></tr>
+            ${hasOpening ? `
+            <tr><td>Opening Cash</td><td class="hop-r">${fmt2(openingCash)}</td></tr>
+            <tr><td>Opening Parchiyan</td><td class="hop-r">${fmt2(openingParchiyan)}</td></tr>
+            <tr><td>Parchiyan (abhi)</td><td class="hop-r">− ${fmt2(closingParchiyan)}</td></tr>
+            <tr class="hop-net"><td>Drawer mein</td><td class="hop-r">${fmt2(expectedCash)}</td></tr>` : ''}
           </tbody>
         </table>
       </div>
+      ${nonCash ? `<div class="hop-noncash">Non-cash (drawer mein nahi): ${[['cc', 'Credit Card'], ['jazzcash', 'JazzCash'], ['online', 'Online']].map(([k, l]) => `${l} ${fmt2(nonCash[k]?.amount || 0)} (${nonCash[k]?.count || 0})`).join(' · ')}</div>` : ''}
 
       <div class="hop-expense-title">EXPENCE DETAILS</div>
       <table class="hop-expense-tbl">
         <thead><tr><th>#</th><th>Payee</th><th>Particulars</th><th class="hop-r">Amount</th></tr></thead>
         <tbody>${expenseRows || '<tr><td colspan="4" style="text-align:center;color:#888;">No expense drafts</td></tr>'}</tbody>
       </table>
+      ${notes ? `<div class="hop-notes"><strong>Notes:</strong> ${String(notes).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))}</div>` : ''}
 
       <div class="hop-sigs">
         <div class="hop-sig"><div class="hop-sig-line"></div>Takeover From<br><strong>${fromUserName}</strong></div>
@@ -207,7 +229,7 @@ function printCashHandoverSlip(args) {
 // Reception Assets) — this page only ever reads/snapshots it.
 export default function Handover() {
   const { user } = useAuthStore();
-  const { fetchHandoverSummary, fetchHandoverStatusToday, createHandover, fetchHandovers } = useClinicStore(useShallow((s) => ({ fetchHandoverSummary: s.fetchHandoverSummary, fetchHandoverStatusToday: s.fetchHandoverStatusToday, createHandover: s.createHandover, fetchHandovers: s.fetchHandovers })));
+  const { fetchHandoverSummary, fetchHandoverStatusToday, createHandover, fetchHandovers, saveShiftOpening } = useClinicStore(useShallow((s) => ({ fetchHandoverSummary: s.fetchHandoverSummary, fetchHandoverStatusToday: s.fetchHandoverStatusToday, createHandover: s.createHandover, fetchHandovers: s.fetchHandovers, saveShiftOpening: s.saveShiftOpening })));
   const { users, fetchUsers } = useUserManagementStore();
 
   const [activeTab, setActiveTab] = useState('new');
@@ -247,6 +269,13 @@ export default function Handover() {
   // it here before it goes on the printed/saved record.
   const [firstSlipSerial, setFirstSlipSerial] = useState('');
   const [lastSlipSerial, setLastSlipSerial] = useState('');
+  // Opening Balance (owner, 2026-12-09): cash + parchiyan (expense chits)
+  // taken over, saved at the start of the shift; at handover, the parchiyan
+  // still held (a settled chit = its amount back in cash).
+  const [openingCashIn, setOpeningCashIn] = useState('');
+  const [openingParchiyanIn, setOpeningParchiyanIn] = useState('');
+  const [savingOpening, setSavingOpening] = useState(false);
+  const [closingParchiyan, setClosingParchiyan] = useState('');
 
   const [history, setHistory] = useState([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
@@ -264,6 +293,7 @@ export default function Handover() {
       setAssetConditions(Object.fromEntries((data?.assets || []).map((a) => [a.id, a.condition])));
       setFirstSlipSerial(data?.firstSlipSerial || '');
       setLastSlipSerial(data?.lastSlipSerial || '');
+      setClosingParchiyan(data?.opening ? String(data.opening.openingParchiyan) : '');
     } catch (e) {
       toast.error(e.message || 'Handover summary load nahi hui');
     } finally {
@@ -299,6 +329,34 @@ export default function Handover() {
   const denominations = DENOMINATIONS.map((d) => ({ denomination: d, qty: Number(denomQty[d]) || 0, amount: (Number(denomQty[d]) || 0) * d }));
   const denomTotal = denominations.reduce((s, d) => s + d.amount, 0);
   const finalNetCash = (summary?.netCash ?? 0) - otherExpense;
+  // What the drawer should have: opening cash + opening parchiyan − parchiyan
+  // still held + Net Cash (owner, 2026-12-09) — the server works it out too.
+  const opening = summary?.opening || null;
+  const parchiyanNow = closingParchiyan === '' ? (opening?.openingParchiyan || 0) : Number(closingParchiyan) || 0;
+  const expectedCash = opening
+    ? Math.round((opening.openingCash + opening.openingParchiyan - parchiyanNow + finalNetCash) * 100) / 100
+    : finalNetCash;
+  // Note count is required, and a short / extra of a rupee or more needs a
+  // reason in Notes (owner, 2026-12-09) — the server checks the same.
+  const denomCounted = denominations.some((d) => d.qty > 0);
+  const denomDiff = Math.round((denomTotal - expectedCash) * 100) / 100;
+  const denomMismatch = Math.abs(denomDiff) >= 1;
+
+  const onSaveOpening = async () => {
+    if (openingCashIn === '' || Number(openingCashIn) < 0) return toast.error('Opening Cash likhein (0 ya zyada)');
+    if (openingParchiyanIn === '' || Number(openingParchiyanIn) < 0) return toast.error('Opening Parchiyan likhein (0 ya zyada)');
+    setSavingOpening(true);
+    try {
+      await saveShiftOpening({ userId: user.id, userName: user.name || user.username || user.email || 'User', openingCash: Number(openingCashIn), openingParchiyan: Number(openingParchiyanIn) });
+      toast.success('Opening Balance save ho gaya');
+      setOpeningCashIn(''); setOpeningParchiyanIn('');
+      loadSummary();
+    } catch (e) {
+      toast.error(e.message || 'Opening Balance save nahi hua');
+    } finally {
+      setSavingOpening(false);
+    }
+  };
 
   const handleSubmit = async (andPrint = false) => {
     if (!assetToUserId) return toast.error('Asset Handover kis employee ko de rahe hain, select karein');
@@ -306,6 +364,13 @@ export default function Handover() {
     for (const e of filledExpenses) {
       if (!String(e.name).trim()) return toast.error('Other Expense: har raqam ke saath naam likhein');
       if (!(Number(e.amount) > 0)) return toast.error(`Other Expense "${String(e.name).trim()}": raqam likhein`);
+    }
+    if (!opening) return toast.error('Pehle Opening Balance (Cash + Parchiyan) save karein');
+    if (parchiyanNow < 0) return toast.error('Parchiyan (abhi) ki raqam sahi likhein');
+    if (parchiyanNow - opening.openingParchiyan > 0.005) return toast.error(`Parchiyan Opening (Rs ${fmt2(opening.openingParchiyan)}) se zyada nahi ho sakti — naya kharcha Other Expense mein likhein`);
+    if (expectedCash > 0 && !denomCounted) return toast.error('Noton ki ginti (Cash Denomination Count) bharein — bina ginti ke handover save nahi hoga');
+    if (denomMismatch && !notes.trim()) {
+      return toast.error(`Ginti Rs ${fmt2(denomTotal)} aur drawer mein hona chahiye Rs ${fmt2(expectedCash)} — Rs ${fmt2(Math.abs(denomDiff))} ${denomDiff < 0 ? 'kami' : 'ziyada'} hai, Notes mein wajah likhein`, { duration: 7000 });
     }
     const otherList = filledExpenses.map((e) => ({ name: String(e.name).trim(), amount: Number(e.amount) }));
     const assetToUser = otherUsers.find((u) => u.id === assetToUserId);
@@ -337,6 +402,7 @@ export default function Handover() {
         lastSlipTime: summary?.lastSlipTime ?? null,
         netCash: finalNetCash,
         notes: notes.trim() || null,
+        closingParchiyan: parchiyanNow,
       });
       toast.success('Handover submit ho gaya');
       if (andPrint) {
@@ -366,6 +432,12 @@ export default function Handover() {
           otherExpenses: otherList,
           netCash: finalNetCash,
           denominations,
+          notes: notes.trim() || null,
+          openingCash: opening.openingCash,
+          openingParchiyan: opening.openingParchiyan,
+          closingParchiyan: parchiyanNow,
+          expectedCash,
+          nonCash: summary?.nonCash || null,
           printBy: printedByName,
         });
         openHandoverPrint('Handover Slips', `${assetHtml}<div style="break-before:page;page-break-before:always"></div>${cashHtml}`, printWin);
@@ -376,7 +448,15 @@ export default function Handover() {
       if (activeTab === 'history') loadHistory();
     } catch (e) {
       if (!printWin?.filled) printWin?.close();
-      toast.error(e.message || 'Handover submit nahi hua');
+      // 409: cash came in after this screen loaded (the server works the
+      // totals out again on Save) — show the new figures; the cashier counts
+      // again and saves once more. Typed fields stay as they are.
+      if (e.status === 409) {
+        toast.error(e.message, { duration: 10000 });
+        loadSummary();
+      } else {
+        toast.error(e.message || 'Handover submit nahi hua');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -410,6 +490,35 @@ export default function Handover() {
                     : `Aaj (${statusToday.businessDate}) ka Handover abhi submit nahi hua.`}
                 </div>
               )}
+
+              {/* Opening Balance — saved at the start of the shift; no handover
+                  without it (owner, 2026-12-09). */}
+              <div className={`ho-card ho-card--full ho-opening ${opening ? 'is-saved' : 'is-missing'}`}>
+                <h3>Opening Balance (shift shuru)</h3>
+                {opening ? (
+                  <div className="ho-opening__saved">
+                    <span>Cash <b>Rs {fmt2(opening.openingCash)}</b></span>
+                    <span>Parchiyan <b>Rs {fmt2(opening.openingParchiyan)}</b></span>
+                    <span>Kul <b>Rs {fmt2(opening.total)}</b></span>
+                    <span className="ho-opening__when">Save: {new Date(opening.createdAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
+                  </div>
+                ) : (
+                  <>
+                    <p className="ho-hint ho-hint--warn">Shift shuru karte hi Opening Balance save karein — is ke baghair handover save nahi hoga.</p>
+                    <div className="ho-opening__form">
+                      <div className="ho-field">
+                        <label>Opening Cash (Rs)</label>
+                        <input type="number" min="0" step="0.01" value={openingCashIn} onChange={(e) => setOpeningCashIn(e.target.value)} placeholder="0" />
+                      </div>
+                      <div className="ho-field">
+                        <label>Opening Parchiyan (Rs) — kharche ki parchiyan</label>
+                        <input type="number" min="0" step="0.01" value={openingParchiyanIn} onChange={(e) => setOpeningParchiyanIn(e.target.value)} placeholder="0" />
+                      </div>
+                      <Button label={savingOpening ? 'Saving…' : 'Opening Save'} onClick={onSaveOpening} loading={savingOpening} />
+                    </div>
+                  </>
+                )}
+              </div>
 
               <div className="ho-grid">
                 <div className="ho-card">
@@ -481,6 +590,16 @@ export default function Handover() {
                       kis ne liya darj nahi, is liye kisi cashier ke Total me shamil nahi.
                     </p>
                   )}
+                  {/* CC / JazzCash / Online — shown, never added to cash (owner, 2026-12-09). */}
+                  <div className="ho-noncash">
+                    <div className="ho-noncash__title">Non-cash (drawer mein nahi)</div>
+                    {NON_CASH.map(([k, label]) => (
+                      <div key={k} className="ho-summary-row ho-summary-row--part">
+                        <span>{label} ({summary?.nonCash?.[k]?.count || 0})</span>
+                        <span>Rs {fmt2(summary?.nonCash?.[k]?.amount || 0)}</span>
+                      </div>
+                    ))}
+                  </div>
                   {(summary?.slipCount || 0) > 0 && (
                     <div className="ho-field ho-field--split">
                       <div>
@@ -545,6 +664,21 @@ export default function Handover() {
                     <span>Net Cash to Head Cashier</span>
                     <span>Rs {fmt2(finalNetCash)}</span>
                   </div>
+                  {opening && (
+                    <div className="ho-drawer">
+                      <div className="ho-summary-row"><span>Opening Cash</span><span>+ Rs {fmt2(opening.openingCash)}</span></div>
+                      <div className="ho-summary-row"><span>Opening Parchiyan</span><span>+ Rs {fmt2(opening.openingParchiyan)}</span></div>
+                      <div className="ho-field">
+                        <label>Parchiyan (abhi aap ke paas) — clear hui to kam karein</label>
+                        <input type="number" min="0" step="0.01" value={closingParchiyan} onChange={(e) => setClosingParchiyan(e.target.value)} />
+                      </div>
+                      <div className="ho-summary-row"><span>Parchiyan (abhi)</span><span>− Rs {fmt2(parchiyanNow)}</span></div>
+                      <div className="ho-summary-row ho-net">
+                        <span>Drawer mein hona chahiye</span>
+                        <span>Rs {fmt2(expectedCash)}</span>
+                      </div>
+                    </div>
+                  )}
                   <div className="ho-field">
                     <label>Cash Handover To</label>
                     <SearchableSelect
@@ -585,8 +719,17 @@ export default function Handover() {
                     <span>Counted Total</span>
                     <span>Rs {fmt2(denomTotal)}</span>
                   </div>
-                  {denomTotal !== finalNetCash && (denomQty[DENOMINATIONS[0]] !== '' || Object.values(denomQty).some((v) => v !== '')) && (
-                    <p className="ho-hint">⚠️ Counted total Net Cash (Rs {fmt2(finalNetCash)}) se match nahi kar raha — dobara ginein.</p>
+                  {!denomCounted && expectedCash > 0 && (
+                    <p className="ho-hint ho-hint--warn">Noton ki ginti zaroori hai — bina ginti ke handover save nahi hoga.</p>
+                  )}
+                  {denomCounted && denomMismatch && (
+                    <p className="ho-hint ho-hint--danger">
+                      {denomDiff < 0 ? 'Kami' : 'Ziyada'}: Rs {fmt2(Math.abs(denomDiff))} — ginti {opening ? 'drawer wali raqam' : 'Net Cash'} (Rs {fmt2(expectedCash)}) se nahi mil rahi.
+                      Dobara ginein, ya Notes mein wajah likhein (zaroori).
+                    </p>
+                  )}
+                  {denomCounted && !denomMismatch && (
+                    <p className="ho-hint ho-hint--ok">Ginti {opening ? 'drawer wali raqam' : 'Net Cash'} se mil gayi ✓</p>
                   )}
                 </div>
 
@@ -594,7 +737,8 @@ export default function Handover() {
                   <h3>Notes &amp; Submit</h3>
                   <div className="ho-field">
                     <label>Notes</label>
-                    <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional" />
+                    <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)}
+                      placeholder={denomCounted && denomMismatch ? 'Kami / ziyada ki wajah likhein (zaroori)' : 'Optional'} />
                   </div>
                   <div style={{ marginTop: '1rem' }}>
                     <Button label={submitting ? 'Submitting…' : 'Save'} onClick={() => handleSubmit(true)} loading={submitting} />
@@ -663,6 +807,12 @@ export default function Handover() {
                             otherExpenses: h.otherExpensesJson || [],
                             netCash: h.netCash ?? 0,
                             denominations: h.denominationsJson || [],
+                            notes: h.notes || null,
+                            openingCash: h.openingCash,
+                            openingParchiyan: h.openingParchiyan,
+                            closingParchiyan: h.closingParchiyan,
+                            expectedCash: h.expectedCash,
+                            nonCash: h.nonCashJson || null,
                             printBy: user.name || 'Cashier',
                           })}
                         >

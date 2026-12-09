@@ -2796,9 +2796,32 @@ async function deleteReceptionAsset(req, res, next) {
     next(err);
   }
 }
+// Handover is always the logged-in cashier's own (owner, 2026-12-09): the
+// user id the screen sends must be the token's — before, anyone could read
+// or save another cashier's handover. With API_AUTH=off and no token, the
+// screen's user is used, as before.
+function handoverUser(req, sentId) {
+  if (req.user?.id == null) return { id: sentId != null && sentId !== '' ? String(sentId) : null };
+  const me = String(req.user.id);
+  if (sentId != null && sentId !== '' && String(sentId) !== me) {
+    throw Object.assign(new Error('Handover sirf apne naam se ho sakta hai'), { status: 403 });
+  }
+  return { id: me, name: req.user.name || req.user.email || null };
+}
+
 async function getHandoverSummary(req, res, next) {
   try {
-    success(res, await service.getHandoverSummary(req.query.userId));
+    success(res, await service.getHandoverSummary(handoverUser(req, req.query.userId).id));
+  } catch (err) {
+    if (err.status) return fail(res, err.status, err.message);
+    next(err);
+  }
+}
+// Shift Opening Balance (owner, 2026-12-09) — the logged-in cashier's own.
+async function saveShiftOpening(req, res, next) {
+  try {
+    const me = handoverUser(req, req.body?.userId);
+    success(res, await service.saveShiftOpening(me.id, req.body?.userName || me.name, req.body || {}), 'Opening Balance save ho gaya');
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
     next(err);
@@ -2814,8 +2837,11 @@ async function getHandoverStatusToday(req, res, next) {
 }
 async function createHandover(req, res, next) {
   try {
-    const { fromUserId, fromUserName, assetToUserId, assetToUserName, cashToUserId, cashToUserName, pettyCash, assets, totalCash, cashBreakdown, draftPaymentsTotal, drafts, otherExpense, otherExpenses, denominations, slipCount, firstSlipSerial, firstSlipTime, lastSlipSerial, lastSlipTime, netCash, notes } = req.body;
-    const data = await service.createHandover({ fromUserId, fromUserName, assetToUserId, assetToUserName, cashToUserId, cashToUserName, pettyCash, assets, totalCash, cashBreakdown, draftPaymentsTotal, drafts, otherExpense, otherExpenses, denominations, slipCount, firstSlipSerial, firstSlipTime, lastSlipSerial, lastSlipTime, netCash, notes });
+    const { assetToUserId, assetToUserName, cashToUserId, cashToUserName, pettyCash, assets, totalCash, cashBreakdown, draftPaymentsTotal, drafts, otherExpense, otherExpenses, denominations, slipCount, firstSlipSerial, firstSlipTime, lastSlipSerial, lastSlipTime, netCash, notes, closingParchiyan } = req.body;
+    const me = handoverUser(req, req.body.fromUserId);
+    const fromUserId = me.id;
+    const fromUserName = req.body.fromUserName || me.name;
+    const data = await service.createHandover({ fromUserId, fromUserName, assetToUserId, assetToUserName, cashToUserId, cashToUserName, pettyCash, assets, totalCash, cashBreakdown, draftPaymentsTotal, drafts, otherExpense, otherExpenses, denominations, slipCount, firstSlipSerial, firstSlipTime, lastSlipSerial, lastSlipTime, netCash, notes, closingParchiyan });
     success(res, data, 'Handover save ho gaya');
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
@@ -3228,6 +3254,7 @@ module.exports = {
   updateReceptionAsset,
   deleteReceptionAsset,
   getHandoverSummary,
+  saveShiftOpening,
   getHandoverStatusToday,
   createHandover,
   listHandovers,
