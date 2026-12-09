@@ -650,6 +650,21 @@ function resolveBackDate(backDate) {
   return d;
 }
 
+// Who made a slip / admission — the cashier the Handover counts it on. Taken
+// from the login token (owner, 2026-12-09), like Receiving / Antenatal /
+// Balance already do: the screen's own createdByUserId used to be saved as
+// sent, so a request could put the cash on another cashier or on nobody
+// ("Bina naam"). The screen's display name is kept when it is the same user.
+// Only with no token (API_AUTH=off) is the screen's user used, as before.
+function creatorOf(actor, sentId, sentName) {
+  const name = String(sentName ?? '').trim() || null;
+  if (actor?.userId) {
+    const same = sentId != null && String(sentId) === actor.userId;
+    return { createdByUserId: actor.userId, createdByName: (same && name) || actor.name || name };
+  }
+  return { createdByUserId: sentId != null && sentId !== '' ? String(sentId) : null, createdByName: name };
+}
+
 async function createOpdVisit({
   mrNo, serialNo: serialNoRaw, patientType, patientName, admitPatient, admitNo, adjustPayment, antenatal, antenatalNo,
   age, ageMonths, ageDays, gender, phoneNo, referredBy, driver, location, hospitalPatient, advisedBy,
@@ -677,8 +692,7 @@ async function createOpdVisit({
     data: {
       ...(back ? { createdAt: back } : {}),
       mrNo: mrNo ? Number(mrNo) : null,
-      createdByUserId: createdByUserId != null ? String(createdByUserId) : null,
-      createdByName: createdByName || null,
+      ...creatorOf(actor, createdByUserId, createdByName),
       shiftId: shift?.id || null,
       shiftName: shift?.name || null,
       serialNo: nums.slip,
@@ -5188,8 +5202,7 @@ async function createAdmission(data, actor = null) {
       panelCompanyId:    data.panelCompanyId ? Number(data.panelCompanyId) : null,
       panelEmployeeId:   data.panelEmployeeId ? Number(data.panelEmployeeId) : null,
       panelDependentId:  data.panelDependentId ? Number(data.panelDependentId) : null,
-      createdByUserId:   data.createdByUserId != null ? String(data.createdByUserId) : null,
-      createdByName:     data.createdByName?.trim() || null,
+      ...creatorOf(actor, data.createdByUserId, data.createdByName),
     },
   }));
   if (admission.bedId) {
