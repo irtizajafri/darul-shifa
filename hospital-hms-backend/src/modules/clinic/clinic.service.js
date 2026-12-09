@@ -14952,10 +14952,14 @@ async function importPanelBillingDetail({ rows, periodFrom, periodTo }) {
   return result;
 }
 
-// Panels > Reports > Billing Detail Report — one line per CLOSED panel
-// admission whose Billing discharge date falls in From/To, amounts per head
-// straight from Panels > Billing (ClinicPanelBillingItem — the same snapshot
-// that screen shows and saves). Manual Medicine/Lab/... adds (groupInto)
+// Panels > Reports > Billing Detail Report — one line per panel admission
+// whose Admit Date falls in From/To, whatever its status — Admit, Discharge
+// or Closed (owner, 2026-12-08; it used to take only Closed files by Billing
+// Discharge Date). Admit Date = Panels > Billing's own Admit Date when the
+// file has Billing, otherwise the admission's date (what Billing seeds it
+// from). A file whose Billing isn't filled yet still shows, at 0. Amounts per
+// head straight from Panels > Billing (ClinicPanelBillingItem — the same
+// snapshot that screen shows and saves), read live on every load. Manual Medicine/Lab/... adds (groupInto)
 // count under their head, exactly as the Billing grid rolls them up. The 12
 // columns are the legacy report's; Total Amount is the whole bill (every
 // head, shown in a column or not) — same as the legacy report's own total.
@@ -14990,8 +14994,11 @@ async function getPanelBillingDetails({ from, to, panelCompanyId, panelEmployeeI
 
   const where = {
     patientCategory: 'panel',
-    status: 'closed',
-    panelBillingHeader: { dischargeDate: { gte: start, lte: end } },
+    OR: [
+      { panelBillingHeader: { is: { admitDate: inPeriod } } },
+      { createdAt: inPeriod, panelBillingHeader: { is: null } },
+      { createdAt: inPeriod, panelBillingHeader: { is: { admitDate: null } } },
+    ],
   };
   if (panelCompanyId && panelCompanyId !== 'ALL') where.panelCompanyId = Number(panelCompanyId);
   if (panelEmployeeId && panelEmployeeId !== 'ALL') where.panelEmployeeId = Number(panelEmployeeId);
@@ -15188,6 +15195,7 @@ async function importBillComparison(rows) {
       seenPatients.add(patientNorm);
 
       // Skip if already a dependent
+  const inPeriod = { gte: start, lte: end };
       if (empEntry.dependents.some(d => d.nameLower === patientNorm)) continue;
 
       const { title, cleanName, gender } = extractTitleInfo(empRow.patientName);
