@@ -6,7 +6,7 @@ import useFocusTrap from '../../hooks/useFocusTrap';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import SearchableSelect from '../../components/ui/SearchableSelect';
-import { ChevronDown, ChevronUp, ClipboardList, Download, Eye, EyeOff, FileText, PackageCheck, Pencil, Pill, Plus, Printer, Search, X } from 'lucide-react';
+import { ArrowLeftRight, ChevronDown, ChevronUp, ClipboardList, Download, Eye, EyeOff, FileText, PackageCheck, Pencil, Pill, Plus, Printer, Search, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useInventoryStore } from '../../store/useInventoryStore';
 import { exportRowsToExcel, exportRowsToPdf } from '../../utils/exportInventoryReports';
@@ -16,6 +16,7 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { hasPermission, canBackDate } from '../../utils/permissions';
 import { useEmployeeStore } from '../../store/useEmployeeStore';
 import { formatDate } from '../../utils/helpers';
+import { confirmDialog } from '../../components/ui/ConfirmDialog';
 import { API_BASE_URL } from '../../config';
 
 const CLINIC_API = `${API_BASE_URL}/api/clinic`;
@@ -106,6 +107,7 @@ export default function GoodsIssue() {
   const canGD     = hasPermission(user, 'inventory', 'gd');
   const canGIN    = hasPermission(user, 'inventory', 'gin');
   const canEditGIN = hasPermission(user, 'inventory', 'gin', 'edit');
+  const canGinTransfer = hasPermission(user, 'inventory', 'gin', 'transfer');
   // Card that opens Al Shifa Hospital Pharmacy's GD / GIN (owner, 2026-11-18).
   const canPharmacyGD  = hasPermission(user, 'inventory', 'pharmacy', 'gd');
   const canPharmacyGIN = hasPermission(user, 'inventory', 'pharmacy', 'gin');
@@ -163,6 +165,11 @@ export default function GoodsIssue() {
   const [gdAdmissionNumber, setGdAdmissionNumber] = useState('');
   const [gdPatientName, setGdPatientName] = useState('');
   const [showGdAdmitModal, setShowGdAdmitModal] = useState(false);
+  // The picked admission's patient — name, MR #, ward / bed, admit date —
+  // shown under the field and confirmed before the GD is saved, since every
+  // GIN of the GD bills this patient (owner, 2026-12-12: medicine went to the
+  // wrong patient's bill).
+  const [gdAdmCard, setGdAdmCard] = useState({ no: '', card: null, loading: false });
   // "Panel Slip" — the GD is for a panel OPD slip instead of an admission
   // (one or the other); its medicine bills to that slip's Panel Billing.
   const [gdSlipEnabled, setGdSlipEnabled] = useState(false);
@@ -391,6 +398,21 @@ export default function GoodsIssue() {
   const updateGdItemLocation = (itemId, val) =>
     setGdSelectedItems((prev) => prev.map((i) => i.itemId === itemId ? { ...i, location: val } : i));
 
+  const fetchAdmissionCard = (no) => fetch(`${API_BASE_URL}/api/inventory/admission-card/${encodeURIComponent(no)}`)
+    .then((r) => r.json())
+    .then((j) => (j?.success === false ? null : j?.data || null))
+    .catch(() => null);
+
+  useEffect(() => {
+    const no = gdAdmissionEnabled ? gdAdmissionNumber.trim() : '';
+    if (!no) { setGdAdmCard({ no: '', card: null, loading: false }); return undefined; }
+    setGdAdmCard({ no, card: null, loading: true });
+    const t = setTimeout(() => {
+      fetchAdmissionCard(no).then((card) => setGdAdmCard((cur) => (cur.no === no ? { no, card, loading: false } : cur)));
+    }, 350);
+    return () => clearTimeout(t);
+  }, [gdAdmissionEnabled, gdAdmissionNumber]);
+
   const handleCreateGD = async (e, andPrint = false) => {
     e.preventDefault();
     if (!gdDepartmentId) { toast.error('Please select a department'); return; }
@@ -401,6 +423,18 @@ export default function GoodsIssue() {
     if (gdSlipEnabled && !gdSlipNo.trim()) { toast.error('Panel Slip # likhein ya chunein'); return; }
     // Print window opened on the click, before the save (popup blockers).
     const printWin = andPrint ? openPrintWindow() : null;
+    if (gdAdmissionEnabled) {
+      const no = gdAdmissionNumber.trim();
+      const card = gdAdmCard.no === no && gdAdmCard.card ? gdAdmCard.card : await fetchAdmissionCard(no);
+      if (!card) { printWin?.close(); toast.error(`Admission # ${no} nahi mila — sahi admission number chunein`); return; }
+      const where = [card.ward, card.bed].filter(Boolean).join(' / ');
+      const ok = await confirmDialog({
+        title: 'Medicine kis patient ke bill pe?',
+        message: `Is GD ki medicine ${card.patientName} (Adm # ${card.admissionNo}${card.mrNo != null ? `, MR # ${card.mrNo}` : ''}${where ? `, ${where}` : ''}) ke bill pe jayegi. Theek hai?`,
+        confirmLabel: 'Haan, save karein',
+      });
+      if (!ok) { printWin?.close(); return; }
+    }
     try {
       const result = await createGDBatch({
         departmentId: Number(gdDepartmentId),
@@ -753,6 +787,22 @@ export default function GoodsIssue() {
               <p className="text-slate-500 text-sm">Issue stock to department</p>
             </div>
             <Plus className="w-5 h-5 text-slate-400 ml-auto" />
+          </button>
+          )}
+
+          {canGinTransfer && (
+          <button
+            type="button"
+            onClick={() => navigate('/inventory/gin-transfer')}
+            className="flex items-center gap-4 p-5 rounded-xl border-2 text-left transition-all border-slate-200 bg-white hover:border-amber-300 hover:bg-amber-50"
+          >
+            <div className="w-12 h-12 rounded-lg bg-amber-100 flex items-center justify-center flex-shrink-0">
+              <ArrowLeftRight className="w-6 h-6 text-amber-600" />
+            </div>
+            <div>
+              <p className="font-semibold text-slate-800 text-base">GIN Transfer</p>
+              <p className="text-slate-500 text-sm">Ghalat Admission # wala GIN sahi patient pe</p>
+            </div>
           </button>
           )}
 
@@ -1257,6 +1307,22 @@ export default function GoodsIssue() {
                       onChange={(e) => setGdPatientName(e.target.value)}
                       className="px-3 py-2 border border-blue-300 rounded-md text-sm w-full focus:outline-none focus:border-blue-500"
                     />
+                    {gdAdmCard.no && !gdAdmCard.loading && (gdAdmCard.card ? (
+                      <div className="text-xs rounded-md border border-blue-200 border-l-4 border-l-blue-600 bg-blue-50 px-3 py-2 text-slate-700">
+                        <div className="font-semibold text-slate-900">{gdAdmCard.card.patientName}</div>
+                        <div className="flex flex-wrap gap-x-3">
+                          <span>Adm # <b>{gdAdmCard.card.admissionNo}</b></span>
+                          {gdAdmCard.card.mrNo != null && <span>MR # <b>{gdAdmCard.card.mrNo}</b></span>}
+                          {(gdAdmCard.card.ward || gdAdmCard.card.bed) && <span>Ward/Bed <b>{[gdAdmCard.card.ward, gdAdmCard.card.bed].filter(Boolean).join(' / ')}</b></span>}
+                          <span>Admit <b>{formatDate(gdAdmCard.card.admitDate)}</b></span>
+                          <span className={['closed', 'wipeout'].includes(gdAdmCard.card.status) ? 'font-semibold text-red-600' : 'font-semibold text-blue-700'}>
+                            {{ active: 'Admitted', discharge: 'Discharged', closed: 'Closed', wipeout: 'Wiped out' }[gdAdmCard.card.status] || gdAdmCard.card.status}
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="text-xs font-semibold text-red-600">Admission # {gdAdmCard.no} nahi mila</div>
+                    ))}
                   </div>
                 )}
 

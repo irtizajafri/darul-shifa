@@ -104,6 +104,8 @@ export const PERMISSIONS_MAP = {
         tabs: [
           { key: 'view', label: 'View' },
           { key: 'edit', label: 'Edit GIN' },
+          // Move a GIN issued on the wrong Admission # (owner, 2026-12-12).
+          { key: 'transfer', label: 'GIN Transfer' },
         ],
       },
       // Card on Inventory → GIN that opens Al Shifa Hospital Pharmacy's GD /

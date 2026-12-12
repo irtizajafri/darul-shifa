@@ -209,6 +209,7 @@ import MasterSetup from '../pages/inventory/MasterSetup';
 import PurchaseOrder from '../pages/inventory/PurchaseOrder';
 import GoodsReceipt from '../pages/inventory/GoodsReceipt';
 import GoodsIssue from '../pages/inventory/GoodsIssue';
+import GinTransfer from '../pages/inventory/GinTransfer';
 import GoodsDiscard from '../pages/inventory/GoodsDiscard';
 import GoodsReturn from '../pages/inventory/GoodsReturn';
 import SalesInvoice from '../pages/inventory/SalesInvoice';
@@ -262,6 +263,7 @@ export default function ProtectedRoutes() {
       <Route path="inventory/po" element={<PermissionGuard module="inventory" subModule="po"><PurchaseOrder /></PermissionGuard>} />
       <Route path="inventory/grn" element={<PermissionGuard module="inventory" subModule="grn"><GoodsReceipt /></PermissionGuard>} />
       <Route path="inventory/gin" element={<PermissionGuard module="inventory" subModules={['gd', 'gin', 'pharmacy']}><GoodsIssue /></PermissionGuard>} />
+      <Route path="inventory/gin-transfer" element={<PermissionGuard module="inventory" subModule="gin" tab="transfer"><GinTransfer /></PermissionGuard>} />
       <Route path="inventory/sales-invoice" element={<PermissionGuard module="inventory" subModule="sales-invoice"><SalesInvoice /></PermissionGuard>} />
       <Route path="inventory/gdn" element={<PermissionGuard module="inventory" subModule="gdn"><GoodsDiscard /></PermissionGuard>} />
       <Route path="inventory/mrn" element={<PermissionGuard module="inventory" subModule="mrn"><GoodsReturn /></PermissionGuard>} />

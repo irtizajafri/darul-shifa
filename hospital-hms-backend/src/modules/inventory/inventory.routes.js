@@ -1,5 +1,6 @@
 const express = require('express');
 const controller = require('./inventory.controller');
+const { requireTab } = require('../../middleware/subModuleGuard');
 
 const router = express.Router();
 
@@ -67,6 +68,15 @@ router.post('/gd/batch', controller.createGDBatch);
 router.get('/gin', controller.listGINs);
 router.post('/gin', controller.createGIN);
 router.patch('/gin/:id', controller.updateGIN);
+// GIN Transfer (owner, 2026-12-12) — Inventory → GIN → "GIN Transfer" tab.
+const ginTransferGuard = requireTab('inventory', 'gin', 'transfer', 'Inventory → GIN Transfer');
+router.get('/gin-transfer', ginTransferGuard, controller.listGinTransfers);
+router.get('/gin-transfer/search', ginTransferGuard, controller.searchGinsForTransfer);
+router.get('/gin-transfer/lookup', ginTransferGuard, controller.getGinForTransfer);
+router.get('/gin-transfer/admission/:no', ginTransferGuard, controller.getGinTransferAdmission);
+router.post('/gin-transfer', ginTransferGuard, controller.transferGin);
+// The GD form shows the picked admission's patient before saving (same day).
+router.get('/admission-card/:no', controller.getGinTransferAdmission);
 
 router.get('/sales-invoices', controller.listSalesInvoices);
 router.post('/sales-invoices', controller.createSalesInvoice);

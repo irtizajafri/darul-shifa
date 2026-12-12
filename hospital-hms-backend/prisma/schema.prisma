@@ -3483,6 +3483,30 @@ model InventoryMRNItem {
   @@index([ginId])
 }
 
+// Inventory → GIN Transfer (owner, 2026-12-12; migration 100) — a GIN issued
+// on the wrong Admission # moved to the right one, with its bill and return
+// lines. One row per transfer: who, when, from → to, amount, reason.
+model InventoryGINTransfer {
+  id                  Int      @id @default(autoincrement())
+  ginId               Int
+  ginCode             String
+  ginsJson            Json?
+  gdHeaderId          Int?
+  fromAdmissionNumber String
+  fromPatientName     String?
+  toAdmissionNumber   String
+  toPatientName       String?
+  amount              Decimal  @default(0) @db.Decimal(12, 2)
+  reason              String
+  warningsJson        Json?
+  createdByUserId     String?
+  createdByName       String?
+  createdAt           DateTime @default(now())
+
+  @@index([ginId])
+  @@index([createdAt])
+}
+
 // Panels > Billing > Discharge Certificate (migration 064) — a print-only
 // certificate in the panel format, its own details (`data`), saved for
 // reprint. Not linked to ClinicDischargeCertificate in any way.

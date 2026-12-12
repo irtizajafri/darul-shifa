@@ -4427,6 +4427,250 @@ async function returnedQtyByGinItem(db, ginItemIds) {
   return new Map(rows.map((r) => [r.ginItemId, Number(r._sum.returnedQty || 0)]));
 }
 
+// ── GIN Transfer (owner, 2026-12-12; migration 100) ─────────────────────────
+// A GIN issued on the wrong Admission # (the patient is picked on the GD and
+// every GIN of that GD bills it) moves to the right admission: the GIN — and,
+// when asked, the other GINs of its GD on the same patient — its bill lines
+// (the Sales Invoice it made, linked line by line through ginItemId / ginId)
+// and the minus lines of any return (MRN) on it. The wrong patient's
+// Provisional / Medical Bill loses the medicine and the right one gets it, at
+// the same rate; stock does not move. Admission to admission only (panel
+// slips later). The wrong file must not be closed (its bill is final) and the
+// right one must be open; a discharged file only warns. A GIN billed the old
+// way (a merged invoice line not linked to it) can't be moved automatically
+// and is refused.
+const GIN_TRANSFER_INCLUDE = {
+  ginItems: { include: { item: { select: { name: true } } }, orderBy: { id: 'asc' } },
+  item: { select: { name: true } },
+  department: { select: { name: true } },
+  gdHeader: { select: { id: true, code: true } },
+};
+const round2 = (n) => Number((Number(n) || 0).toFixed(2));
+const admissionPatientLabel = (a) => `${a?.patientTitle || ''} ${a?.patientName || ''}`.trim();
+
+// The admission as the screen shows it, so the right patient is plain to see.
+async function ginTransferAdmissionCard(db, admissionNo) {
+  const no = String(admissionNo || '').trim();
+  if (!no) return null;
+  const a = await db.clinicAdmission.findUnique({
+    where: { admissionNo: no },
+    select: { admissionNo: true, mrNo: true, patientTitle: true, patientName: true, patientCategory: true, status: true, bedId: true, createdAt: true },
+  });
+  if (!a) return null;
+  const bed = a.bedId
+    ? await db.clinicBed.findUnique({ where: { id: a.bedId }, select: { name: true, roomCategory: { select: { name: true } } } })
+    : null;
+  return {
+    admissionNo: a.admissionNo, mrNo: a.mrNo, patientName: admissionPatientLabel(a), patientCategory: a.patientCategory,
+    status: a.status, admitDate: a.createdAt, bed: bed?.name || null, ward: bed?.roomCategory?.name || null,
+  };
+}
+
+// The bill lines of these GINs on `fromNo`: their sale lines and the minus
+// lines of returns made against them.
+async function ginTransferBillLines(db, gins, fromNo) {
+  const ginIds = gins.map((g) => g.id);
+  const ginItemIds = gins.flatMap((g) => (g.ginItems || []).map((x) => x.id));
+  const sale = await db.inventorySalesInvoice.findMany({
+    where: { customerType: 'admission', customerName: fromNo, mrnItemId: null, OR: [{ ginItemId: { in: ginItemIds } }, { ginId: { in: ginIds } }] },
+    select: { id: true, headerId: true, totalAmount: true, ginItemId: true, ginId: true },
+  });
+  const mrnItems = await db.inventoryMRNItem.findMany({
+    where: { OR: [{ ginItemId: { in: ginItemIds } }, { ginId: { in: ginIds } }] },
+    select: { id: true, mrnId: true, ginItemId: true, ginId: true, returnedQty: true },
+  });
+  const ret = mrnItems.length
+    ? await db.inventorySalesInvoice.findMany({
+      where: { customerType: 'admission', customerName: fromNo, mrnItemId: { in: mrnItems.map((m) => m.id) } },
+      select: { id: true, headerId: true, totalAmount: true },
+    })
+    : [];
+  return { sale, ret, mrnItems };
+}
+
+// One GIN as the screen lists it: its medicines, returns and bill amount.
+function describeGinForTransfer(gin, { sale, mrnItems }) {
+  const itemToGin = new Map((gin.ginItems || []).map((x) => [x.id, gin.id]));
+  const ofThis = (l) => l.ginId === gin.id || itemToGin.has(l.ginItemId);
+  const returnedBy = new Map();
+  mrnItems.filter(ofThis).forEach((m) => {
+    const k = m.ginItemId || `gin-${gin.id}`;
+    returnedBy.set(k, (returnedBy.get(k) || 0) + Number(m.returnedQty || 0));
+  });
+  const lines = (gin.ginItems || []).length
+    ? gin.ginItems.map((gi) => ({ itemName: gi.item?.name || '', qty: Number(gi.issuedQuantity), returned: returnedBy.get(gi.id) || 0, rate: Number(gi.unitRate || 0) }))
+    : (gin.itemId ? [{ itemName: gin.item?.name || '', qty: Number(gin.issuedQuantity || 0), returned: returnedBy.get(`gin-${gin.id}`) || 0, rate: Number(gin.unitRate || 0) }] : []);
+  lines.forEach((l) => { l.amount = round2((l.qty - l.returned) * l.rate); });
+  const billed = sale.filter(ofThis);
+  const flagged = gin.isBilled || (gin.ginItems || []).some((x) => x.isBilled);
+  return {
+    id: gin.id, code: gin.code, issueDate: gin.issueDate, department: gin.department?.name || null,
+    gdHeaderId: gin.gdHeaderId, gdCode: gin.gdHeader?.code || null,
+    admissionNumber: gin.admissionNumber, patientName: gin.patientName,
+    lines, total: round2(lines.reduce((sum, l) => sum + l.amount, 0)),
+    // linked: its own bill lines move with it · none: never billed · legacy: billed the old way
+    billState: billed.length ? 'linked' : (flagged ? 'legacy' : 'none'),
+  };
+}
+
+const LEGACY_BILL_MSG = (code) => `GIN # ${code} ka bill purane tareeqe (Sales Invoice) se bana tha — us ki bill line is GIN se juri nahi, is liye transfer khud nahi ho sakta`;
+
+async function getGinForTransfer(code) {
+  const c = String(code || '').trim();
+  if (!c) throw Object.assign(new Error('GIN # likhein'), { status: 400 });
+  const gin = await prisma.inventoryGIN.findFirst({ where: { code: { equals: c, mode: 'insensitive' } }, include: GIN_TRANSFER_INCLUDE });
+  if (!gin) throw Object.assign(new Error(`GIN # ${c} nahi mila`), { status: 404 });
+  if (!gin.admissionNumber) {
+    throw Object.assign(new Error(gin.opdSlipNo
+      ? `GIN # ${gin.code} Panel Slip # ${gin.opdSlipNo} pe hai — abhi sirf Admission # wale GIN transfer hote hain`
+      : `GIN # ${gin.code} kisi Admission # pe nahi hai`), { status: 400 });
+  }
+  const siblings = gin.gdHeaderId
+    ? await prisma.inventoryGIN.findMany({
+      where: { gdHeaderId: gin.gdHeaderId, admissionNumber: gin.admissionNumber, id: { not: gin.id } },
+      include: GIN_TRANSFER_INCLUDE, orderBy: { id: 'asc' },
+    })
+    : [];
+  const bill = await ginTransferBillLines(prisma, [gin, ...siblings], gin.admissionNumber);
+  const admission = await ginTransferAdmissionCard(prisma, gin.admissionNumber);
+  let blocked = null;
+  if (admission && ['closed', 'wipeout'].includes(admission.status)) {
+    blocked = `Admission # ${gin.admissionNumber} ki file ${admission.status === 'closed' ? 'closed' : 'wipe-out'} ho chuki hai — is ka bill final hai, GIN transfer nahi ho sakta`;
+  }
+  const main = describeGinForTransfer(gin, bill);
+  if (!blocked && main.billState === 'legacy') blocked = LEGACY_BILL_MSG(gin.code);
+  return {
+    gin: main,
+    siblings: siblings.map((g) => describeGinForTransfer(g, bill)),
+    admission,
+    blocked,
+    warnings: admission?.status === 'discharge' ? [`Admission # ${gin.admissionNumber} discharge ho chuka hai — us ka bill shayad print ho chuka ho`] : [],
+  };
+}
+
+// Bill lines move to `toNo`. A header holding only moved lines moves whole;
+// one that also bills other medicine of the wrong patient keeps that, and the
+// moved lines get a header of their own — both headers' totals worked out
+// again.
+async function moveGinBillLines(tx, lineIds, toNo) {
+  if (!lineIds.length) return;
+  const lines = await tx.inventorySalesInvoice.findMany({ where: { id: { in: lineIds } }, select: { id: true, headerId: true } });
+  await tx.inventorySalesInvoice.updateMany({ where: { id: { in: lineIds } }, data: { customerName: toNo } });
+  const byHeader = new Map();
+  lines.forEach((l) => { if (l.headerId) byHeader.set(l.headerId, [...(byHeader.get(l.headerId) || []), l.id]); });
+  for (const [headerId, ids] of byHeader) {
+    const count = await tx.inventorySalesInvoice.count({ where: { headerId } });
+    if (count === ids.length) {
+      await tx.inventorySalesInvoiceHeader.update({ where: { id: headerId }, data: { customerName: toNo } });
+      continue;
+    }
+    const old = await tx.inventorySalesInvoiceHeader.findUnique({ where: { id: headerId } });
+    let n = 1;
+    while (await tx.inventorySalesInvoiceHeader.findUnique({ where: { code: `${old.code}-T${n}` }, select: { id: true } })) n++;
+    const header = await tx.inventorySalesInvoiceHeader.create({
+      data: { code: `${old.code}-T${n}`, invoiceDate: old.invoiceDate, customerType: old.customerType, customerName: toNo, discountPercent: old.discountPercent },
+    });
+    await tx.inventorySalesInvoice.updateMany({ where: { id: { in: ids } }, data: { headerId: header.id } });
+    await recomputeSalesInvoiceHeaderTotals(tx, header.id);
+    await recomputeSalesInvoiceHeaderTotals(tx, headerId);
+  }
+}
+
+async function transferGin({ ginId, toAdmissionNumber, reason, includeSiblings = false, createdByName, createdByUserId } = {}) {
+  const why = String(reason || '').trim();
+  if (!why) throw Object.assign(new Error('Transfer ki wajah likhein'), { status: 400 });
+  const gin = await prisma.inventoryGIN.findUnique({ where: { id: Number(ginId) || 0 }, include: GIN_TRANSFER_INCLUDE });
+  if (!gin) throw Object.assign(new Error('GIN nahi mila'), { status: 404 });
+  const fromNo = gin.admissionNumber;
+  if (!fromNo) throw Object.assign(new Error(`GIN # ${gin.code} kisi Admission # pe nahi hai`), { status: 400 });
+  const toNo = String(toAdmissionNumber || '').trim();
+  if (!toNo) throw Object.assign(new Error('Sahi Admission # chunein'), { status: 400 });
+  if (toNo === fromNo) throw Object.assign(new Error(`GIN # ${gin.code} pehle hi Admission # ${toNo} pe hai`), { status: 400 });
+
+  const fromAdm = await ginTransferAdmissionCard(prisma, fromNo);
+  if (fromAdm && ['closed', 'wipeout'].includes(fromAdm.status)) {
+    throw Object.assign(new Error(`Admission # ${fromNo} ki file ${fromAdm.status === 'closed' ? 'closed' : 'wipe-out'} ho chuki hai — is ka bill final hai, GIN transfer nahi ho sakta`), { status: 400 });
+  }
+  await assertAdmissionOpenForIssue(toNo); // must exist, not closed / wiped out
+  const toAdm = await ginTransferAdmissionCard(prisma, toNo);
+
+  const gins = [gin];
+  if (includeSiblings && gin.gdHeaderId) {
+    gins.push(...await prisma.inventoryGIN.findMany({
+      where: { gdHeaderId: gin.gdHeaderId, admissionNumber: fromNo, id: { not: gin.id } },
+      include: GIN_TRANSFER_INCLUDE, orderBy: { id: 'asc' },
+    }));
+  }
+  const bill = await ginTransferBillLines(prisma, gins, fromNo);
+  for (const g of gins) {
+    if (describeGinForTransfer(g, bill).billState === 'legacy') throw Object.assign(new Error(LEGACY_BILL_MSG(g.code)), { status: 400 });
+  }
+  const warnings = [fromAdm, toAdm]
+    .filter((a) => a?.status === 'discharge')
+    .map((a) => `Admission # ${a.admissionNo} discharge ho chuka tha`);
+  const amount = round2([...bill.sale, ...bill.ret].reduce((sum, l) => sum + Number(l.totalAmount || 0), 0));
+  const toName = toAdm?.patientName || null;
+  const ids = gins.map((g) => g.id);
+
+  const log = await prisma.$transaction(async (tx) => {
+    await tx.inventoryGIN.updateMany({ where: { id: { in: ids } }, data: { admissionNumber: toNo, patientName: toName, opdSlipNo: null } });
+    // The GD moves too once none of its GINs is left on the wrong patient —
+    // what it still has to issue then bills the right one.
+    if (gin.gdHeaderId) {
+      const left = await tx.inventoryGIN.count({ where: { gdHeaderId: gin.gdHeaderId, admissionNumber: fromNo } });
+      if (left === 0) {
+        await tx.inventoryGDHeader.update({ where: { id: gin.gdHeaderId }, data: { admissionNumber: toNo, patientName: toName, opdSlipNo: null } });
+      }
+    }
+    await moveGinBillLines(tx, [...bill.sale, ...bill.ret].map((l) => l.id), toNo);
+    // A return follows once every GIN it was made against is on the right
+    // patient (one return can cover lines of several GINs).
+    for (const mrnId of [...new Set(bill.mrnItems.map((m) => m.mrnId))]) {
+      const items = await tx.inventoryMRNItem.findMany({ where: { mrnId }, select: { ginItemId: true, ginId: true } });
+      const lineGins = await tx.inventoryGINItem.findMany({ where: { id: { in: items.map((x) => x.ginItemId).filter(Boolean) } }, select: { ginId: true } });
+      const ginIdsOfMrn = [...new Set([...items.map((x) => x.ginId), ...lineGins.map((x) => x.ginId)].filter(Boolean))];
+      const stillWrong = await tx.inventoryGIN.count({ where: { id: { in: ginIdsOfMrn }, NOT: { admissionNumber: toNo } } });
+      if (ginIdsOfMrn.length && stillWrong === 0) {
+        await tx.inventoryMRN.update({ where: { id: mrnId }, data: { admissionNumber: toNo, patientName: toName } });
+      }
+    }
+    return tx.inventoryGINTransfer.create({
+      data: {
+        ginId: gin.id, ginCode: gin.code, ginsJson: gins.map((g) => ({ id: g.id, code: g.code })), gdHeaderId: gin.gdHeaderId || null,
+        fromAdmissionNumber: fromNo, fromPatientName: fromAdm?.patientName || gin.patientName || null,
+        toAdmissionNumber: toNo, toPatientName: toName,
+        amount, reason: why, warningsJson: warnings.length ? warnings : undefined,
+        createdByUserId: createdByUserId ? String(createdByUserId) : null,
+        createdByName: createdByName ? String(createdByName).trim() || null : null,
+      },
+    });
+  });
+  return { ...log, gins: gins.map((g) => g.code), warnings };
+}
+
+// GINs on an admission, for the transfer screen's picker — by GIN #,
+// Admission # or patient name, newest first.
+async function searchGinsForTransfer(q) {
+  const t = String(q || '').trim();
+  const where = { AND: [{ admissionNumber: { not: null } }, { NOT: { admissionNumber: '' } }] };
+  if (t) {
+    where.AND.push({ OR: [
+      { code: { contains: t, mode: 'insensitive' } },
+      { admissionNumber: { contains: t } },
+      { patientName: { contains: t, mode: 'insensitive' } },
+    ] });
+  }
+  const rows = await prisma.inventoryGIN.findMany({
+    where, orderBy: { id: 'desc' }, take: 50,
+    select: { id: true, code: true, issueDate: true, admissionNumber: true, patientName: true, department: { select: { name: true } } },
+  });
+  return rows.map((r) => ({ id: r.id, code: r.code, issueDate: r.issueDate, admissionNumber: r.admissionNumber, patientName: r.patientName, department: r.department?.name || null }));
+}
+
+async function listGinTransfers() {
+  return prisma.inventoryGINTransfer.findMany({ orderBy: { createdAt: 'desc' }, take: 100 });
+}
+
 // Minus "Return" lines on the patient's bill for an admission MRN — a Sales
 // Invoice of its own (customerType 'admission', same customerName), so the
 // Provisional Bill's Pharmacy (Hospital Store) total drops by the return.
@@ -5074,6 +5318,11 @@ module.exports = {
   resyncAllItemCurrentStock,
   listMRNs,
   createMRN,
+  getGinForTransfer,
+  searchGinsForTransfer,
+  getGinTransferAdmission: (no) => ginTransferAdmissionCard(prisma, no),
+  transferGin,
+  listGinTransfers,
   getAdmissionReturnables,
   getSlipReturnables,
   previewBulkItems,

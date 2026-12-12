@@ -1042,6 +1042,53 @@ async function listMRNs(req, res, next) {
   }
 }
 
+// Inventory → GIN Transfer (owner, 2026-12-12).
+async function getGinForTransfer(req, res, next) {
+  try {
+    return success(res, await service.getGinForTransfer(req.query.code));
+  } catch (err) {
+    if (err.status) return fail(res, err.status, err.message);
+    next(err);
+  }
+}
+async function searchGinsForTransfer(req, res, next) {
+  try {
+    return success(res, await service.searchGinsForTransfer(req.query.q));
+  } catch (err) {
+    next(err);
+  }
+}
+async function getGinTransferAdmission(req, res, next) {
+  try {
+    const card = await service.getGinTransferAdmission(req.params.no);
+    if (!card) return fail(res, 404, `Admission # ${String(req.params.no || '').trim()} nahi mila`);
+    return success(res, card);
+  } catch (err) {
+    if (err.status) return fail(res, err.status, err.message);
+    next(err);
+  }
+}
+async function transferGin(req, res, next) {
+  try {
+    const b = req.body || {};
+    const data = await service.transferGin({
+      ginId: b.ginId, toAdmissionNumber: b.toAdmissionNumber, reason: b.reason, includeSiblings: !!b.includeSiblings,
+      createdByName: req.user?.name || b.createdByName, createdByUserId: req.user?.id || null,
+    });
+    return success(res, data, 'GIN transfer ho gaya');
+  } catch (err) {
+    if (err.status) return fail(res, err.status, err.message);
+    next(err);
+  }
+}
+async function listGinTransfers(req, res, next) {
+  try {
+    return success(res, await service.listGinTransfers());
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function createMRN(req, res, next) {
   try {
     const data = await service.createMRN(req.body || {});
@@ -1150,6 +1197,11 @@ module.exports = {
   resyncAllItemCurrentStock,
   listMRNs,
   createMRN,
+  getGinForTransfer,
+  searchGinsForTransfer,
+  getGinTransferAdmission,
+  transferGin,
+  listGinTransfers,
   getAdmissionReturnables,
   getSlipReturnables,
   previewBulkItems,

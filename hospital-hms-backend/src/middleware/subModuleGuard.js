@@ -20,4 +20,20 @@ const requireSubModule = (mod, subs, label) => async (req, res, next) => {
   } catch (err) { next(err); }
 };
 
-module.exports = { hasSubModule, requireSubModule };
+// One tab of a sub-module (User Management → <module> → <sub-module> →
+// <tab>): a sub-module given whole (true / legacy list) counts.
+async function hasTab(req, mod, sub, tab) {
+  if (!req.user?.id || req.user.isSuperAdmin) return true;
+  const p = (await permissionsOf(req.user.id))?.[mod];
+  if (Array.isArray(p)) return p.includes(sub);
+  const s = p?.[sub];
+  return s === true || (Array.isArray(s) && s.includes(tab));
+}
+const requireTab = (mod, sub, tab, label) => async (req, res, next) => {
+  try {
+    if (await hasTab(req, mod, sub, tab)) return next();
+    return fail(res, 403, `You don't have the "${label}" permission (User Management)`);
+  } catch (err) { next(err); }
+};
+
+module.exports = { hasSubModule, requireSubModule, hasTab, requireTab };

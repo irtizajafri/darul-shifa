@@ -43,6 +43,7 @@ const subModules = [
   { title: 'Purchase Orders (PO)',         icon: ShoppingCart,  desc: 'Generate & manage supplier POs',                                   stat: 'Create and track orders',      path: '/inventory/po',             subModule: 'po',                 state: { openCreate: true }, Illustration: PurchaseOrderIllustration },
   { title: 'Receiving (GRN)',              icon: Truck,         desc: 'Goods Receiving Note & inward stock',                              stat: 'Receive stock entries',        path: '/inventory/grn',            subModule: 'grn',                state: { openCreate: true }, Illustration: ReceivingGRNIllustration },
   { title: 'Good Demands & Issuance (GIN)', icon: ArrowUpRight, desc: 'Issue goods to departments',                                      stat: 'Manage outward stock',         path: '/inventory/gin',            subModule: 'gin',  altSubModule: ['gd', 'pharmacy'], Illustration: IssuanceGINIllustration },
+  { title: 'GIN Transfer',                icon: ArrowLeftRight, desc: 'Ghalat Admission # wala GIN sahi patient pe',                     stat: 'Bill ke saath, record ke saath', path: '/inventory/gin-transfer',  subModule: 'gin', tab: 'transfer' },
   { title: 'Sales Invoice',               icon: FileText,      desc: 'Fair Price Shop customer billing',                                  stat: 'Generate invoice & PDF',       path: '/inventory/sales-invoice',  subModule: 'sales-invoice',      Illustration: SalesInvoiceIllustration },
   { title: 'Discard/Return (GDN)',        icon: ArrowDownRight, desc: 'Discard expired/damaged stock',                                   stat: 'Track wastage and return',     path: '/inventory/gdn',            subModule: 'gdn',                Illustration: DiscardGDNIllustration },
   { title: 'Material Return (MRN)',       icon: RotateCcw,     desc: 'Department se maal wapas lena',                                    stat: 'Stock wapas restore hoga',     path: '/inventory/mrn',            subModule: 'mrn',                Illustration: MRNIllustration },
@@ -60,8 +61,10 @@ export default function InventoryModuleDashboard() {
   const visibleSubModules = user?.isSuperAdmin
     ? subModules
     : subModules.filter((sm) =>
-        hasPermission(user, 'inventory', sm.subModule) ||
-        [].concat(sm.altSubModule || []).some((alt) => hasPermission(user, 'inventory', alt))
+        sm.tab
+          ? hasPermission(user, 'inventory', sm.subModule, sm.tab)
+          : (hasPermission(user, 'inventory', sm.subModule) ||
+            [].concat(sm.altSubModule || []).some((alt) => hasPermission(user, 'inventory', alt)))
       );
 
   const [loading, setLoading] = useState(true);
