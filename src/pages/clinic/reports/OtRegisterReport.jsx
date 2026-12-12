@@ -126,6 +126,7 @@ export default function OtRegisterReport() {
   const surgeonId           = params.get('surgeonId') || '';
   const techId              = params.get('techId') || '';
   const surgeryTypeId       = params.get('surgeryTypeId') || '';
+  const anaesthesiaType     = params.get('anaesthesiaType') || '';
 
   const fetchData = async () => {
     setLoading(true);
@@ -135,6 +136,7 @@ export default function OtRegisterReport() {
       if (surgeonId) q.set('surgeonId', surgeonId);
       if (techId) q.set('techId', techId);
       if (surgeryTypeId) q.set('surgeryTypeId', surgeryTypeId);
+      if (anaesthesiaType) q.set('anaesthesiaType', anaesthesiaType);
       const res = await fetch(`${API}/reports/ot-register?${q}`).then(r => r.json());
       setGroups(res.data?.groups || []);
       setTotal(res.data?.total || null);
@@ -209,13 +211,13 @@ export default function OtRegisterReport() {
 
   const handleExportExcel = () => {
     const aoa = [['OT Register Report'], [`Date: ${fmtDate(fromDate)} To ${fmtDate(toDate)}`], []];
-    aoa.push(['AdmitNo', 'PatName', 'Description', 'OPDate', 'Anaesthetic', 'Surgeon1', 'Surgeon2', 'RMO', 'Tech1', 'Tech2', 'Entry Date/Time']);
+    aoa.push(['AdmitNo', 'PatName', 'Description', 'OPDate', 'Anaesthetic', 'Anaesthesia Type', 'Surgeon1', 'Surgeon2', 'RMO', 'Tech1', 'Tech2', 'Entry Date/Time']);
     for (const g of groups) {
       aoa.push([CAT_LABEL[g.category] || g.category]);
       for (const r of g.rows) {
-        aoa.push([r.admissionNo, r.patientName, r.description, fmtDate(r.surgeryDate), r.anaesthesiologist || '', r.surgeon1 || '', r.surgeon2 || '', r.rmo || '', r.tech1 || '', r.tech2 || '', fmtDateTime(r.createdAt)]);
+        aoa.push([r.admissionNo, r.patientName, r.description, fmtDate(r.surgeryDate), r.anaesthesiologist || '', r.anaesthesiaType || '', r.surgeon1 || '', r.surgeon2 || '', r.rmo || '', r.tech1 || '', r.tech2 || '', fmtDateTime(r.createdAt)]);
       }
-      aoa.push(['', '', '', '', '', '', '', '', '', `${CAT_LABEL[g.category] || g.category} No of Admission:`, g.count]);
+      aoa.push(['', '', '', '', '', '', '', '', '', '', `${CAT_LABEL[g.category] || g.category} No of Admission:`, g.count]);
     }
     if (total) aoa.push([], ['TOTAL', total.count]);
     const ws = XLSX.utils.aoa_to_sheet(aoa);
@@ -241,7 +243,7 @@ export default function OtRegisterReport() {
           <div className="ddp-print-header">
             <h1>OT Register</h1>
             <p>Date &amp; Time: {printedAtStr} | Printed By: {printedBy}</p>
-            <p>{fmtDate(fromDate)} to {fmtDate(toDate)}</p>
+            <p>{fmtDate(fromDate)} to {fmtDate(toDate)}{anaesthesiaType ? ` | Anaesthesia Type: ${anaesthesiaType}` : ''}</p>
           </div>
 
           {loading && <div className="ddp-empty">Loading data…</div>}
@@ -256,6 +258,7 @@ export default function OtRegisterReport() {
                   <th>Description</th>
                   <th>OPDate</th>
                   <th>Anaesthetic:</th>
+                  <th>Type:</th>
                   <th>Surgeon1:</th>
                   <th>Surgeon2:</th>
                   <th>RMO:</th>
@@ -267,7 +270,7 @@ export default function OtRegisterReport() {
               <tbody>
                 {groups.map(g => (
                   <Fragment key={g.category}>
-                    <tr className="otr-group-hdr"><td colSpan={11}>{CAT_LABEL[g.category] || g.category}</td></tr>
+                    <tr className="otr-group-hdr"><td colSpan={12}>{CAT_LABEL[g.category] || g.category}</td></tr>
                     {g.rows.map(r => (
                       <tr key={r.id}>
                         <td>{r.admissionNo}</td>
@@ -275,6 +278,7 @@ export default function OtRegisterReport() {
                         <td>{r.description || '—'}</td>
                         <td>{fmtDate(r.surgeryDate)}</td>
                         <td>{r.anaesthesiologist || ''}</td>
+                        <td>{r.anaesthesiaType || (r.anaesthesiologist ? '—' : '')}</td>
                         <td>{r.surgeon1 || ''}</td>
                         <td>{r.surgeon2 || ''}</td>
                         <td>{r.rmo || ''}</td>
@@ -284,7 +288,7 @@ export default function OtRegisterReport() {
                       </tr>
                     ))}
                     <tr className="otr-group-ftr">
-                      <td colSpan={9} style={{ textAlign: 'right' }}>{CAT_LABEL[g.category] || g.category}&nbsp;&nbsp;No of Admission:</td>
+                      <td colSpan={10} style={{ textAlign: 'right' }}>{CAT_LABEL[g.category] || g.category}&nbsp;&nbsp;No of Admission:</td>
                       <td colSpan={2}>{g.count}</td>
                     </tr>
                   </Fragment>
@@ -293,7 +297,7 @@ export default function OtRegisterReport() {
               {total && (
                 <tfoot>
                   <tr className="ddp-total-row">
-                    <td colSpan={8}>TOTAL</td>
+                    <td colSpan={10}>TOTAL</td>
                     <td colSpan={2}>{total.count}</td>
                   </tr>
                 </tfoot>

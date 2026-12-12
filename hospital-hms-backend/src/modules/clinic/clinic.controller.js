@@ -1637,8 +1637,8 @@ async function saveOtRegister(req, res, next) {
 
 async function getOtRegisterReport(req, res, next) {
   try {
-    const { fromDate, toDate, patientType, anaesthesiologistId, surgeonId, techId, surgeryTypeId } = req.query;
-    const data = await service.getOtRegisterReport({ fromDate, toDate, patientType, anaesthesiologistId, surgeonId, techId, surgeryTypeId });
+    const { fromDate, toDate, patientType, anaesthesiologistId, surgeonId, techId, surgeryTypeId, anaesthesiaType } = req.query;
+    const data = await service.getOtRegisterReport({ fromDate, toDate, patientType, anaesthesiologistId, surgeonId, techId, surgeryTypeId, anaesthesiaType });
     success(res, data);
   } catch (err) { next(err); }
 }

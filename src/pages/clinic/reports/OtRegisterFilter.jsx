@@ -95,6 +95,8 @@ export default function OtRegisterFilter() {
   const [surgeon, setSurgeon] = useState(null);
   const [tech, setTech] = useState(null);
   const [surgeryType, setSurgeryType] = useState(null);
+  // General / Spinal / Local (owner, 2026-12-12).
+  const [anaesthesiaType, setAnaesthesiaType] = useState('ALL');
 
   useEffect(() => { fetchDoctors(); fetchSurgeryTypes(); }, [fetchDoctors, fetchSurgeryTypes]);
 
@@ -109,6 +111,7 @@ export default function OtRegisterFilter() {
     if (surgeon) params.set('surgeonId', surgeon.id);
     if (tech) params.set('techId', tech.id);
     if (surgeryType) params.set('surgeryTypeId', surgeryType.id);
+    if (anaesthesiaType !== 'ALL') params.set('anaesthesiaType', anaesthesiaType);
     navigate(`/clinic/reports/ot-register/view?${params}`);
   };
 
@@ -165,6 +168,10 @@ export default function OtRegisterFilter() {
                 <label className="cwf-sub-lbl">Report Type:</label>
                 <select className="cwf-input" value={patientType} onChange={e => setPatientType(e.target.value)}>
                   {PATIENT_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                </select>
+                <label className="cwf-sub-lbl">Anaesthesia Type:</label>
+                <select className="cwf-input" value={anaesthesiaType} onChange={e => setAnaesthesiaType(e.target.value)}>
+                  {[['ALL', 'All'], ['General', 'General'], ['Spinal', 'Spinal'], ['Local', 'Local']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                 </select>
               </div>
             </div>

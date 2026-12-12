@@ -202,10 +202,13 @@ function DoctorField({ label, doctorId, onCall, doctors, role, onPick, onOnCallC
   );
 }
 
+// Asked once an Anaesthesiologist is picked (owner, 2026-12-12; migration 101).
+const ANAESTHESIA_TYPES = ['General', 'Spinal', 'Local'];
+
 const EMPTY_OT = {
   id: null,
   surgeryDateTime: toDatetimeLocal(),
-  anaesthesiologistId: null, anaesthesiologistOnCall: false,
+  anaesthesiologistId: null, anaesthesiologistOnCall: false, anaesthesiaType: '',
   surgeon1Id: null, surgeon1OnCall: false,
   surgeon2Id: null, surgeon2OnCall: false,
   tech1Id: null, tech1OnCall: false,
@@ -260,6 +263,7 @@ export default function OtRegister() {
       id: ot.id,
       surgeryDateTime: toDatetimeLocal(ot.surgeryDateTime),
       anaesthesiologistId: ot.anaesthesiologistId, anaesthesiologistOnCall: ot.anaesthesiologistOnCall,
+      anaesthesiaType: ot.anaesthesiaType || '',
       surgeon1Id: ot.surgeon1Id, surgeon1OnCall: ot.surgeon1OnCall,
       surgeon2Id: ot.surgeon2Id, surgeon2OnCall: ot.surgeon2OnCall,
       tech1Id: ot.tech1Id, tech1OnCall: ot.tech1OnCall,
@@ -271,6 +275,7 @@ export default function OtRegister() {
 
   async function handleSave() {
     if (!admission) { toast.error('Pehle admission select karein'); return; }
+    if (form.anaesthesiologistId && !form.anaesthesiaType) { toast.error('Anaesthesia Type chunein — General, Spinal ya Local'); return; }
     setSaving(true);
     try {
       const res = await fetch(`${API}/admission/ot-register/${admission.id}/save`, {
@@ -338,6 +343,26 @@ export default function OtRegister() {
                 onPick={id => set('anaesthesiologistId', id)}
                 onOnCallChange={v => set('anaesthesiologistOnCall', v)}
               />
+              {form.anaesthesiologistId && (
+                <div className="otr-form-row">
+                  <label className="otr-label">Anaesthesia Type</label>
+                  <div className="otr-radios" role="radiogroup" aria-label="Anaesthesia Type">
+                    {ANAESTHESIA_TYPES.map(t => (
+                      <label key={t} className="otr-check-label">
+                        <input
+                          type="radio"
+                          name="anaesthesiaType"
+                          value={t}
+                          checked={form.anaesthesiaType === t}
+                          onChange={() => set('anaesthesiaType', t)}
+                        />
+                        {t}
+                      </label>
+                    ))}
+                  </div>
+                  {!form.anaesthesiaType && <span className="otr-type-hint">zaroori</span>}
+                </div>
+              )}
               <DoctorField
                 label="Surgeon 1" role="surgeon" doctors={doctors}
                 doctorId={form.surgeon1Id} onCall={form.surgeon1OnCall}
@@ -413,7 +438,7 @@ export default function OtRegister() {
             ) : (
               <table className="otr-list-table">
                 <thead>
-                  <tr><th>Surgery Date &amp; Time</th><th>Surgery Type</th><th>Surgeon</th><th>Anaesthesiologist</th><th /></tr>
+                  <tr><th>Surgery Date &amp; Time</th><th>Surgery Type</th><th>Surgeon</th><th>Anaesthesiologist</th><th>Type</th><th /></tr>
                 </thead>
                 <tbody>
                   {otList.map(ot => (
@@ -422,6 +447,7 @@ export default function OtRegister() {
                       <td>{surgeryTypeName(ot.surgeryTypeId)}</td>
                       <td>{doctorName(ot.surgeon1Id)}</td>
                       <td>{doctorName(ot.anaesthesiologistId)}</td>
+                      <td>{ot.anaesthesiaType || '—'}</td>
                       <td className="otr-list-act">
                         {form.id === ot.id
                           ? <span className="otr-list-editing">Editing…</span>

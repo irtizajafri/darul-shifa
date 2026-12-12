@@ -306,3 +306,7 @@ $bg:      #dde3ea;
   cursor: pointer;
   &:hover { background: #f1f3f6; }
 }
+
+// Anaesthesia Type radios (owner, 2026-12-12).
+.otr-radios { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.otr-type-hint { color: #b91c1c; font-size: 11px; font-weight: 600; }

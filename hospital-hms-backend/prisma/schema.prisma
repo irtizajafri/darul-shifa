@@ -1806,6 +1806,9 @@ model ClinicOtRegister {
   surgeryDateTime         DateTime
   anaesthesiologistId     Int?
   anaesthesiologistOnCall Boolean         @default(false)
+  // General | Spinal | Local — asked once an Anaesthesiologist is picked
+  // (migration 101, owner 2026-12-12); NULL on older and imported entries.
+  anaesthesiaType         String?
   surgeon1Id              Int?
   surgeon1OnCall          Boolean         @default(false)
   surgeon2Id              Int?

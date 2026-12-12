@@ -4845,19 +4845,29 @@ async function importBirthCertificates(rows) {
   return result;
 }
 
+const OT_ANAESTHESIA_TYPES = ['General', 'Spinal', 'Local'];
+
 async function saveOtRegister(admissionId, payload) {
   const admission = await prisma.clinicAdmission.findUnique({ where: { id: Number(admissionId) } });
   if (!admission) throw Object.assign(new Error('Admission not found'), { status: 404 });
   assertSurgeryFile(admission);
   if (!payload.surgeryDateTime) throw Object.assign(new Error('Surgery Date and Time is required'), { status: 400 });
+  // Anaesthesia Type (owner, 2026-12-12; migration 101): General / Spinal /
+  // Local, required once an Anaesthesiologist is picked; none without one.
+  const anaesthesiologistId = payload.anaesthesiologistId ? Number(payload.anaesthesiologistId) : null;
+  const anaesthesiaType = anaesthesiologistId ? (OT_ANAESTHESIA_TYPES.find((t) => t.toLowerCase() === String(payload.anaesthesiaType || '').trim().toLowerCase()) || null) : null;
+  if (anaesthesiologistId && !anaesthesiaType) {
+    throw Object.assign(new Error('Anaesthesia Type chunein — General, Spinal ya Local'), { status: 400 });
+  }
 
   const data = {
     admissionNo: admission.admissionNo,
     patientName: `${admission.patientTitle || ''} ${admission.patientName || ''}`.trim(),
     patientCategory: admission.patientCategory || 'private',
     surgeryDateTime: new Date(payload.surgeryDateTime),
-    anaesthesiologistId: payload.anaesthesiologistId ? Number(payload.anaesthesiologistId) : null,
+    anaesthesiologistId,
     anaesthesiologistOnCall: Boolean(payload.anaesthesiologistOnCall),
+    anaesthesiaType,
     surgeon1Id: payload.surgeon1Id ? Number(payload.surgeon1Id) : null,
     surgeon1OnCall: Boolean(payload.surgeon1OnCall),
     surgeon2Id: payload.surgeon2Id ? Number(payload.surgeon2Id) : null,
@@ -4890,7 +4900,11 @@ async function saveOtRegister(admissionId, payload) {
 // ─── Reports > OT Register Report ─────────────────────────────────────────────
 const OT_CATEGORY_ORDER = ['private', 'panel', 'staff', 'cc', 'complementary'];
 
-async function getOtRegisterReport({ fromDate, toDate, patientType, anaesthesiologistId, surgeonId, techId, surgeryTypeId }) {
+async function getOtRegisterReport({ fromDate, toDate, patientType, anaesthesiologistId, surgeonId, techId, surgeryTypeId, anaesthesiaType }) {
+  // Anaesthesia Type filter (owner, 2026-12-12): General / Spinal / Local —
+  // OT Register entries by their own type, Surgery Information by its
+  // anesthesiaType; entries without one ("—") don't match a type.
+  const wantType = OT_ANAESTHESIA_TYPES.find((t) => t.toLowerCase() === String(anaesthesiaType || '').trim().toLowerCase()) || null;
   // surgeryDateTime/operationDateTime are Postgres "timestamp without time
   // zone" columns (naive PKT wall-clock values) — filtering them via Prisma
   // `where: { field: { gte/lte: new Date(...) } } }` silently shifts the
@@ -4918,6 +4932,7 @@ async function getOtRegisterReport({ fromDate, toDate, patientType, anaesthesiol
   if (surgeonId) andConditions.push({ OR: [{ surgeon1Id: Number(surgeonId) }, { surgeon2Id: Number(surgeonId) }] });
   if (techId) andConditions.push({ OR: [{ tech1Id: Number(techId) }, { tech2Id: Number(techId) }] });
   if (surgeryTypeId) andConditions.push({ surgeryTypeId: Number(surgeryTypeId) });
+  if (wantType) andConditions.push({ anaesthesiaType: wantType });
   if (andConditions.length) where.AND = andConditions;
   if (patientType && patientType !== 'ALL') where.patientCategory = patientType;
 
@@ -4947,6 +4962,7 @@ async function getOtRegisterReport({ fromDate, toDate, patientType, anaesthesiol
     siWhere.operationDateTime = { gte: bufFrom, lte: bufTo };
   }
   if (surgeryTypeId) siWhere.surgeryTypeId = Number(surgeryTypeId);
+  if (wantType) siWhere.anesthesiaType = wantType;
   if (anaesthesiologistId) siWhere.anesthesistId = Number(anaesthesiologistId);
   if (surgeonId) siWhere.consultantIds = { has: Number(surgeonId) };
   if (techId) siWhere.techIds = { has: Number(techId) };
@@ -4999,6 +5015,7 @@ async function getOtRegisterReport({ fromDate, toDate, patientType, anaesthesiol
     description: r.surgeryTypeId ? (stById[r.surgeryTypeId]?.name || '') : '',
     surgeryDate: r.surgeryDateTime,
     anaesthesiologist: nameOf(r.anaesthesiologistId),
+    anaesthesiaType: r.anaesthesiaType || null,
     surgeon1: nameOf(r.surgeon1Id),
     surgeon2: nameOf(r.surgeon2Id),
     rmo: null,
@@ -5024,6 +5041,7 @@ async function getOtRegisterReport({ fromDate, toDate, patientType, anaesthesiol
       description: r.surgeryTypeId ? (stById[r.surgeryTypeId]?.name || '') : '',
       surgeryDate: r.operationDateTime,
       anaesthesiologist: nameOf(r.anesthesistId),
+      anaesthesiaType: r.anesthesiaType && r.anesthesiaType !== 'None' ? r.anesthesiaType : null,
       surgeon1: consultantNames[0] || null,
       surgeon2: consultantNames.slice(1).join(', ') || null,
       rmo: namesOf(r.rmoIds),
