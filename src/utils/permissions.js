@@ -308,6 +308,7 @@ export const PERMISSIONS_MAP = {
           { key: 'appointment',                     label: 'Appointment Register' },
           { key: 'department-patients',             label: 'Department wise Patients' },
           { key: 'user-date-summary',               label: 'User by Date Summary' },
+          { key: 'handover-report',                 label: 'Handover Report' },
           { key: 'patients-list',                   label: 'Patients List' },
           { key: 'consultant-wise',                 label: 'Consultant Wise Patients' },
           { key: 'death-certificate',               label: 'Death Certificate Report' },

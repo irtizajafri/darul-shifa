@@ -2817,11 +2817,11 @@ async function getHandoverSummary(req, res, next) {
     next(err);
   }
 }
-// Shift Opening Balance (owner, 2026-12-09) — the logged-in cashier's own.
-async function saveShiftOpening(req, res, next) {
+// Handover Report (owner, 2026-12-10).
+async function getHandoverReport(req, res, next) {
   try {
-    const me = handoverUser(req, req.body?.userId);
-    success(res, await service.saveShiftOpening(me.id, req.body?.userName || me.name, req.body || {}), 'Opening Balance save ho gaya');
+    const { from, to, userId, shift } = req.query;
+    success(res, await service.getHandoverReport({ from, to, userId, shift }));
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
     next(err);
@@ -2837,11 +2837,11 @@ async function getHandoverStatusToday(req, res, next) {
 }
 async function createHandover(req, res, next) {
   try {
-    const { assetToUserId, assetToUserName, cashToUserId, cashToUserName, pettyCash, assets, totalCash, cashBreakdown, draftPaymentsTotal, drafts, otherExpense, otherExpenses, denominations, slipCount, firstSlipSerial, firstSlipTime, lastSlipSerial, lastSlipTime, netCash, notes, closingParchiyan } = req.body;
+    const { assetToUserId, assetToUserName, cashToUserId, cashToUserName, pettyCash, assets, totalCash, cashBreakdown, draftPaymentsTotal, drafts, otherExpense, otherExpenses, denominations, slipCount, firstSlipSerial, firstSlipTime, lastSlipSerial, lastSlipTime, netCash, notes, temporarySlips } = req.body;
     const me = handoverUser(req, req.body.fromUserId);
     const fromUserId = me.id;
     const fromUserName = req.body.fromUserName || me.name;
-    const data = await service.createHandover({ fromUserId, fromUserName, assetToUserId, assetToUserName, cashToUserId, cashToUserName, pettyCash, assets, totalCash, cashBreakdown, draftPaymentsTotal, drafts, otherExpense, otherExpenses, denominations, slipCount, firstSlipSerial, firstSlipTime, lastSlipSerial, lastSlipTime, netCash, notes, closingParchiyan });
+    const data = await service.createHandover({ fromUserId, fromUserName, assetToUserId, assetToUserName, cashToUserId, cashToUserName, pettyCash, assets, totalCash, cashBreakdown, draftPaymentsTotal, drafts, otherExpense, otherExpenses, denominations, slipCount, firstSlipSerial, firstSlipTime, lastSlipSerial, lastSlipTime, netCash, notes, temporarySlips });
     success(res, data, 'Handover save ho gaya');
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
@@ -3254,7 +3254,7 @@ module.exports = {
   updateReceptionAsset,
   deleteReceptionAsset,
   getHandoverSummary,
-  saveShiftOpening,
+  getHandoverReport,
   getHandoverStatusToday,
   createHandover,
   listHandovers,

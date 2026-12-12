@@ -131,6 +131,8 @@ import DepartmentPatientsFilter from '../pages/clinic/reports/DepartmentPatients
 import DepartmentPatientsReport from '../pages/clinic/reports/DepartmentPatientsReport';
 import UserDateSummaryFilter from '../pages/clinic/reports/UserDateSummaryFilter';
 import UserDateSummaryReport from '../pages/clinic/reports/UserDateSummaryReport';
+import HandoverReportFilter from '../pages/clinic/reports/HandoverReportFilter';
+import HandoverReport from '../pages/clinic/reports/HandoverReport';
 import ConsultantStatementFilter from '../pages/clinic/reports/ConsultantStatementFilter';
 import ConsultantStatementReport from '../pages/clinic/reports/ConsultantStatementReport';
 import ConsultantRates from '../pages/clinic/reports/ConsultantRates';
@@ -486,6 +488,8 @@ export default function ProtectedRoutes() {
       <Route path="clinic/reports/department-patients/view"       element={<PermissionGuard module="clinic" subModule="reports"><DepartmentPatientsReport /></PermissionGuard>} />
       <Route path="clinic/reports/user-date-summary"              element={<PermissionGuard module="clinic" subModule="reports" tab="user-date-summary"><UserDateSummaryFilter /></PermissionGuard>} />
       <Route path="clinic/reports/user-date-summary/view"         element={<PermissionGuard module="clinic" subModule="reports"><UserDateSummaryReport /></PermissionGuard>} />
+      <Route path="clinic/reports/handover-report"                element={<PermissionGuard module="clinic" subModule="reports" tab="handover-report"><HandoverReportFilter /></PermissionGuard>} />
+      <Route path="clinic/reports/handover-report/view"           element={<PermissionGuard module="clinic" subModule="reports" tab="handover-report"><HandoverReport /></PermissionGuard>} />
       <Route path="clinic/reports/admission-status-change"        element={<PermissionGuard module="clinic" subModule="reports" tab="admission-status-change"><AdmissionStatusChangeFilter /></PermissionGuard>} />
       <Route path="clinic/reports/admission-status-change/view"   element={<PermissionGuard module="clinic" subModule="reports"><AdmissionStatusChangeReport /></PermissionGuard>} />
       <Route path="clinic/reports/status-change-history"          element={<PermissionGuard module="clinic" subModule="reports" tab="status-change-history"><AdmissionStatusChangeHistoryFilter /></PermissionGuard>} />

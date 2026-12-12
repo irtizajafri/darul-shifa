@@ -175,7 +175,6 @@ router.post('/reception-assets', controller.createReceptionAsset);
 router.put('/reception-assets/:id', controller.updateReceptionAsset);
 router.delete('/reception-assets/:id', controller.deleteReceptionAsset);
 router.get('/handover/summary', controller.getHandoverSummary);
-router.post('/handover/opening', controller.saveShiftOpening);
 router.get('/handover/status-today', controller.getHandoverStatusToday);
 router.post('/handover', controller.createHandover);
 router.get('/handover', controller.listHandovers);
@@ -444,5 +443,6 @@ router.get('/reports/general-payment', controller.getGeneralPaymentReport);
 router.get('/reports/ot-register', controller.getOtRegisterReport);
 router.post('/reports/ot-register/import', controller.importOtRegister);
 router.get('/reports/user-date-summary', controller.getUserDateSummary);
+router.get('/reports/handover-report', controller.getHandoverReport);
 
 module.exports = router;

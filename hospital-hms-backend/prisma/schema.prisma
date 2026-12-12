@@ -2759,6 +2759,9 @@ model ClinicHandover {
   cashToUserId       String?
   cashToUserName     String?
   pettyCash          Decimal? @db.Decimal(12, 2)
+  // Temporary Slips handed over with the petty cash (migration 099, owner
+  // 2026-12-10) — one optional amount, not part of the note count.
+  temporarySlips     Decimal? @db.Decimal(12, 2)
   // Opening Balance + parchiyan + non-cash (migration 098, owner 2026-12-09).
   openingCash        Decimal? @db.Decimal(12, 2)
   openingParchiyan   Decimal? @db.Decimal(12, 2)

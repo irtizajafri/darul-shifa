@@ -184,8 +184,6 @@ export const useClinicStore = create((set) => ({
 
   fetchHandoverStatusToday: async (userId) => request(`/handover/status-today?userId=${encodeURIComponent(userId)}`),
 
-  // Shift Opening Balance — cash + parchiyan taken over (owner, 2026-12-09).
-  saveShiftOpening: async (payload) => request('/handover/opening', { method: 'POST', body: JSON.stringify(payload) }),
   createHandover: async (payload) => request('/handover', {
     method: 'POST',
     body: JSON.stringify(payload),

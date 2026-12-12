@@ -13876,32 +13876,6 @@ function handoverBusinessDate() {
 // (see getPatientVisits comment on this same skew class) — compared here
 // via raw SQL string literals, not a JS Date passed through Prisma's
 // `where`, to avoid the UTC-offset shift bug already fixed elsewhere.
-// ── Shift Opening Balance (owner, 2026-12-09; migration 098) ────────────────
-// The cash and the parchiyan (expense chits the previous shift paid from the
-// drawer) a cashier takes over, saved at the start of the shift. One open
-// row per cashier — the handover that ends the shift closes it (handoverId).
-const money = (v) => Math.round((Number(v) || 0) * 100) / 100;
-const openingOut = (o) => (o ? {
-  id: o.id, openingCash: money(o.openingCash), openingParchiyan: money(o.openingParchiyan),
-  total: money(Number(o.openingCash) + Number(o.openingParchiyan)), createdAt: o.createdAt, userName: o.userName,
-} : null);
-async function openShiftOpening(userId, db = prisma) {
-  const o = await db.clinicShiftOpening.findFirst({ where: { userId: String(userId), handoverId: null }, orderBy: { createdAt: 'desc' } });
-  return openingOut(o);
-}
-async function saveShiftOpening(userId, userName, { openingCash, openingParchiyan } = {}) {
-  if (!userId) throw Object.assign(new Error('userId zaroori hai'), { status: 400 });
-  const cash = Number(openingCash);
-  const parchiyan = Number(openingParchiyan);
-  if (openingCash === '' || openingCash == null || !Number.isFinite(cash) || cash < 0) throw Object.assign(new Error('Opening Cash likhein (0 ya zyada)'), { status: 400 });
-  if (openingParchiyan === '' || openingParchiyan == null || !Number.isFinite(parchiyan) || parchiyan < 0) throw Object.assign(new Error('Opening Parchiyan likhein (0 ya zyada)'), { status: 400 });
-  if (await openShiftOpening(userId)) throw Object.assign(new Error('Is shift ka Opening Balance pehle hi save hai'), { status: 409 });
-  const o = await prisma.clinicShiftOpening.create({
-    data: { userId: String(userId), userName: userName || null, openingCash: money(cash), openingParchiyan: money(parchiyan) },
-  });
-  return openingOut(o);
-}
-
 async function getHandoverSummary(userId) {
   if (!userId) throw Object.assign(new Error('userId zaroori hai'), { status: 400 });
   const businessDate = handoverBusinessDate();
@@ -13991,100 +13965,148 @@ async function getHandoverSummary(userId) {
      WHERE ${who} AND LOWER(COALESCE("paymentType", 'cash')) = 'cash'
        AND "receivedAt" BETWEEN $1::timestamp AND $2::timestamp`;
   const mine = cashSourcesSql('"createdByUserId" = $3');
-  const [bySource, firstRow, lastRow, noName] = await Promise.all([
-    prisma.$queryRawUnsafe(`SELECT src, COUNT(*)::int AS count, COALESCE(SUM(amt), 0) AS total FROM (${mine}) s GROUP BY src`, fromDateTime, toDateTime, uid),
-    prisma.$queryRawUnsafe(`SELECT no, at FROM (${mine}) s ORDER BY at ASC LIMIT 1`, fromDateTime, toDateTime, uid),
-    prisma.$queryRawUnsafe(`SELECT no, at FROM (${mine}) s ORDER BY at DESC LIMIT 1`, fromDateTime, toDateTime, uid),
-    // Cash in the same window that never recorded who took it (rows from
-    // before migration 091) — on no cashier, but shown, never hidden.
-    prisma.$queryRawUnsafe(`SELECT COUNT(*)::int AS count, COALESCE(SUM(amt), 0) AS total FROM (${cashSourcesSql('"createdByUserId" IS NULL', { skipExcel: true })}) s WHERE amt > 0`, fromDateTime, toDateTime),
-  ]);
-  const CASH_SOURCES = ['opd', 'admissionAdvance', 'admissionReceiving', 'antenatal', 'balance'];
-  const cashBreakdown = Object.fromEntries(CASH_SOURCES.map((k) => {
-    const r = bySource.find((x) => x.src === k);
-    return [k, { amount: Number(r?.total || 0), count: Number(r?.count || 0) }];
-  }));
-  const totalCash = CASH_SOURCES.reduce((sum, k) => sum + cashBreakdown[k].amount, 0);
-  const slipCount = CASH_SOURCES.reduce((sum, k) => sum + cashBreakdown[k].count, 0);
+  // Cash in the window that never recorded who took it (rows from before
+  // migration 091) — on no cashier, but shown, never hidden.
+  const noName = await prisma.$queryRawUnsafe(`SELECT COUNT(*)::int AS count, COALESCE(SUM(amt), 0) AS total FROM (${cashSourcesSql('"createdByUserId" IS NULL', { skipExcel: true })}) s WHERE amt > 0`, fromDateTime, toDateTime);
   const unattributedCash = { amount: Number(noName?.[0]?.total || 0), count: Number(noName?.[0]?.count || 0) };
-
-  // Slip serial range — the first and last receipt (by time) this cashier
-  // took in the window, over all five sources, so the print can show
-  // "worked from slip # X to slip # Y" like the paper sheet.
-  const firstSlipSerial = firstRow?.[0]?.no || null;
-  const firstSlipTime   = firstRow?.[0]?.at || null;
-  const lastSlipSerial  = lastRow?.[0]?.no || null;
-  const lastSlipTime    = lastRow?.[0]?.at || null;
-
-  // Same "since last handover" narrowing as the cash slips above — an
-  // already-handed-over draft must not reappear (and get counted again as
-  // an expense) in the next handover the same day. createdAt is compared
-  // via raw SQL string literals (not a JS Date through Prisma's `where`) to
-  // avoid the naive-timestamp skew bug already fixed elsewhere.
+  // This cashier's still-pending Voucher Expense drafts (narrowed to each
+  // window by createdAt below).
   const draftsBroad = await prisma.accVoucherExpenseDraft.findMany({
     where: { createdByUserId: uid, status: 'pending' },
     orderBy: { createdAt: 'asc' },
   });
-  const preciseDraftIds = await prisma.$queryRawUnsafe(`
-    SELECT id FROM "AccVoucherExpenseDraft" WHERE "createdAt" BETWEEN $1::timestamp AND $2::timestamp
-  `, fromDateTime, toDateTime);
-  const draftIdSet = new Set(preciseDraftIds.map((r) => r.id));
-  const drafts = draftsBroad.filter((d) => draftIdSet.has(d.id));
-  const draftPaymentsTotal = drafts.reduce((s, d) => s + Number(d.amount), 0);
 
-  // CC / JazzCash / Online this cashier took in the same window (owner,
-  // 2026-12-09) — shown and kept with the handover, never added to cash. OPD
-  // is what the slip took when made (its later balance receipts count on
-  // their own row, in their own mode).
-  const nonCashRows = await prisma.$queryRawUnsafe(`
-    SELECT mode, COUNT(*)::int AS count, COALESCE(SUM(amt), 0) AS total FROM (
-      SELECT LOWER(v."paymentType") AS mode,
-             GREATEST(COALESCE(v.receive, 0)
-               - COALESCE((SELECT SUM(b.amount) FROM "ClinicOpdBalancePayment" b WHERE b."visitId" = v.id), 0), 0)::numeric AS amt
-        FROM "ClinicOpdVisit" v
-       WHERE v."createdByUserId" = $3 AND LOWER(v."paymentType") IN ('cc', 'jazzcash', 'online')
-         AND LOWER(COALESCE(v.status, '')) NOT IN ('cancelled', 'canceled')
-         AND v."createdAt" BETWEEN $1::timestamp AND $2::timestamp
-      UNION ALL
-      SELECT LOWER("patientCategory"), COALESCE("advancePayment", 0)::numeric
-        FROM "ClinicAdmission"
-       WHERE "createdByUserId" = $3 AND LOWER(COALESCE("patientCategory", '')) IN ('cc', 'jazzcash')
-         AND LOWER(COALESCE(status, '')) NOT IN ('cancelled', 'canceled')
-         AND COALESCE("advancePayment", 0) > 0
-         AND "createdAt" BETWEEN $1::timestamp AND $2::timestamp
-      UNION ALL
-      SELECT LOWER("paymentType"), COALESCE(amount, 0)::numeric
-        FROM "ClinicAdmissionPayment"
-       WHERE "createdByUserId" = $3 AND LOWER(COALESCE("paymentType", '')) IN ('cc', 'jazzcash', 'online')
-         AND "receivedAt" BETWEEN $1::timestamp AND $2::timestamp
-      UNION ALL
-      SELECT LOWER("paymentType"), COALESCE(amount, 0)::numeric
-        FROM "ClinicOpdBalancePayment"
-       WHERE "createdByUserId" = $3 AND LOWER(COALESCE("paymentType", '')) IN ('cc', 'jazzcash', 'online')
-         AND "receivedAt" BETWEEN $1::timestamp AND $2::timestamp
-    ) n WHERE amt > 0 GROUP BY mode`, fromDateTime, toDateTime, uid);
-  const nonCash = Object.fromEntries(['cc', 'jazzcash', 'online'].map((k) => {
-    const r = nonCashRows.find((x) => x.mode === k);
-    return [k, { amount: Number(r?.total || 0), count: Number(r?.count || 0) }];
-  }));
+  // Everything one window holds: the five cash sources, the slip range, the
+  // expense drafts and the non-cash. `from` / `to` are UTC timestamp strings.
+  const figuresFor = async (from, to) => {
+    const CASH_SOURCES = ['opd', 'admissionAdvance', 'admissionReceiving', 'antenatal', 'balance'];
+    const [bySource, firstRow, lastRow] = await Promise.all([
+      prisma.$queryRawUnsafe(`SELECT src, COUNT(*)::int AS count, COALESCE(SUM(amt), 0) AS total FROM (${mine}) s GROUP BY src`, from, to, uid),
+      prisma.$queryRawUnsafe(`SELECT no, at FROM (${mine}) s ORDER BY at ASC LIMIT 1`, from, to, uid),
+      prisma.$queryRawUnsafe(`SELECT no, at FROM (${mine}) s ORDER BY at DESC LIMIT 1`, from, to, uid),
+    ]);
+    const cashBreakdown = Object.fromEntries(CASH_SOURCES.map((k) => {
+      const r = bySource.find((x) => x.src === k);
+      return [k, { amount: Number(r?.total || 0), count: Number(r?.count || 0) }];
+    }));
+    const totalCash = CASH_SOURCES.reduce((sum, k) => sum + cashBreakdown[k].amount, 0);
+    const slipCount = CASH_SOURCES.reduce((sum, k) => sum + cashBreakdown[k].count, 0);
 
-  // This shift's Opening Balance (cash + parchiyan), if saved yet.
-  const opening = await openShiftOpening(uid);
+    // Same "since last handover" narrowing as the cash slips above — an
+    // already-handed-over draft must not reappear (and get counted again as
+    // an expense) in the next handover the same day. createdAt is compared
+    // via raw SQL string literals (not a JS Date through Prisma's `where`) to
+    // avoid the naive-timestamp skew bug already fixed elsewhere.
+    const preciseDraftIds = await prisma.$queryRawUnsafe(`
+      SELECT id FROM "AccVoucherExpenseDraft" WHERE "createdAt" BETWEEN $1::timestamp AND $2::timestamp
+    `, from, to);
+    const draftIdSet = new Set(preciseDraftIds.map((r) => r.id));
+    const drafts = draftsBroad.filter((d) => draftIdSet.has(d.id));
+    const draftPaymentsTotal = drafts.reduce((sum, d) => sum + Number(d.amount), 0);
+
+    // CC / JazzCash / Online this cashier took in the same window (owner,
+    // 2026-12-09) — shown and kept with the handover, never added to cash.
+    // OPD is what the slip took when made (its later balance receipts count
+    // on their own row, in their own mode).
+    const nonCashRows = await prisma.$queryRawUnsafe(`
+      SELECT mode, COUNT(*)::int AS count, COALESCE(SUM(amt), 0) AS total FROM (
+        SELECT LOWER(v."paymentType") AS mode,
+               GREATEST(COALESCE(v.receive, 0)
+                 - COALESCE((SELECT SUM(b.amount) FROM "ClinicOpdBalancePayment" b WHERE b."visitId" = v.id), 0), 0)::numeric AS amt
+          FROM "ClinicOpdVisit" v
+         WHERE v."createdByUserId" = $3 AND LOWER(v."paymentType") IN ('cc', 'jazzcash', 'online')
+           AND LOWER(COALESCE(v.status, '')) NOT IN ('cancelled', 'canceled')
+           AND v."createdAt" BETWEEN $1::timestamp AND $2::timestamp
+        UNION ALL
+        SELECT LOWER("patientCategory"), COALESCE("advancePayment", 0)::numeric
+          FROM "ClinicAdmission"
+         WHERE "createdByUserId" = $3 AND LOWER(COALESCE("patientCategory", '')) IN ('cc', 'jazzcash')
+           AND LOWER(COALESCE(status, '')) NOT IN ('cancelled', 'canceled')
+           AND COALESCE("advancePayment", 0) > 0
+           AND "createdAt" BETWEEN $1::timestamp AND $2::timestamp
+        UNION ALL
+        SELECT LOWER("paymentType"), COALESCE(amount, 0)::numeric
+          FROM "ClinicAdmissionPayment"
+         WHERE "createdByUserId" = $3 AND LOWER(COALESCE("paymentType", '')) IN ('cc', 'jazzcash', 'online')
+           AND "receivedAt" BETWEEN $1::timestamp AND $2::timestamp
+        UNION ALL
+        SELECT LOWER("paymentType"), COALESCE(amount, 0)::numeric
+          FROM "ClinicOpdBalancePayment"
+         WHERE "createdByUserId" = $3 AND LOWER(COALESCE("paymentType", '')) IN ('cc', 'jazzcash', 'online')
+           AND "receivedAt" BETWEEN $1::timestamp AND $2::timestamp
+      ) n WHERE amt > 0 GROUP BY mode`, from, to, uid);
+    const nonCash = Object.fromEntries(['cc', 'jazzcash', 'online'].map((k) => {
+      const r = nonCashRows.find((x) => x.mode === k);
+      return [k, { amount: Number(r?.total || 0), count: Number(r?.count || 0) }];
+    }));
+
+    // Slip serial range — the first and last receipt (by time) this cashier
+    // took in the window, over all five sources, so the print can show
+    // "worked from slip # X to slip # Y" like the paper sheet.
+    return {
+      totalCash, slipCount, cashBreakdown,
+      firstSlipSerial: firstRow?.[0]?.no || null,
+      firstSlipTime: firstRow?.[0]?.at || null,
+      lastSlipSerial: lastRow?.[0]?.no || null,
+      lastSlipTime: lastRow?.[0]?.at || null,
+      draftPaymentsTotal,
+      drafts: drafts.map((d) => ({
+        id: d.id, amount: Number(d.amount), payeeName: d.payeeName,
+        particulars: d.particulars, mainGlName: d.mainGlName,
+      })),
+      nonCash,
+      netCash: totalCash - draftPaymentsTotal,
+    };
+  };
+  const hasActivity = (f) => f.slipCount > 0 || f.drafts.length > 0 || Object.values(f.nonCash).some((x) => x.count > 0);
+
+  const all = await figuresFor(fromDateTime, toDateTime);
+
+  // Shift C — two parts on two pages (owner, 2026-12-10). The night shift
+  // runs past the 08:00 business-day change (e.g. Baqar 9:00 PM → 9:00 AM),
+  // so its handover after 08:00 prints one page for up to 7:59:59 AM (the
+  // previous business day) and one from 8:00 AM. Still one handover, one
+  // save, one note count. "Shift C" = the shift that is on at 07:59 (Clinic
+  // → Parameters → Shift); it applies only when this cashier took money or
+  // made an expense in that shift before 08:00 and again from 08:00.
+  let parts = null;
+  const dayStartAt = new Date(`${businessDate}T08:00:00+05:00`);
+  const windowFromAt = lastHandover ? new Date(lastHandover.createdAt.getTime() + 1) : dayStartAt;
+  if (windowFromAt < dayStartAt && windowEnd >= dayStartAt) {
+    const shifts = await prisma.clinicShift.findMany({ orderBy: { id: 'asc' } });
+    const night = shifts.find((x) => shiftCovers('07:59', x.fromTime, x.toTime));
+    if (night) {
+      const prevDate = new Date(new Date(`${businessDate}T12:00:00+05:00`).getTime() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const nightStartAt = new Date(`${night.fromTime > '07:59' ? prevDate : businessDate}T${night.fromTime}:00+05:00`);
+      const utc = (d) => d.toISOString().replace('T', ' ').replace('Z', '');
+      // Part 1 ends a microsecond before 08:00 — nothing falls between.
+      const cut = `${utc(new Date(dayStartAt.getTime() - 1))}999`;
+      const nightFrom = utc(windowFromAt > nightStartAt ? windowFromAt : nightStartAt);
+      const [p1, p2, inNight] = await Promise.all([
+        figuresFor(fromDateTime, cut),
+        figuresFor(utc(dayStartAt), toDateTime),
+        figuresFor(nightFrom, cut),
+      ]);
+      if (hasActivity(inNight) && hasActivity(p2)) {
+        parts = [
+          { part: 1, shiftName: night.name, businessDate: prevDate, to: new Date(dayStartAt.getTime() - 1), ...p1 },
+          { part: 2, shiftName: night.name, businessDate, from: dayStartAt, ...p2 },
+        ];
+      }
+    }
+  }
 
   return {
     businessDate,
     windowEnd,
-    nonCash,
-    opening,
+    nonCash: all.nonCash,
     assets,
-    totalCash, slipCount, cashBreakdown, unattributedCash,
-    firstSlipSerial, firstSlipTime, lastSlipSerial, lastSlipTime,
-    draftPaymentsTotal,
-    drafts: drafts.map((d) => ({
-      id: d.id, amount: Number(d.amount), payeeName: d.payeeName,
-      particulars: d.particulars, mainGlName: d.mainGlName,
-    })),
-    netCash: totalCash - draftPaymentsTotal,
+    totalCash: all.totalCash, slipCount: all.slipCount, cashBreakdown: all.cashBreakdown, unattributedCash,
+    firstSlipSerial: all.firstSlipSerial, firstSlipTime: all.firstSlipTime, lastSlipSerial: all.lastSlipSerial, lastSlipTime: all.lastSlipTime,
+    draftPaymentsTotal: all.draftPaymentsTotal,
+    drafts: all.drafts,
+    netCash: all.netCash,
+    parts,
   };
 }
 
@@ -14101,7 +14123,7 @@ async function getHandoverStatusToday(userId) {
   return { businessDate, done: !!existing, handover: existing || null };
 }
 
-async function createHandover({ fromUserId, fromUserName, assetToUserId, assetToUserName, cashToUserId, cashToUserName, pettyCash, assets, totalCash, cashBreakdown, draftPaymentsTotal, drafts, otherExpense, otherExpenses, denominations, slipCount, firstSlipSerial, firstSlipTime, lastSlipSerial, lastSlipTime, netCash, notes, closingParchiyan }) {
+async function createHandover({ fromUserId, fromUserName, assetToUserId, assetToUserName, cashToUserId, cashToUserName, pettyCash, assets, totalCash, cashBreakdown, draftPaymentsTotal, drafts, otherExpense, otherExpenses, denominations, slipCount, firstSlipSerial, firstSlipTime, lastSlipSerial, lastSlipTime, netCash, notes, temporarySlips }) {
   // Other expenses one by one (owner, 2026-12-04): each needs a name and an
   // amount; the saved Other Expense is their total.
   let otherList = null;
@@ -14153,25 +14175,28 @@ async function createHandover({ fromUserId, fromUserName, assetToUserId, assetTo
   lastSlipTime = now.lastSlipTime;
   netCash = Math.round((now.netCash - otherNum) * 100) / 100;
 
-  // Opening Balance first (owner, 2026-12-09): no handover without the cash
-  // and parchiyan taken over at the start of the shift. Parchiyan still held
-  // now can't be more than taken over (a new expense goes in Other Expense);
-  // a settled chit is its amount back in cash. The drawer should then have
-  // opening cash + opening parchiyan − parchiyan now + Net Cash.
-  const opening = now.opening;
-  if (!opening) throw Object.assign(new Error('Pehle Opening Balance (Cash + Parchiyan) save karein'), { status: 400 });
-  const parchiyanNow = closingParchiyan === '' || closingParchiyan == null ? opening.openingParchiyan : Number(closingParchiyan);
-  if (!Number.isFinite(parchiyanNow) || parchiyanNow < 0) throw Object.assign(new Error('Parchiyan (abhi) ki raqam sahi likhein'), { status: 400 });
-  if (parchiyanNow - opening.openingParchiyan > 0.005) {
-    throw Object.assign(new Error(`Parchiyan Opening (Rs ${opening.openingParchiyan.toLocaleString('en-PK')}) se zyada nahi ho sakti — naya kharcha Other Expense mein likhein`), { status: 400 });
+  // Petty Cash (owner, 2026-12-10): the shift's opening cash + parchiyan
+  // (migration 098) were removed — the amount the next cashier takes over is
+  // written in the Asset section's Petty Cash instead, and it must be filled
+  // (0 or more). It is handed over as an asset, so it isn't part of the note
+  // count; the count is checked against Net Cash. ClinicShiftOpening and the
+  // opening columns stay only for the handovers saved with them.
+  const petty = Number(pettyCash);
+  if (pettyCash === '' || pettyCash == null || !Number.isFinite(petty) || petty < 0) {
+    throw Object.assign(new Error('Petty Cash likhein (0 ya zyada)'), { status: 400 });
   }
-  const expectedCash = Math.round((opening.openingCash + opening.openingParchiyan - parchiyanNow + netCash) * 100) / 100;
+  const expectedCash = netCash;
+  // Temporary Slips (owner, 2026-12-10; migration 099): one optional amount
+  // written under Petty Cash — blank = none; not in the note count.
+  const tempSlips = temporarySlips === '' || temporarySlips == null ? null : Number(temporarySlips);
+  if (tempSlips != null && (!Number.isFinite(tempSlips) || tempSlips < 0)) {
+    throw Object.assign(new Error('Temporary Slips ki raqam sahi likhein (0 ya zyada)'), { status: 400 });
+  }
 
   // The note count is required (owner, 2026-12-09): handovers went in with no
   // count at all, so nobody could tell what cash was physically handed over.
-  // With cash in the drawer, the count must be filled; if it differs from
-  // what the drawer should have by a rupee or more (short / extra), the
-  // reason must be written.
+  // With cash to hand over, the count must be filled; if it differs from Net
+  // Cash by a rupee or more (short / extra), the reason must be written.
   const counts = Array.isArray(denominations) ? denominations : [];
   if (counts.some((d) => Number(d?.qty) < 0 || !Number.isFinite(Number(d?.qty ?? 0)))) {
     throw Object.assign(new Error('Noton ki ginti mein ghalat qty hai'), { status: 400 });
@@ -14182,46 +14207,74 @@ async function createHandover({ fromUserId, fromUserName, assetToUserId, assetTo
   }
   if (Math.abs(counted - expectedCash) >= 1 && !String(notes ?? '').trim()) {
     const diff = Math.round((counted - expectedCash) * 100) / 100;
-    throw Object.assign(new Error(`Ginti Rs ${counted.toLocaleString('en-PK')} aur drawer mein hona chahiye Rs ${expectedCash.toLocaleString('en-PK')} — Rs ${Math.abs(diff).toLocaleString('en-PK')} ${diff < 0 ? 'kami' : 'ziyada'} hai, Notes mein wajah likhein`), { status: 400 });
+    throw Object.assign(new Error(`Ginti Rs ${counted.toLocaleString('en-PK')} aur Net Cash Rs ${expectedCash.toLocaleString('en-PK')} — Rs ${Math.abs(diff).toLocaleString('en-PK')} ${diff < 0 ? 'kami' : 'ziyada'} hai, Notes mein wajah likhein`), { status: 400 });
   }
 
   const businessDate = handoverBusinessDate();
-  return prisma.$transaction(async (tx) => {
-    const saved = await tx.clinicHandover.create({
-      data: {
-        businessDate,
-        createdAt: now.windowEnd,
-        openingCash: opening.openingCash,
-        openingParchiyan: opening.openingParchiyan,
-        closingParchiyan: Math.round(parchiyanNow * 100) / 100,
-        expectedCash,
-        nonCashJson: now.nonCash,
-        fromUserId: String(fromUserId), fromUserName,
-        assetToUserId: String(assetToUserId), assetToUserName,
-        cashToUserId: String(cashToUserId), cashToUserName,
-        pettyCash: (pettyCash != null && pettyCash !== '') ? Number(pettyCash) : null,
-        assetsJson: Array.isArray(assets) ? assets : undefined,
-        totalCash: totalCash != null ? Number(totalCash) : null,
-        // The five parts of totalCash (migration 091); null on old handovers.
-        cashBreakdownJson: cashBreakdown && typeof cashBreakdown === 'object' ? cashBreakdown : undefined,
-        draftPaymentsTotal: draftPaymentsTotal != null ? Number(draftPaymentsTotal) : null,
-        draftsJson: Array.isArray(drafts) ? drafts : undefined,
-        otherExpense: (otherExpense != null && otherExpense !== '') ? Number(otherExpense) : null,
-        otherExpensesJson: otherList && otherList.length ? otherList : undefined,
-        denominationsJson: Array.isArray(denominations) ? denominations : undefined,
-        slipCount: slipCount != null ? Number(slipCount) : null,
-        firstSlipSerial: firstSlipSerial || null,
-        firstSlipTime: firstSlipTime ? new Date(firstSlipTime) : null,
-        lastSlipSerial: lastSlipSerial || null,
-        lastSlipTime: lastSlipTime ? new Date(lastSlipTime) : null,
-        netCash: netCash != null ? Number(netCash) : null,
-        notes: notes || null,
-      },
-    });
-    // This handover ends the shift: its Opening Balance is closed.
-    await tx.clinicShiftOpening.update({ where: { id: opening.id }, data: { handoverId: saved.id } });
-    return saved;
+  return prisma.clinicHandover.create({
+    data: {
+      businessDate,
+      createdAt: now.windowEnd,
+      nonCashJson: now.nonCash,
+      fromUserId: String(fromUserId), fromUserName,
+      assetToUserId: String(assetToUserId), assetToUserName,
+      cashToUserId: String(cashToUserId), cashToUserName,
+      pettyCash: Math.round(petty * 100) / 100,
+      temporarySlips: tempSlips != null ? Math.round(tempSlips * 100) / 100 : null,
+      assetsJson: Array.isArray(assets) ? assets : undefined,
+      totalCash: totalCash != null ? Number(totalCash) : null,
+      // The five parts of totalCash (migration 091); null on old handovers.
+      // Shift C's two parts ride along as `parts` (owner, 2026-12-10), so a
+      // reprint gives the same two pages.
+      cashBreakdownJson: cashBreakdown && typeof cashBreakdown === 'object' ? (now.parts ? { ...cashBreakdown, parts: now.parts } : cashBreakdown) : undefined,
+      draftPaymentsTotal: draftPaymentsTotal != null ? Number(draftPaymentsTotal) : null,
+      draftsJson: Array.isArray(drafts) ? drafts : undefined,
+      otherExpense: (otherExpense != null && otherExpense !== '') ? Number(otherExpense) : null,
+      otherExpensesJson: otherList && otherList.length ? otherList : undefined,
+      denominationsJson: Array.isArray(denominations) ? denominations : undefined,
+      slipCount: slipCount != null ? Number(slipCount) : null,
+      firstSlipSerial: firstSlipSerial || null,
+      firstSlipTime: firstSlipTime ? new Date(firstSlipTime) : null,
+      lastSlipSerial: lastSlipSerial || null,
+      lastSlipTime: lastSlipTime ? new Date(lastSlipTime) : null,
+      netCash: netCash != null ? Number(netCash) : null,
+      notes: notes || null,
+    },
   });
+}
+
+// ── Handover Report (owner, 2026-12-10) ────────────────────────────────────
+// Every handover saved in the period, whole, so the report shows each one
+// exactly as History's Print does (the owner's call the same day — the
+// first version's receipt tables were dropped). The period is business days
+// (08:00 → 08:00); User = who handed over; Shift = the shift of the
+// handover's first slip (Shift C's two-part one keeps its own), so a night
+// cashier's 9 AM handover is Shift C's, not Shift A's.
+async function getHandoverReport({ from, to, userId, shift } = {}) {
+  const isDay = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) && !Number.isNaN(new Date(`${d}T08:00:00+05:00`).getTime());
+  if (!isDay(from) || !isDay(to)) throw Object.assign(new Error('Enter valid From and To dates'), { status: 400 });
+  if (from > to) throw Object.assign(new Error('From date must be on or before To date'), { status: 400 });
+  const start = new Date(`${from}T08:00:00+05:00`);
+  const end = new Date(new Date(`${to}T08:00:00+05:00`).getTime() + 24 * 60 * 60 * 1000);
+  const wantUser = userId && userId !== 'ALL' ? String(userId) : null;
+  const wantShift = shift && shift !== 'ALL' ? String(shift) : null;
+
+  const shifts = await prisma.clinicShift.findMany({ orderBy: { id: 'asc' } });
+  const shiftOf = (d) => {
+    const pkt = new Date(new Date(d).getTime() + 5 * 60 * 60 * 1000);
+    const hhmm = `${String(pkt.getUTCHours()).padStart(2, '0')}:${String(pkt.getUTCMinutes()).padStart(2, '0')}`;
+    return shifts.find((x) => shiftCovers(hhmm, x.fromTime, x.toTime))?.name || null;
+  };
+
+  const rows = await prisma.clinicHandover.findMany({
+    where: { createdAt: { gte: start, lt: end }, ...(wantUser ? { fromUserId: wantUser } : {}) },
+    orderBy: { createdAt: 'asc' },
+  });
+  const handovers = rows
+    .map((h) => ({ ...h, shift: h.cashBreakdownJson?.parts?.[0]?.shiftName || shiftOf(h.firstSlipTime || h.createdAt) }))
+    .filter((h) => !wantShift || h.shift === wantShift);
+
+  return { period: { from, to, start, end }, filters: { userId: wantUser, shift: wantShift }, handovers };
 }
 
 // History/review list — any combination of date range and/or a specific
@@ -15028,6 +15081,7 @@ module.exports = {
   getCancelRefundHistory,
   getDoctorScheduleReport,
   getUserDateSummary,
+  getHandoverReport,
   importPanelBillingDetail,
   getPanelBillingDetails,
   getPanelBillingByAdmit,
@@ -15051,7 +15105,6 @@ module.exports = {
   updateReceptionAsset,
   deleteReceptionAsset,
   getHandoverSummary,
-  saveShiftOpening,
   getHandoverStatusToday,
   createHandover,
   listHandovers,

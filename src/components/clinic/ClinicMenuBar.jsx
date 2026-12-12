@@ -131,6 +131,7 @@ const menuItems = [
       { label: 'Appointment Register',              path: '/clinic/reports/appointment',                     perm: { sub: 'reports', tab: 'appointment' } },
       { label: 'Department wise Patients',          path: '/clinic/reports/department-patients',             perm: { sub: 'reports', tab: 'department-patients' } },
       { label: 'User by Date Summary',              path: '/clinic/reports/user-date-summary',               perm: { sub: 'reports', tab: 'user-date-summary' } },
+      { label: 'Handover Report',                   path: '/clinic/reports/handover-report',                 perm: { sub: 'reports', tab: 'handover-report' } },
       { label: 'Patients List',                     path: '/clinic/reports/patients-list',                   perm: { sub: 'reports', tab: 'patients-list' } },
       { label: 'Consultant Wise Patients',          path: '/clinic/reports/consultant-wise',                 perm: { sub: 'reports', tab: 'consultant-wise' } },
       { label: 'Death Certificate Report',          path: '/clinic/reports/death-certificate',               perm: { sub: 'reports', tab: 'death-certificate' } },
