@@ -260,15 +260,20 @@ async function deleteShift(id) {
   return prisma.clinicShift.delete({ where: { id: Number(id) } });
 }
 
-// Match a timestamp's time-of-day against configured shifts (handles a shift
-// that wraps past midnight, e.g. 22:00 -> 06:00). Returns null if no shift is
-// configured yet, or none of the configured ranges cover this time.
+// Does a shift cover this "HH:MM"? Its start minute is in, its end minute is
+// not (owner, 2026-12-10): with Shift C to 08:00 and Shift A from 08:00, a
+// slip at 08:00 is Shift A's — both used to match, and whichever row the
+// database returned first won. Handles a shift that wraps past midnight
+// (e.g. 21:00 -> 08:00). Same rule as Auto Numbering and Consultant Statement.
+const shiftCovers = (hhmm, from, to) => (from <= to ? (hhmm >= from && hhmm < to) : (hhmm >= from || hhmm < to));
+
+// Match a timestamp's time-of-day against configured shifts. Returns null if
+// no shift is configured yet, or none of the configured ranges cover this time.
 async function resolveShiftForTime(date) {
-  const shifts = await prisma.clinicShift.findMany();
+  const shifts = await prisma.clinicShift.findMany({ orderBy: { id: 'asc' } });
   if (!shifts.length) return null;
   const hhmm = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
-  const inRange = (t, from, to) => (from <= to ? (t >= from && t <= to) : (t >= from || t <= to));
-  return shifts.find(s => inRange(hhmm, s.fromTime, s.toTime)) || null;
+  return shifts.find(s => shiftCovers(hhmm, s.fromTime, s.toTime)) || null;
 }
 
 // ─── Staff Category ───────────────────────────────────────────────────────────
@@ -13603,11 +13608,10 @@ async function getUserDateSummary({ userId, date, shift, userName }) {
     where: { createdByUserId: userId, createdAt: { gte: dayStart, lte: dayEnd } },
   });
 
-  const shifts = await prisma.clinicShift.findMany();
-  const inRange = (t, from, to) => (from <= to ? (t >= from && t <= to) : (t >= from || t <= to));
+  const shifts = await prisma.clinicShift.findMany({ orderBy: { id: 'asc' } });
   const resolveShift = (dt) => {
     const hhmm = `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
-    return shifts.find(s => inRange(hhmm, s.fromTime, s.toTime))?.name || null;
+    return shifts.find(s => shiftCovers(hhmm, s.fromTime, s.toTime))?.name || null;
   };
 
   // Shift picked by id (a name is still accepted from old links) — a slip
