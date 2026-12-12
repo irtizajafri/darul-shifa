@@ -4,7 +4,7 @@ import {
   BarChart, Bar, LineChart, Line, AreaChart, Area,
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from 'recharts';
-import { RefreshCw, ChevronLeft, ChevronRight, BarChart2, TrendingUp, Activity, ArrowLeft } from 'lucide-react';
+import { RefreshCw, ChevronLeft, ChevronRight, BarChart2, TrendingUp, Activity, ArrowLeft, Maximize2, Minimize2 } from 'lucide-react';
 import useModalKeys from '../../../hooks/useModalKeys';
 import './AccountsInquiryDashboard.scss';
 import { API_BASE_URL } from '../../../config';
@@ -201,6 +201,9 @@ function VoucherHistoryModal({ date, entityType, onClose }) {
   const [clinicRevenue, setClinicRevenue] = useState(null);
   const [chequeRevenue, setChequeRevenue] = useState(null);
   const [loading, setLoading] = useState(true);
+  // Full screen on demand (owner, 2026-12-10) — the button in the header
+  // toggles it; Close stays next to it.
+  const [maximized, setMaximized] = useState(false);
 
   useModalKeys({ active: true, onEsc: onClose });
 
@@ -236,11 +239,21 @@ function VoucherHistoryModal({ date, entityType, onClose }) {
   const isEmpty = !loading && expenseVouchers.length === 0 && incomeVouchers.length === 0 && !hasClinic && !hasCheques;
 
   return (
-    <div className="aid-hist-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="aid-hist-modal" role="dialog" aria-modal="true" onClick={e => e.stopPropagation()}>
-        <div className="aid-hist-hdr">
+    <div className={`aid-hist-overlay${maximized ? ' aid-hist-overlay--max' : ''}`} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className={`aid-hist-modal${maximized ? ' aid-hist-modal--max' : ''}`} role="dialog" aria-modal="true" onClick={e => e.stopPropagation()}>
+        <div className="aid-hist-hdr" onDoubleClick={() => setMaximized(m => !m)}>
           <span>Voucher History — {fmtStmtDate(date)}</span>
-          <button className="aid-hist-close" onClick={onClose} aria-label="Close" title="Close">✕</button>
+          <div className="aid-hist-hdr-btns">
+            <button
+              className="aid-hist-close"
+              onClick={() => setMaximized(m => !m)}
+              aria-label={maximized ? 'Restore' : 'Full screen'}
+              title={maximized ? 'Restore' : 'Full screen'}
+            >
+              {maximized ? <Minimize2 size={15}/> : <Maximize2 size={15}/>}
+            </button>
+            <button className="aid-hist-close" onClick={onClose} aria-label="Close" title="Close">✕</button>
+          </div>
         </div>
         <div className="aid-hist-body">
           {loading && <div className="aid-hist-loading">Loading…</div>}
