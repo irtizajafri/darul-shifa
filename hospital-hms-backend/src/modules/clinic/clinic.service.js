@@ -13987,10 +13987,17 @@ async function getHandoverSummary(userId) {
   // migration 091) — on no cashier, but shown, never hidden.
   const noName = await prisma.$queryRawUnsafe(`SELECT COUNT(*)::int AS count, COALESCE(SUM(amt), 0) AS total FROM (${cashSourcesSql('"createdByUserId" IS NULL', { skipExcel: true })}) s WHERE amt > 0`, fromDateTime, toDateTime);
   const unattributedCash = { amount: Number(noName?.[0]?.total || 0), count: Number(noName?.[0]?.count || 0) };
-  // This cashier's still-pending Voucher Expense drafts (narrowed to each
-  // window by createdAt below).
+  // This cashier's cash Voucher Expense drafts — pending OR posted (narrowed
+  // to each window by createdAt below). The 08:00 Day Close posts the day's
+  // drafts into a voucher; counting only 'pending' ones dropped them from
+  // every handover saved after 08:00 (Shift C every day), and the cashier
+  // was asked for cash already paid out (owner, 2026-12-13). The window
+  // alone stops a draft being counted in two handovers. Cash mode only: a
+  // bank / cheque / online draft never leaves the drawer. Clinic refund
+  // drafts (Slip / Admission Refund) count here too once they carry the
+  // refunding user's id (same date).
   const draftsBroad = await prisma.accVoucherExpenseDraft.findMany({
-    where: { createdByUserId: uid, status: 'pending' },
+    where: { createdByUserId: uid, mode: { equals: 'cash', mode: 'insensitive' } },
     orderBy: { createdAt: 'asc' },
   });
 
@@ -14071,6 +14078,7 @@ async function getHandoverSummary(userId) {
       drafts: drafts.map((d) => ({
         id: d.id, amount: Number(d.amount), payeeName: d.payeeName,
         particulars: d.particulars, mainGlName: d.mainGlName,
+        clinicRefundKind: d.clinicRefundKind, clinicRefundRef: d.clinicRefundRef,
       })),
       nonCash,
       netCash: totalCash - draftPaymentsTotal,

@@ -22,6 +22,13 @@ async function actorOf(req) {
   const has = (tab) => tabs === true || (Array.isArray(tabs) && tabs.includes(tab));
   return { isSuperAdmin, name, userId, canReserve: has('reserved-numbers'), canUseReserved: has('reserved-numbers-use') };
 }
+// The logged-in user's id for a cancel / refund Pending Draft, so the
+// Cashier Handover deducts the refund from that cashier (owner, 2026-12-13).
+// Falls back to the id the screen sent.
+const draftUserIdOf = (req, sent) => {
+  const id = req.user?.id ?? sent;
+  return id != null && id !== '' ? String(id) : null;
+};
 
 // ─── Department ───────────────────────────────────────────────────────────────
 
@@ -1539,7 +1546,7 @@ async function addAdmissionDiscountRefund(req, res, next) {
         entityType, kind: 'admission', ref: data.admission.admissionNo,
         payeeName: data.admission.patientName,
         amount: Number(refundAmount),
-        voucherDate, createdByName,
+        voucherDate, createdByUserId: draftUserIdOf(req, createdByUserId), createdByName,
       });
       if (result.drafted) data.voucherDrafted = true;
       else if (result.warning) data.voucherWarning = result.warning;
@@ -2277,7 +2284,7 @@ async function cancelOpdVisit(req, res, next) {
     const result = await refundVoucherSvc.tryCreateRefundDraft({
       entityType, kind: 'slip', ref: data.serialNo,
       payeeName: data.patientName, amount: 0,
-      voucherDate, createdByName: cancelledBy, what: 'Slip cancel ho gayi',
+      voucherDate, createdByUserId: draftUserIdOf(req), createdByName: cancelledBy, what: 'Slip cancel ho gayi',
     });
     if (result.drafted) data.voucherDrafted = true;
     else if (result.warning) data.voucherWarning = result.warning;
@@ -2307,7 +2314,7 @@ async function cancelAntenatal(req, res, next) {
     const result = await refundVoucherSvc.tryCreateRefundDraft({
       entityType, kind: 'slip', ref: data.serialNo,
       payeeName: data.patientName, amount: 0,
-      voucherDate, createdByName: cancelledBy, what: 'Slip cancel ho gayi',
+      voucherDate, createdByUserId: draftUserIdOf(req), createdByName: cancelledBy, what: 'Slip cancel ho gayi',
     });
     if (result.drafted) data.voucherDrafted = true;
     else if (result.warning) data.voucherWarning = result.warning;
@@ -2347,7 +2354,7 @@ async function refundVisit(req, res, next) {
       entityType, kind: 'slip', ref: data.serialNo || '',
       payeeName: data.patientName,
       amount: Number(amount),
-      voucherDate, createdByName: refundedBy,
+      voucherDate, createdByUserId: draftUserIdOf(req), createdByName: refundedBy,
     });
     if (result.drafted) data.voucherDrafted = true;
     else if (result.warning) data.voucherWarning = result.warning;

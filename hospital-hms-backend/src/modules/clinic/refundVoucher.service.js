@@ -29,7 +29,10 @@ const todayPkt = () => new Date(Date.now() + 5 * 3600000).toISOString().slice(0,
 // Returns { drafted: true } on success, or { warning } if the
 // 'slip-admission-refund' head isn't linked to a Sub Account yet for that
 // book (List Attachments) — the refund/cancel itself is never blocked by this.
-async function tryCreateRefundDraft({ entityType, kind, ref, payeeName, amount, voucherDate, createdByName, what = 'Refund save ho gaya' }) {
+// createdByUserId = the user who did the cancel / refund (login token), so the
+// refund's cash comes off THAT cashier's handover (owner, 2026-12-13 — these
+// drafts never carried it, so no handover ever deducted a refund).
+async function tryCreateRefundDraft({ entityType, kind, ref, payeeName, amount, voucherDate, createdByUserId, createdByName, what = 'Refund save ho gaya' }) {
   try {
     const chain = await accountsService.getRefundVoucherAccountChain(entityType);
     if (!chain) {
@@ -41,7 +44,7 @@ async function tryCreateRefundDraft({ entityType, kind, ref, payeeName, amount, 
     const draft = await accountsService.saveClinicRefundDraft({
       entityType, chain, kind, ref, payeeName, amount,
       date: voucherDate ? String(voucherDate).slice(0, 10) : undefined,
-      createdByName,
+      createdByUserId, createdByName,
     });
     return { drafted: true, draftId: draft.id };
   } catch (err) {

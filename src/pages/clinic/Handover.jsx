@@ -14,7 +14,8 @@ import { useShallow } from 'zustand/react/shallow';
 
 // Cashier Handover — Asset section (Reception items reference + petty cash)
 // and Cash section (Total Cash from today's own cash slips, minus today's
-// own pending Voucher Expense drafts = Net Cash) submitted together to
+// own cash Voucher Expense / refund drafts, pending or already posted by Day
+// Close = Net Cash) submitted together to
 // whichever employee is receiving the shift. The Reception Assets list
 // itself is managed on its own separate page (Clinic → Transactions →
 // Reception Assets) — this page only ever reads/snapshots it.
@@ -366,13 +367,17 @@ export default function Handover() {
                     </div>
                   )}
                   <div className="ho-summary-row">
-                    <span>Draft Payments (General Payment)</span>
+                    <span>Draft Payments (General Payment / Refund)</span>
                     <span>− Rs {fmt2(summary?.draftPaymentsTotal)}</span>
                   </div>
                   {(summary?.drafts || []).length > 0 && (
                     <ul className="ho-draft-list">
                       {summary.drafts.map((d) => (
-                        <li key={d.id}>{d.payeeName || d.mainGlName || 'Payment'} — Rs {fmt2(d.amount)}</li>
+                        <li key={d.id}>
+                          {d.clinicRefundKind
+                            ? `${d.clinicRefundKind === 'admission' ? 'Admission' : 'Slip'} # ${d.clinicRefundRef || ''} refund${d.payeeName ? ` — ${d.payeeName}` : ''}`
+                            : (d.payeeName || d.mainGlName || 'Payment')} — Rs {fmt2(d.amount)}
+                        </li>
                       ))}
                     </ul>
                   )}
