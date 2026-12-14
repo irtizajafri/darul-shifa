@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useModuleStore } from '../../store/useModuleStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { hasAccounts } from '../../utils/permissions';
@@ -61,12 +61,26 @@ const subModules = [
 
 export default function AccountsModuleDashboard() {
   const [loading, setLoading] = useState(true);
-  const [selected, setSelected] = useState(null);
   const { setModule } = useModuleStore();
   const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
   const user = useAuthStore((s) => s.user);
   // Each book shows only with its own permission (owner, 2026-11-23).
   const visibleTypes = accountTypes.filter((a) => user?.isSuperAdmin || hasAccounts(user, a.key));
+  // The picked book (Cash GL / Corporate) lives in the address, ?book=…
+  // (owner, 2026-12-14): it was only this page's own state, so Back from
+  // Reports / Transactions came to the book choice instead of the book's
+  // menu. A book without permission shows the choice instead.
+  const bookParam = searchParams.get('book');
+  const selected = visibleTypes.some((a) => a.key === bookParam) ? bookParam : null;
+  const openBook = (key) => navigate(`/accounts-module?book=${key}`, { state: { fromBookChoice: true } });
+  // The menu's own Back = Chrome's Back (one step) when it was opened from the
+  // choice; opened any other way, go to the choice without adding a step.
+  const backToChoice = () => {
+    if (location.state?.fromBookChoice) navigate(-1);
+    else navigate('/accounts-module', { replace: true });
+  };
 
   useEffect(() => {
     setModule('accounts');
@@ -85,7 +99,7 @@ export default function AccountsModuleDashboard() {
         </div>
 
         <div className="section-header">
-          <button className="back-btn" onClick={() => setSelected(null)}>
+          <button className="back-btn" onClick={backToChoice}>
             <ArrowLeft className="w-4 h-4" />
             Back
           </button>
@@ -131,7 +145,7 @@ export default function AccountsModuleDashboard() {
           <div
             key={a.key}
             className="accounts-type-card"
-            onClick={() => setSelected(a.key)}
+            onClick={() => openBook(a.key)}
           >
             <div className="type-icon">
               <a.icon className="w-8 h-8" />
