@@ -11,6 +11,7 @@ import '../GeneralOPD.scss';
 import './ConsultantWiseFilter.scss';
 import './DepartmentDoctorPerformanceFilter.scss';
 
+import useFilterState from '../../../hooks/useFilterState';
 // Clinic → Reports → Handover Report (owner, 2026-12-10): every handover in
 // the period, each shown as History's Print gives it. Dates are hospital
 // business days (08:00 → 08:00); User = who handed over; Shift = the shift
@@ -23,10 +24,10 @@ export default function HandoverReportFilter() {
   const navigate = useNavigate();
   const { shifts, fetchShifts } = useClinicStore(useShallow((s) => ({ shifts: s.shifts, fetchShifts: s.fetchShifts })));
   const [users, setUsers] = useState([]);
-  const [from, setFrom] = useState(todayStr());
-  const [to, setTo] = useState(todayStr());
-  const [userId, setUserId] = useState('ALL');
-  const [shift, setShift] = useState('ALL');
+  const [from, setFrom] = useFilterState('from', todayStr());
+  const [to, setTo] = useFilterState('to', todayStr(), { follows: from });
+  const [userId, setUserId] = useFilterState('userId', 'ALL');
+  const [shift, setShift] = useFilterState('shift', 'ALL');
 
   useEffect(() => {
     if (shifts.length === 0) fetchShifts().catch((err) => toast.error(err?.message || 'Failed to load shifts'));

@@ -7,6 +7,7 @@ import './ConsultantWiseFilter.scss';
 import './StatusWiseAdmissionFilter.scss';
 import { API_BASE_URL } from '../../../config';
 
+import useFilterState from '../../../hooks/useFilterState';
 const API = `${API_BASE_URL}/api/clinic`;
 
 // Local date — toISOString() gave yesterday's date before 05:00 PKT. The
@@ -28,23 +29,23 @@ export default function StatusWiseAdmissionFilter() {
 
   const [doctors, setDoctors] = useState([]);
   const [surgeryTypes, setSurgeryTypes] = useState([]);
-  const [activeOnly, setActiveOnly] = useState(false);
+  const [activeOnly, setActiveOnly] = useFilterState('activeOnly', false);
 
-  const [dateFrom, setDateFrom] = useState(todayStr());
-  const [dateTo, setDateTo] = useState(todayStr());
+  const [dateFrom, setDateFrom] = useFilterState('dateFrom', todayStr());
+  const [dateTo, setDateTo] = useFilterState('dateTo', todayStr(), { follows: dateFrom });
 
-  const [admissionFrom, setAdmissionFrom] = useState('');
-  const [admissionTo, setAdmissionTo] = useState('');
+  const [admissionFrom, setAdmissionFrom] = useFilterState('admissionFrom', '');
+  const [admissionTo, setAdmissionTo] = useFilterState('admissionTo', '', { follows: admissionFrom });
 
-  const [doctorFrom, setDoctorFrom] = useState('');
-  const [doctorTo, setDoctorTo] = useState('');
+  const [doctorFrom, setDoctorFrom] = useFilterState('doctorFrom', '');
+  const [doctorTo, setDoctorTo] = useFilterState('doctorTo', '', { follows: doctorFrom });
 
-  const [surgeryFrom, setSurgeryFrom] = useState('');
-  const [surgeryTo, setSurgeryTo] = useState('');
+  const [surgeryFrom, setSurgeryFrom] = useFilterState('surgeryFrom', '');
+  const [surgeryTo, setSurgeryTo] = useFilterState('surgeryTo', '', { follows: surgeryFrom });
 
-  const [patientTypes, setPatientTypes] = useState(['private']);
-  const [admissionTypes, setAdmissionTypes] = useState(['active']);
-  const [groupMode, setGroupMode] = useState('normal'); // normal | group
+  const [patientTypes, setPatientTypes] = useFilterState('patientTypes', ['private']);
+  const [admissionTypes, setAdmissionTypes] = useFilterState('admissionTypes', ['active']);
+  const [groupMode, setGroupMode] = useFilterState('groupMode', 'normal'); // normal | group
 
   useEffect(() => {
     fetch(`${API}/doctors?minimal=true`)

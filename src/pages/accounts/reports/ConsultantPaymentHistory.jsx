@@ -9,6 +9,7 @@ import { openReportPreview } from './reportPreview';
 import VoucherSearch from '../../../components/accounts/VoucherSearch';
 import { API_BASE_URL } from '../../../config';
 
+import useFilterState from '../../../hooks/useFilterState';
 const CLINIC_API = `${API_BASE_URL}/api/clinic`;
 const ACCOUNTS_API = `${API_BASE_URL}/api/accounts`;
 
@@ -121,17 +122,17 @@ export default function ConsultantPaymentHistory() {
   const { user } = useAuthStore();
 
   const [doctors, setDoctors] = useState([]);
-  const [consultantFromId, setConsultantFromId] = useState('');
-  const [consultantToId, setConsultantToId] = useState('');
+  const [consultantFromId, setConsultantFromId] = useFilterState('consultantFromId', '');
+  const [consultantToId, setConsultantToId] = useFilterState('consultantToId', '', { follows: consultantFromId });
 
-  const [dateFrom, setDateFrom] = useState(firstOfMonth());
-  const [dateTo, setDateTo] = useState(todayStr());
-  const [voucherFrom, setVoucherFrom] = useState('');
-  const [voucherTo, setVoucherTo] = useState('');
+  const [dateFrom, setDateFrom] = useFilterState('dateFrom', firstOfMonth());
+  const [dateTo, setDateTo] = useFilterState('dateTo', todayStr(), { follows: dateFrom });
+  const [voucherFrom, setVoucherFrom] = useFilterState('voucherFrom', '');
+  const [voucherTo, setVoucherTo] = useFilterState('voucherTo', '', { follows: voucherFrom });
 
-  const [reportType, setReportType] = useState('Summary');
-  const [opdIndoor, setOpdIndoor] = useState('OPD');
-  const [paymentType, setPaymentType] = useState('Both');
+  const [reportType, setReportType] = useFilterState('reportType', 'Summary');
+  const [opdIndoor, setOpdIndoor] = useFilterState('opdIndoor', 'OPD');
+  const [paymentType, setPaymentType] = useFilterState('paymentType', 'Both');
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {

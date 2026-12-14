@@ -6,6 +6,7 @@ import './ConsultantWiseFilter.scss';
 import './WardWisePaymentDistributionFilter.scss';
 import { API_BASE_URL } from '../../../config';
 
+import useFilterState from '../../../hooks/useFilterState';
 const API = `${API_BASE_URL}/api/clinic`;
 
 const todayStr = () => new Date().toISOString().split('T')[0];
@@ -15,26 +16,26 @@ export default function WardWisePaymentDistributionFilter() {
   const navigate = useNavigate();
 
   const [wards, setWards] = useState([]);
-  const [selectedWards, setSelectedWards] = useState(new Set());
+  const [selectedWards, setSelectedWards] = useFilterState('selectedWards', new Set());
 
-  const [admissionFrom, setAdmissionFrom] = useState('');
-  const [admissionTo, setAdmissionTo] = useState('');
+  const [admissionFrom, setAdmissionFrom] = useFilterState('admissionFrom', '');
+  const [admissionTo, setAdmissionTo] = useFilterState('admissionTo', '', { follows: admissionFrom });
 
-  const [dateFrom, setDateFrom] = useState(daysAgoStr(30));
-  const [dateTo, setDateTo] = useState(todayStr());
+  const [dateFrom, setDateFrom] = useFilterState('dateFrom', daysAgoStr(30));
+  const [dateTo, setDateTo] = useFilterState('dateTo', todayStr(), { follows: dateFrom });
 
-  const [salary, setSalary] = useState('');
-  const [sharePercent, setSharePercent] = useState('');
-  const [otherAdd, setOtherAdd] = useState('');
-  const [otherLess, setOtherLess] = useState('');
+  const [salary, setSalary] = useFilterState('salary', '');
+  const [sharePercent, setSharePercent] = useFilterState('sharePercent', '');
+  const [otherAdd, setOtherAdd] = useFilterState('otherAdd', '');
+  const [otherLess, setOtherLess] = useFilterState('otherLess', '');
 
   // Patient Type (owner, 2026-12-05): this statement is the doctors' payment;
   // panel money comes from the company, so Cash is the default. Cash = every
   // file that is not panel (jazzcash / cc / complementary included).
-  const [patientType, setPatientType] = useState('cash');
+  const [patientType, setPatientType] = useFilterState('patientType', 'cash');
 
-  const [includeEmergency, setIncludeEmergency] = useState(false);
-  const [includeIndoor, setIncludeIndoor] = useState(false);
+  const [includeEmergency, setIncludeEmergency] = useFilterState('includeEmergency', false);
+  const [includeIndoor, setIncludeIndoor] = useFilterState('includeIndoor', false);
 
   useEffect(() => {
     fetch(`${API}/room-categories`)

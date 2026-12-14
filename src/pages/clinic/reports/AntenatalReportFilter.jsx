@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import ClinicMenuBar from '../../../components/clinic/ClinicMenuBar';
@@ -8,6 +8,7 @@ import './ConsultantWiseFilter.scss';
 import './AntenatalReportFilter.scss';
 import { useShallow } from 'zustand/react/shallow';
 
+import useFilterState from '../../../hooks/useFilterState';
 const todayStr = () => new Date().toISOString().split('T')[0];
 
 export default function AntenatalReportFilter() {
@@ -16,10 +17,10 @@ export default function AntenatalReportFilter() {
 
   // ED Date by default (owner, 2026-10-29), same as the legacy dropdown —
   // Reg. Date is still a pick away.
-  const [dateField, setDateField] = useState('edd');
-  const [fromDate, setFromDate] = useState(todayStr());
-  const [toDate, setToDate] = useState(todayStr());
-  const [doctorId, setDoctorId] = useState('');
+  const [dateField, setDateField] = useFilterState('dateField', 'edd');
+  const [fromDate, setFromDate] = useFilterState('fromDate', todayStr());
+  const [toDate, setToDate] = useFilterState('toDate', todayStr(), { follows: fromDate });
+  const [doctorId, setDoctorId] = useFilterState('doctorId', '');
 
   useEffect(() => {
     if (doctors.length === 0) fetchDoctors().catch((err) => toast.error(err?.message || 'Failed to load doctors'));

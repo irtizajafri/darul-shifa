@@ -10,6 +10,7 @@ import { confirmDialog } from '../../../components/ui/ConfirmDialog';
 import './PatientsListFilter.scss';
 import API_BASE_URL from '../../../config';
 
+import useFilterState from '../../../hooks/useFilterState';
 const API = `${API_BASE_URL}/api/clinic`;
 
 const todayStr    = () => new Date().toISOString().split('T')[0];
@@ -129,12 +130,12 @@ export default function PatientsListFilter() {
   const navigate     = useNavigate();
   const fileInputRef = useRef(null);
 
-  const [fromDate,  setFromDate]  = useState(todayStr());
-  const [toDate,    setToDate]    = useState(tomorrowStr());
-  const [fromTime,  setFromTime]  = useState('08:00:00');
-  const [toTime,    setToTime]    = useState('07:59:59');
-  const [types,     setTypes]     = useState([]);
-  const [groupBy,   setGroupBy]   = useState('without_users');
+  const [fromDate, setFromDate]  = useFilterState('fromDate', todayStr());
+  const [toDate, setToDate]    = useFilterState('toDate', tomorrowStr(), { follows: fromDate });
+  const [fromTime, setFromTime]  = useFilterState('fromTime', '08:00:00');
+  const [toTime, setToTime]    = useFilterState('toTime', '07:59:59');
+  const [types, setTypes]     = useFilterState('types', []);
+  const [groupBy, setGroupBy]   = useFilterState('groupBy', 'without_users');
   const [uploading, setUploading] = useState(false);
 
   const toggleType = (t) =>

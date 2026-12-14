@@ -7,6 +7,7 @@ import './ConsultantWiseFilter.scss';
 import './OtRegisterFilter.scss';
 import { useShallow } from 'zustand/react/shallow';
 
+import useFilterState from '../../../hooks/useFilterState';
 const todayStr = () => new Date().toISOString().split('T')[0];
 const firstOfMonthStr = () => { const d = new Date(); d.setDate(1); return d.toISOString().split('T')[0]; };
 
@@ -87,16 +88,16 @@ export default function OtRegisterFilter() {
   const navigate = useNavigate();
   const { doctors, fetchDoctors, surgeryTypes, fetchSurgeryTypes } = useClinicStore(useShallow((s) => ({ doctors: s.doctors, fetchDoctors: s.fetchDoctors, surgeryTypes: s.surgeryTypes, fetchSurgeryTypes: s.fetchSurgeryTypes })));
 
-  const [fromDate, setFromDate] = useState(firstOfMonthStr());
-  const [toDate, setToDate] = useState(todayStr());
-  const [patientType, setPatientType] = useState('ALL');
+  const [fromDate, setFromDate] = useFilterState('fromDate', firstOfMonthStr());
+  const [toDate, setToDate] = useFilterState('toDate', todayStr(), { follows: fromDate });
+  const [patientType, setPatientType] = useFilterState('patientType', 'ALL');
 
-  const [anaesthesiologist, setAnaesthesiologist] = useState(null);
-  const [surgeon, setSurgeon] = useState(null);
-  const [tech, setTech] = useState(null);
-  const [surgeryType, setSurgeryType] = useState(null);
+  const [anaesthesiologist, setAnaesthesiologist] = useFilterState('anaesthesiologist', null);
+  const [surgeon, setSurgeon] = useFilterState('surgeon', null);
+  const [tech, setTech] = useFilterState('tech', null);
+  const [surgeryType, setSurgeryType] = useFilterState('surgeryType', null);
   // General / Spinal / Local (owner, 2026-12-12).
-  const [anaesthesiaType, setAnaesthesiaType] = useState('ALL');
+  const [anaesthesiaType, setAnaesthesiaType] = useFilterState('anaesthesiaType', 'ALL');
 
   useEffect(() => { fetchDoctors(); fetchSurgeryTypes(); }, [fetchDoctors, fetchSurgeryTypes]);
 

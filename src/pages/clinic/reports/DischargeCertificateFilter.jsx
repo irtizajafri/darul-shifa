@@ -1,16 +1,16 @@
-import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ClinicMenuBar from '../../../components/clinic/ClinicMenuBar';
 import './ConsultantWiseFilter.scss';
 import './DischargeCertificateFilter.scss';
 
+import useFilterState from '../../../hooks/useFilterState';
 const todayStr = () => new Date().toISOString().split('T')[0];
 const monthAgoStr = () => { const d = new Date(); d.setMonth(d.getMonth() - 1); return d.toISOString().split('T')[0]; };
 
 export default function DischargeCertificateFilter() {
   const navigate = useNavigate();
-  const [fromDate, setFromDate] = useState(monthAgoStr());
-  const [toDate, setToDate] = useState(todayStr());
+  const [fromDate, setFromDate] = useFilterState('fromDate', monthAgoStr());
+  const [toDate, setToDate] = useFilterState('toDate', todayStr(), { follows: fromDate });
 
   const handleView = () => navigate(`/clinic/reports/discharge-certificate/view?fromDate=${fromDate}&toDate=${toDate}`);
   const handleClose = () => navigate(-1);

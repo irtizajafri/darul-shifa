@@ -9,6 +9,7 @@ import ReportToolbar from '../../../components/reports/ReportToolbar';
 import VoucherSearch from '../../../components/accounts/VoucherSearch';
 import { API_BASE_URL } from '../../../config';
 
+import useFilterState from '../../../hooks/useFilterState';
 const API = `${API_BASE_URL}/api/accounts`;
 
 // Today in Pakistan time — toISOString() is UTC, which until 5 AM is still
@@ -238,10 +239,10 @@ export default function VoucherReprint() {
   const printBy  = user?.name || 'System';
 
   const [voucherType, setVoucherType] = useState('expense');
-  const [voucherFrom, setVoucherFrom] = useState('');
-  const [voucherTo,   setVoucherTo]   = useState('');
-  const [dateFrom,    setDateFrom]    = useState(todayStr());
-  const [dateTo,      setDateTo]      = useState(todayStr());
+  const [voucherFrom, setVoucherFrom] = useFilterState('voucherFrom', '');
+  const [voucherTo, setVoucherTo]   = useFilterState('voucherTo', '', { follows: voucherFrom });
+  const [dateFrom, setDateFrom]    = useFilterState('dateFrom', todayStr());
+  const [dateTo, setDateTo]      = useFilterState('dateTo', todayStr(), { follows: dateFrom });
   const [vouchers,    setVouchers]    = useState(null);
   const [loading,     setLoading]     = useState(false);
   const [searched,    setSearched]    = useState(false);

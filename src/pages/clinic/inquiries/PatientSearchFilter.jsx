@@ -7,6 +7,7 @@ import { API_BASE_URL } from '../../../config';
 import '../reports/ConsultantWiseFilter.scss';
 import './PatientSearch.scss';
 
+import useFilterState from '../../../hooks/useFilterState';
 // Clinic → Inquiries → Patient Search (owner, 2026-11-17), laid out like the
 // old system's screen: Patient Name, Visit Date, Phone #, Sex, Department,
 // Sub Dep. and Patient Type. OK opens the result as a report.
@@ -25,7 +26,7 @@ const blank = () => ({
 
 export default function PatientSearchFilter() {
   const navigate = useNavigate();
-  const [f, setF] = useState(blank);
+  const [f, setF] = useFilterState('f', blank);
   const [departments, setDepartments] = useState([]);
   const [subDepartments, setSubDepartments] = useState([]);
 
@@ -35,7 +36,9 @@ export default function PatientSearchFilter() {
       .catch((e) => toast.error(e?.message || 'Departments did not load'));
   }, []);
 
-  const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
+  // The To date takes the From date whenever From is picked (owner,
+  // 2026-12-14); it can still be changed after.
+  const set = (k, v) => setF((x) => ({ ...x, [k]: v, ...(k === 'fromDate' ? { toDate: v } : {}) }));
   const subOptions = useMemo(
     () => subDepartments.filter((s) => !f.departmentId || String(s.departmentId ?? s.department?.id) === String(f.departmentId)),
     [subDepartments, f.departmentId],

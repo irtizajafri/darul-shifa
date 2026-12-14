@@ -1,17 +1,17 @@
-import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ClinicMenuBar from '../../../components/clinic/ClinicMenuBar';
 import './ConsultantWiseFilter.scss';
 
+import useFilterState from '../../../hooks/useFilterState';
 // Filter screen for Admission Status Change Report (wiped-out admissions).
 // The backend endpoint takes no params, so these filter the fetched rows on
 // the View page: Wiped Out date range (blank = all) + text search.
 export default function AdmissionStatusChangeFilter() {
   const navigate = useNavigate();
 
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
-  const [search, setSearch] = useState('');
+  const [fromDate, setFromDate] = useFilterState('fromDate', '');
+  const [toDate, setToDate] = useFilterState('toDate', '', { follows: fromDate });
+  const [search, setSearch] = useFilterState('search', '');
 
   const handlePreview = () => {
     const params = new URLSearchParams({ fromDate, toDate, search: search.trim() });

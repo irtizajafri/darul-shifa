@@ -6,6 +6,7 @@ import './PatientDocumentsReport.scss';
 import { useShallow } from 'zustand/react/shallow';
 import { API_BASE_URL } from '../../../config';
 
+import useFilterState from '../../../hooks/useFilterState';
 const FILES_BASE = `${API_BASE_URL}/uploads/`;
 
 function fmtDateTime(d) {
@@ -21,8 +22,8 @@ function fmtDateTime(d) {
 export default function PatientDocumentsReport() {
   const { documentTypes, fetchDocumentTypes, fetchPatientDocumentsReport } = useClinicStore(useShallow((s) => ({ documentTypes: s.documentTypes, fetchDocumentTypes: s.fetchDocumentTypes, fetchPatientDocumentsReport: s.fetchPatientDocumentsReport })));
 
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
+  const [dateFrom, setDateFrom] = useFilterState('dateFrom', '');
+  const [dateTo, setDateTo] = useFilterState('dateTo', '', { follows: dateFrom });
   const [q, setQ] = useState('');
   const [documentTypeId, setDocumentTypeId] = useState('');
   const [rows, setRows] = useState([]);

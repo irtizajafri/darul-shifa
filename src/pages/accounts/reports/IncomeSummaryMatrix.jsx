@@ -8,6 +8,7 @@ import { openPrintWindow } from '../../../utils/printRelay';
 import { openReportPreview } from './reportPreview';
 import { API_BASE_URL } from '../../../config';
 
+import useFilterState from '../../../hooks/useFilterState';
 const API = `${API_BASE_URL}/api/accounts`;
 
 const todayStr = () => new Date().toISOString().slice(0, 10);
@@ -127,10 +128,10 @@ export default function IncomeSummaryMatrix() {
   const navigate = useNavigate();
 
   const [categories, setCategories] = useState([]);
-  const [categoryFromId, setCategoryFromId] = useState('');
-  const [categoryToId, setCategoryToId] = useState('');
-  const [dateFrom, setDateFrom] = useState(firstOfMonth());
-  const [dateTo, setDateTo] = useState(todayStr());
+  const [categoryFromId, setCategoryFromId] = useFilterState('categoryFromId', '');
+  const [categoryToId, setCategoryToId] = useFilterState('categoryToId', '', { follows: categoryFromId });
+  const [dateFrom, setDateFrom] = useFilterState('dateFrom', firstOfMonth());
+  const [dateTo, setDateTo] = useFilterState('dateTo', todayStr(), { follows: dateFrom });
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef(null);

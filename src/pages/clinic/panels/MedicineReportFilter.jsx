@@ -13,6 +13,7 @@ import './MedicineReport.scss';
 import { useShallow } from 'zustand/react/shallow';
 import { buildStoreOptions } from './medicineStoreOptions';
 
+import useFilterState from '../../../hooks/useFilterState';
 // Radio + caption in the dark-red label column (wider than .cwf-lbl's 80px).
 const RADIO_LBL = { width: 120, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 4, cursor: 'pointer' };
 const ICON_BTN = { minWidth: 0, padding: '3px 7px', display: 'inline-flex', alignItems: 'center' };
@@ -33,19 +34,19 @@ export default function MedicineReportFilter() {
   const navigate = useNavigate();
   const { panelCompanies, fetchPanelCompanies, pharmacyStores, fetchPharmacyStores } = useClinicStore(useShallow((s) => ({ panelCompanies: s.panelCompanies, fetchPanelCompanies: s.fetchPanelCompanies, pharmacyStores: s.pharmacyStores, fetchPharmacyStores: s.fetchPharmacyStores })));
 
-  const [scopeMode, setScopeMode] = useState('date'); // 'admission' | 'date' | 'opd'
-  const [admissionNo, setAdmissionNo] = useState('');
-  const [slipNo, setSlipNo] = useState('');
-  const [dateType, setDateType] = useState('discharge'); // 'admission' | 'discharge'
-  const [fromDate, setFromDate] = useState(todayIso());
-  const [toDate, setToDate] = useState(todayIso());
+  const [scopeMode, setScopeMode] = useFilterState('scopeMode', 'date'); // 'admission' | 'date' | 'opd'
+  const [admissionNo, setAdmissionNo] = useFilterState('admissionNo', '');
+  const [slipNo, setSlipNo] = useFilterState('slipNo', '');
+  const [dateType, setDateType] = useFilterState('dateType', 'discharge'); // 'admission' | 'discharge'
+  const [fromDate, setFromDate] = useFilterState('fromDate', todayIso());
+  const [toDate, setToDate] = useFilterState('toDate', todayIso(), { follows: fromDate });
 
-  const [companyId, setCompanyId] = useState('');
+  const [companyId, setCompanyId] = useFilterState('companyId', '');
   const [showCompanyPicker, setShowCompanyPicker] = useState(false);
 
-  const [viewMode, setViewMode] = useState('details'); // 'details' | 'summary'
+  const [viewMode, setViewMode] = useFilterState('viewMode', 'details'); // 'details' | 'summary'
   // Medical Store (Parameters > Pharmacy Stores) — 'ALL' | 'hospital' | store id.
-  const [storeFilter, setStoreFilter] = useState('ALL');
+  const [storeFilter, setStoreFilter] = useFilterState('storeFilter', 'ALL');
 
   const [showImport, setShowImport] = useState(false);
 

@@ -11,6 +11,7 @@ import { useShallow } from 'zustand/react/shallow';
 
 import { todayStr, firstOfMonthStr } from './reportDates';
 
+import useFilterState from '../../../hooks/useFilterState';
 // ── Doctor Lookup Modal — search by name/code, select fills the code field ──
 function DoctorLookupModal({ doctors, onSelect, onClose }) {
   const [q, setQ] = useState('');
@@ -51,12 +52,12 @@ export default function DepartmentDoctorPerformanceFilter({ title = 'Departmenta
   const navigate = useNavigate();
   const { doctors, fetchDoctors } = useClinicStore(useShallow((s) => ({ doctors: s.doctors, fetchDoctors: s.fetchDoctors })));
 
-  const [fromDate, setFromDate] = useState(firstOfMonthStr());
-  const [toDate, setToDate] = useState(todayStr());
-  const [fromDoctorCode, setFromDoctorCode] = useState('');
-  const [toDoctorCode, setToDoctorCode] = useState('');
-  const [activeOnly, setActiveOnly] = useState(false);
-  const [reportType, setReportType] = useState('summary');
+  const [fromDate, setFromDate] = useFilterState('fromDate', firstOfMonthStr());
+  const [toDate, setToDate] = useFilterState('toDate', todayStr(), { follows: fromDate });
+  const [fromDoctorCode, setFromDoctorCode] = useFilterState('fromDoctorCode', '');
+  const [toDoctorCode, setToDoctorCode] = useFilterState('toDoctorCode', '', { follows: fromDoctorCode });
+  const [activeOnly, setActiveOnly] = useFilterState('activeOnly', false);
+  const [reportType, setReportType] = useFilterState('reportType', 'summary');
   const [lookupTarget, setLookupTarget] = useState(null); // 'from' | 'to' | null
 
   useEffect(() => { if (doctors.length === 0) fetchDoctors().catch(() => {}); }, []);

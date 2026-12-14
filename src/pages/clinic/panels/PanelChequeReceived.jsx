@@ -9,6 +9,7 @@ import { useAllBanks } from '../../accounts/bankRecon/bankReconUtils';
 import './PanelChequeReceived.scss';
 import { useShallow } from 'zustand/react/shallow';
 
+import useFilterState from '../../../hooks/useFilterState';
 const todayIso = () => new Date().toISOString().slice(0, 10);
 const firstOfMonthIso = () => { const d = new Date(); d.setDate(1); return d.toISOString().slice(0, 10); };
 const fmt = (n) => Number(n || 0).toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -54,8 +55,8 @@ function sumRows(rows) {
 // that Billing Month).
 export default function PanelChequeReceived() {
   const { fetchPanelChequeSummary } = useClinicStore(useShallow((s) => ({ fetchPanelChequeSummary: s.fetchPanelChequeSummary })));
-  const [fromDate, setFromDate] = useState(firstOfMonthIso());
-  const [toDate, setToDate] = useState(todayIso());
+  const [fromDate, setFromDate] = useFilterState('fromDate', firstOfMonthIso());
+  const [toDate, setToDate] = useFilterState('toDate', todayIso(), { follows: fromDate });
   const [monthRows, setMonthRows] = useState([]);
   const [companyRows, setCompanyRows] = useState([]);
   const [searched, setSearched] = useState(false);

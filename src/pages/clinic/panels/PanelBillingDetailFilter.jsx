@@ -9,6 +9,7 @@ import '../reports/ConsultantWiseFilter.scss';
 import './PanelBillingDetailReport.scss';
 import { API_BASE_URL } from '../../../config';
 
+import useFilterState from '../../../hooks/useFilterState';
 const API = `${API_BASE_URL}/api/clinic`;
 
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -27,11 +28,11 @@ export default function PanelBillingDetailFilter() {
   const [companies, setCompanies] = useState([]);
   const [employees, setEmployees] = useState([]);
   const [doctors, setDoctors] = useState([]);
-  const [companyId, setCompanyId] = useState('ALL');
-  const [employeeId, setEmployeeId] = useState('ALL');
-  const [consultantId, setConsultantId] = useState('ALL');
-  const [fromDate, setFromDate] = useState(monthStartIso());
-  const [toDate, setToDate] = useState(monthEndIso());
+  const [companyId, setCompanyId] = useFilterState('companyId', 'ALL');
+  const [employeeId, setEmployeeId] = useFilterState('employeeId', 'ALL');
+  const [consultantId, setConsultantId] = useFilterState('consultantId', 'ALL');
+  const [fromDate, setFromDate] = useFilterState('fromDate', monthStartIso());
+  const [toDate, setToDate] = useFilterState('toDate', monthEndIso(), { follows: fromDate });
   const [uploading, setUploading] = useState(false);
 
   const loadCompanies = () => fetch(`${API}/panel-companies`).then((r) => r.json()).then((j) => setCompanies(j.data || [])).catch((err) => toast.error(err?.message || 'Failed to load panel companies'));

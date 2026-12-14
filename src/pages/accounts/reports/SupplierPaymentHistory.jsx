@@ -9,6 +9,7 @@ import { openReportPreview } from './reportPreview';
 import VoucherSearch from '../../../components/accounts/VoucherSearch';
 import { API_BASE_URL } from '../../../config';
 
+import useFilterState from '../../../hooks/useFilterState';
 const INVENTORY_API = `${API_BASE_URL}/api/inventory`;
 const ACCOUNTS_API = `${API_BASE_URL}/api/accounts`;
 
@@ -121,16 +122,16 @@ export default function SupplierPaymentHistory() {
   const { user } = useAuthStore();
 
   const [suppliers, setSuppliers] = useState([]);
-  const [supplierFromId, setSupplierFromId] = useState('');
-  const [supplierToId, setSupplierToId] = useState('');
+  const [supplierFromId, setSupplierFromId] = useFilterState('supplierFromId', '');
+  const [supplierToId, setSupplierToId] = useFilterState('supplierToId', '', { follows: supplierFromId });
 
-  const [dateFrom, setDateFrom] = useState(firstOfMonth());
-  const [dateTo, setDateTo] = useState(todayStr());
-  const [voucherFrom, setVoucherFrom] = useState('');
-  const [voucherTo, setVoucherTo] = useState('');
+  const [dateFrom, setDateFrom] = useFilterState('dateFrom', firstOfMonth());
+  const [dateTo, setDateTo] = useFilterState('dateTo', todayStr(), { follows: dateFrom });
+  const [voucherFrom, setVoucherFrom] = useFilterState('voucherFrom', '');
+  const [voucherTo, setVoucherTo] = useFilterState('voucherTo', '', { follows: voucherFrom });
 
-  const [reportType, setReportType] = useState('Summary');
-  const [paymentType, setPaymentType] = useState('Both');
+  const [reportType, setReportType] = useFilterState('reportType', 'Summary');
+  const [paymentType, setPaymentType] = useFilterState('paymentType', 'Both');
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {

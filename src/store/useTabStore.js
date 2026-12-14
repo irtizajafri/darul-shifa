@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { LayoutDashboard } from 'lucide-react';
 import { useModuleStore } from './useModuleStore';
 import { setAddress } from '../utils/browserHistory';
+import { forgetTabFilters } from '../hooks/useFilterState';
 
 let tabCounter = 1;
 
@@ -119,6 +120,7 @@ export const useTabStore = create((set, get) => ({
     if (tabs.length === 1) return null;
     const idx = tabs.findIndex((t) => t.id === tabId);
     const newTabs = tabs.filter((t) => t.id !== tabId);
+    forgetTabFilters(tabId);
     const nextNavigateFns = { ...navigateFns };
     delete nextNavigateFns[tabId];
     const nextTabPaths = { ...tabPaths };

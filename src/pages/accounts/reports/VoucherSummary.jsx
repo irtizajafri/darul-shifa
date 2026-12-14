@@ -10,6 +10,7 @@ import VoucherSearch from '../../../components/accounts/VoucherSearch';
 import './VoucherReprint.scss';
 import { API_BASE_URL } from '../../../config';
 
+import useFilterState from '../../../hooks/useFilterState';
 const ACCOUNTS_API  = `${API_BASE_URL}/api/accounts`;
 const INVENTORY_API = `${API_BASE_URL}/api/inventory`;
 
@@ -302,7 +303,7 @@ export default function VoucherSummary() {
   const navigate = useNavigate();
   const { user }  = useAuthStore();
 
-  const [filters, setFilters] = useState({
+  const [filters, setFilters] = useFilterState('filters', {
     voucherFrom:   '',
     voucherTo:     '',
     supplierId:    '',
@@ -324,7 +325,10 @@ export default function VoucherSummary() {
     }).catch((err) => toast.error(err?.message || 'Failed to load filter options'));
   }, [entityType]);
 
-  const upd = (k) => (e) => setFilters((f) => ({ ...f, [k]: e.target.value }));
+  // A To takes its From whenever the From is changed (owner, 2026-12-14);
+  // it can still be changed after.
+  const FROM_TO = { voucherFrom: 'voucherTo', dateFrom: 'dateTo' };
+  const upd = (k) => (e) => setFilters((f) => ({ ...f, [k]: e.target.value, ...(FROM_TO[k] ? { [FROM_TO[k]]: e.target.value } : {}) }));
 
   const handlePrint = async () => {
     setLoading(true);

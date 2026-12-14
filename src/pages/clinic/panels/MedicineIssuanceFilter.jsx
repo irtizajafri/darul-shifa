@@ -10,6 +10,7 @@ import '../reports/ConsultantWiseFilter.scss';
 import { useShallow } from 'zustand/react/shallow';
 import { buildStoreOptions } from './medicineStoreOptions';
 
+import useFilterState from '../../../hooks/useFilterState';
 // Radio + caption in the dark-red label column (wider than .cwf-lbl's 80px).
 const RADIO_LBL = { width: 120, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 4, cursor: 'pointer' };
 
@@ -25,14 +26,14 @@ export default function MedicineIssuanceFilter() {
   const navigate = useNavigate();
   const { pharmacyStores, fetchPharmacyStores } = useClinicStore(useShallow((s) => ({ pharmacyStores: s.pharmacyStores, fetchPharmacyStores: s.fetchPharmacyStores })));
 
-  const [scopeMode, setScopeMode] = useState('date'); // 'admission' | 'date'
-  const [admissionNo, setAdmissionNo] = useState('');
-  const [dateType, setDateType] = useState('medicine'); // 'admission' | 'discharge' | 'medicine'
-  const [fromDate, setFromDate] = useState(todayIso());
-  const [toDate, setToDate] = useState(todayIso());
+  const [scopeMode, setScopeMode] = useFilterState('scopeMode', 'date'); // 'admission' | 'date'
+  const [admissionNo, setAdmissionNo] = useFilterState('admissionNo', '');
+  const [dateType, setDateType] = useFilterState('dateType', 'medicine'); // 'admission' | 'discharge' | 'medicine'
+  const [fromDate, setFromDate] = useFilterState('fromDate', todayIso());
+  const [toDate, setToDate] = useFilterState('toDate', todayIso(), { follows: fromDate });
 
-  const [storeFilter, setStoreFilter] = useState('ALL'); // 'ALL' | 'hospital' | store id
-  const [viewMode, setViewMode] = useState('details'); // 'details' | 'summary'
+  const [storeFilter, setStoreFilter] = useFilterState('storeFilter', 'ALL'); // 'ALL' | 'hospital' | store id
+  const [viewMode, setViewMode] = useFilterState('viewMode', 'details'); // 'details' | 'summary'
 
   const [showImport, setShowImport] = useState(false);
 

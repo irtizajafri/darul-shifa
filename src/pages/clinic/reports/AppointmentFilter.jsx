@@ -1,8 +1,8 @@
-import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ClinicMenuBar from '../../../components/clinic/ClinicMenuBar';
 import './ConsultantWiseFilter.scss';
 
+import useFilterState from '../../../hooks/useFilterState';
 const todayStr = () => new Date().toISOString().split('T')[0];
 
 const DATE_TYPES = [
@@ -13,8 +13,8 @@ const DATE_TYPES = [
 
 export default function AppointmentFilter() {
   const navigate = useNavigate();
-  const [dateType, setDateType] = useState('lastVisit');
-  const [date, setDate] = useState(todayStr());
+  const [dateType, setDateType] = useFilterState('dateType', 'lastVisit');
+  const [date, setDate] = useFilterState('date', todayStr());
 
   const handleOk = () => {
     const params = new URLSearchParams({ dateType, date });

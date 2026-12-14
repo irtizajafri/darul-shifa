@@ -8,6 +8,7 @@ import './DepartmentDoctorPerformanceFilter.scss';
 import { useShallow } from 'zustand/react/shallow';
 import { DEPARTMENTS, canonicalDept } from './departmentNames';
 
+import useFilterState from '../../../hooks/useFilterState';
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const todayStr = () => ymd(new Date());
 const tomorrowStr = () => { const d = new Date(); d.setDate(d.getDate() + 1); return ymd(d); };
@@ -49,19 +50,19 @@ export default function DepartmentPatientsFilter() {
   const navigate = useNavigate();
   const { subDepartments, fetchSubDepartments } = useClinicStore(useShallow((s) => ({ subDepartments: s.subDepartments, fetchSubDepartments: s.fetchSubDepartments })));
 
-  const [fromDate, setFromDate] = useState(firstOfMonthStr());
+  const [fromDate, setFromDate] = useFilterState('fromDate', firstOfMonthStr());
   // To = tomorrow 07:59, so today's business day (08:00 → 07:59) is in —
   // with To = today the range stopped at this morning 07:59 (owner, 2026-10-29).
-  const [toDate, setToDate] = useState(tomorrowStr());
-  const [fromTime, setFromTime] = useState('08:00');
-  const [toTime, setToTime] = useState('07:59');
-  const [fromDept, setFromDept] = useState('');
-  const [toDept, setToDept] = useState('');
-  const [fromSubDept, setFromSubDept] = useState('');
-  const [toSubDept, setToSubDept] = useState('');
-  const [types, setTypes] = useState([]);
-  const [todaysAll, setTodaysAll] = useState(false);
-  const [reportType, setReportType] = useState('detail');
+  const [toDate, setToDate] = useFilterState('toDate', tomorrowStr(), { follows: fromDate });
+  const [fromTime, setFromTime] = useFilterState('fromTime', '08:00');
+  const [toTime, setToTime] = useFilterState('toTime', '07:59');
+  const [fromDept, setFromDept] = useFilterState('fromDept', '');
+  const [toDept, setToDept] = useFilterState('toDept', '', { follows: fromDept });
+  const [fromSubDept, setFromSubDept] = useFilterState('fromSubDept', '');
+  const [toSubDept, setToSubDept] = useFilterState('toSubDept', '', { follows: fromSubDept });
+  const [types, setTypes] = useFilterState('types', []);
+  const [todaysAll, setTodaysAll] = useFilterState('todaysAll', false);
+  const [reportType, setReportType] = useFilterState('reportType', 'detail');
   const [lookup, setLookup] = useState(null); // 'fromDept' | 'toDept' | 'fromSubDept' | 'toSubDept' | null
 
   useEffect(() => { if (subDepartments.length === 0) fetchSubDepartments().catch(() => {}); }, []);

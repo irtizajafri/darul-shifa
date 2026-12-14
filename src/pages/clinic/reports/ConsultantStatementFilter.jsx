@@ -7,6 +7,7 @@ import './ConsultantStatementFilter.scss';
 import { todayStr, tomorrowStr } from './reportDates';
 import { API_BASE_URL } from '../../../config';
 
+import useFilterState from '../../../hooks/useFilterState';
 const API = `${API_BASE_URL}/api/clinic`;
 
 
@@ -14,13 +15,13 @@ export default function ConsultantStatementFilter() {
   const navigate = useNavigate();
 
   const [doctors,    setDoctors]    = useState([]);
-  const [consultant, setConsultant] = useState('');
-  const [activeOnly, setActiveOnly] = useState(false);
-  const [fromDate,   setFromDate]   = useState(todayStr());
-  const [toDate,     setToDate]     = useState(tomorrowStr());
-  const [fromTime,   setFromTime]   = useState('08:00');
-  const [toTime,     setToTime]     = useState('07:59');
-  const [shift,      setShift]      = useState('ALL');
+  const [consultant, setConsultant] = useFilterState('consultant', '');
+  const [activeOnly, setActiveOnly] = useFilterState('activeOnly', false);
+  const [fromDate, setFromDate]   = useFilterState('fromDate', todayStr());
+  const [toDate, setToDate]     = useFilterState('toDate', tomorrowStr(), { follows: fromDate });
+  const [fromTime, setFromTime]   = useFilterState('fromTime', '08:00');
+  const [toTime, setToTime]     = useFilterState('toTime', '07:59');
+  const [shift, setShift]      = useFilterState('shift', 'ALL');
   // The configured shifts (Parameters > Shift) — the list used to be a fixed
   // Morning / Evening / Night that matched nothing (owner, 2026-10-29).
   const [shifts,     setShifts]     = useState([]);
@@ -39,10 +40,12 @@ export default function ConsultantStatementFilter() {
         const list = (j.data || [])
           .filter(d => !activeOnly || d.status === 'active');
         setDoctors(list);
-        if (list.length) setConsultant(String(list[0].id));
+        // First doctor by default — but keep the one already picked (e.g.
+        // brought back by useFilterState after the report's Back) if listed.
+        if (list.length) setConsultant((v) => (v && list.some((d) => String(d.id) === String(v)) ? v : String(list[0].id)));
       })
       .catch((err) => toast.error(err?.message || 'Failed to load doctors'));
-  }, [activeOnly]);
+  }, [activeOnly, setConsultant]);
 
   const handleOk = () => {
     if (!consultant) return;

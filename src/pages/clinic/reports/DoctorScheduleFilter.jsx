@@ -7,6 +7,7 @@ import './ConsultantWiseFilter.scss';
 import './DoctorScheduleFilter.scss';
 import { API_BASE_URL } from '../../../config';
 
+import useFilterState from '../../../hooks/useFilterState';
 const API = `${API_BASE_URL}/api/clinic`;
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 // The From / To ranges run by code, so the lists are in code order and show
@@ -20,13 +21,13 @@ export default function DoctorScheduleFilter() {
 
   const [doctors, setDoctors] = useState([]);
   const [departments, setDepartments] = useState([]);
-  const [activeOnly, setActiveOnly] = useState(true);
+  const [activeOnly, setActiveOnly] = useFilterState('activeOnly', true);
 
-  const [doctorFrom, setDoctorFrom] = useState('');
-  const [doctorTo, setDoctorTo] = useState('');
-  const [deptFrom, setDeptFrom] = useState('');
-  const [deptTo, setDeptTo] = useState('');
-  const [day, setDay] = useState('');
+  const [doctorFrom, setDoctorFrom] = useFilterState('doctorFrom', '');
+  const [doctorTo, setDoctorTo] = useFilterState('doctorTo', '', { follows: doctorFrom });
+  const [deptFrom, setDeptFrom] = useFilterState('deptFrom', '');
+  const [deptTo, setDeptTo] = useFilterState('deptTo', '', { follows: deptFrom });
+  const [day, setDay] = useFilterState('day', '');
 
   useEffect(() => {
     fetch(`${API}/doctors?minimal=true`)

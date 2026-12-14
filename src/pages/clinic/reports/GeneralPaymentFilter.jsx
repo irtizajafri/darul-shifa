@@ -6,6 +6,7 @@ import SearchableSelect from '../../../components/ui/SearchableSelect';
 import './ConsultantWiseFilter.scss';
 import { API_BASE_URL } from '../../../config';
 
+import useFilterState from '../../../hooks/useFilterState';
 const API = `${API_BASE_URL}/api/clinic`;
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
@@ -13,9 +14,9 @@ const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0
 // (real time, before Day Close). Filters: Date range + Consultant.
 export default function GeneralPaymentFilter() {
   const navigate = useNavigate();
-  const [fromDate, setFromDate] = useState(() => ymd(new Date()));
-  const [toDate, setToDate] = useState(() => ymd(new Date()));
-  const [doctorId, setDoctorId] = useState('');
+  const [fromDate, setFromDate] = useFilterState('fromDate', () => ymd(new Date()));
+  const [toDate, setToDate] = useFilterState('toDate', () => ymd(new Date()), { follows: fromDate });
+  const [doctorId, setDoctorId] = useFilterState('doctorId', '');
   const [doctors, setDoctors] = useState([]);
 
   useEffect(() => {

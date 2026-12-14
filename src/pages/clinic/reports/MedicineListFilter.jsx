@@ -1,16 +1,16 @@
-import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ClinicMenuBar from '../../../components/clinic/ClinicMenuBar';
 import './ConsultantWiseFilter.scss';
 
+import useFilterState from '../../../hooks/useFilterState';
 // Filter screen for Medicine List. The list endpoint is always fetched with
 // status 'all', so these filter the fetched rows on the View page:
 // Status (default Active, same as before) + code/name search.
 export default function MedicineListFilter() {
   const navigate = useNavigate();
 
-  const [status, setStatus] = useState('active');
-  const [search, setSearch] = useState('');
+  const [status, setStatus] = useFilterState('status', 'active');
+  const [search, setSearch] = useFilterState('search', '');
 
   const handlePreview = () => {
     const params = new URLSearchParams({ status, search: search.trim() });

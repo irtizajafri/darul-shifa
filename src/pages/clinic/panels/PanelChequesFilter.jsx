@@ -9,6 +9,7 @@ import '../reports/ConsultantWiseFilter.scss';
 import './PanelChequesReport.scss';
 import { useShallow } from 'zustand/react/shallow';
 
+import useFilterState from '../../../hooks/useFilterState';
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
 // Panels > Reports > Panel Cheques Report — filter step (owner's report
@@ -19,13 +20,13 @@ export default function PanelChequesFilter() {
   const navigate = useNavigate();
   const { panelCompanies, fetchPanelCompanies } = useClinicStore(useShallow((s) => ({ panelCompanies: s.panelCompanies, fetchPanelCompanies: s.fetchPanelCompanies })));
 
-  const [status, setStatus] = useState('both'); // due | received | both
-  const [postDT, setPostDT] = useState(false);
-  const [fromDate, setFromDate] = useState(todayIso());
-  const [toDate, setToDate] = useState(todayIso());
-  const [companyId, setCompanyId] = useState('ALL');
-  const [summary, setSummary] = useState(true);
-  const [groupBy, setGroupBy] = useState('comp'); // comp | month | patient
+  const [status, setStatus] = useFilterState('status', 'both'); // due | received | both
+  const [postDT, setPostDT] = useFilterState('postDT', false);
+  const [fromDate, setFromDate] = useFilterState('fromDate', todayIso());
+  const [toDate, setToDate] = useFilterState('toDate', todayIso(), { follows: fromDate });
+  const [companyId, setCompanyId] = useFilterState('companyId', 'ALL');
+  const [summary, setSummary] = useFilterState('summary', true);
+  const [groupBy, setGroupBy] = useFilterState('groupBy', 'comp'); // comp | month | patient
   const [showImport, setShowImport] = useState(false);
 
   useEffect(() => { fetchPanelCompanies(); }, [fetchPanelCompanies]);

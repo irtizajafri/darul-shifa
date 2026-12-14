@@ -6,6 +6,7 @@ import toast from 'react-hot-toast';
 import { API, fmtDay, getJson, money, pktToday, printA4 } from '../bankRecon/bankReconUtils';
 import '../bankRecon/bankRecon.scss';
 
+import useFilterState from '../../../hooks/useFilterState';
 // Accounts → Reports → Slip & Admission Refund Statement (owner, 2026-11-21):
 // every refund the Clinic gave — slip refunds and admission refunds — with
 // the voucher it went out on (or "Pending" until Day Close posts it).
@@ -20,8 +21,8 @@ export default function RefundStatement() {
   const navigate = useNavigate();
   const book = entityType === 'corporate' ? 'Panel (Corporate)' : 'Cash GL';
   const today = pktToday();
-  const [from, setFrom] = useState(`${today.slice(0, 8)}01`);
-  const [to, setTo] = useState(today);
+  const [from, setFrom] = useFilterState('from', `${today.slice(0, 8)}01`);
+  const [to, setTo] = useFilterState('to', today, { follows: from });
   const [kind, setKind] = useState('all');
   const [voucher, setVoucher] = useState('all');
   const [q, setQ] = useState('');

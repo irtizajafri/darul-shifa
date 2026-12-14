@@ -7,6 +7,7 @@ import { openPrintWindow } from '../../../utils/printRelay';
 import { openReportPreview } from './reportPreview';
 import { API_BASE_URL } from '../../../config';
 
+import useFilterState from '../../../hooks/useFilterState';
 const API = `${API_BASE_URL}/api/accounts`;
 
 const todayStr = () => new Date().toISOString().slice(0, 10);
@@ -145,16 +146,16 @@ export default function GLBalanceReport() {
   const [subAccs, setSubAccs] = useState([]);   // "Account"
   const [payeeNames, setPayeeNames] = useState([]);
 
-  const [mainGlId, setMainGlId] = useState('');
-  const [subGlId, setSubGlId] = useState('');
-  const [mainAccId, setMainAccId] = useState('');
-  const [subAccId, setSubAccId] = useState('');
-  const [payeeName, setPayeeName] = useState('');
+  const [mainGlId, setMainGlId] = useFilterState('mainGlId', '');
+  const [subGlId, setSubGlId] = useFilterState('subGlId', '');
+  const [mainAccId, setMainAccId] = useFilterState('mainAccId', '');
+  const [subAccId, setSubAccId] = useFilterState('subAccId', '');
+  const [payeeName, setPayeeName] = useFilterState('payeeName', '');
 
-  const [dateFrom, setDateFrom] = useState(firstOfMonth());
-  const [dateTo, setDateTo] = useState(todayStr());
-  const [level, setLevel] = useState('Sub GL 1');
-  const [reportType, setReportType] = useState('Summary');
+  const [dateFrom, setDateFrom] = useFilterState('dateFrom', firstOfMonth());
+  const [dateTo, setDateTo] = useFilterState('dateTo', todayStr(), { follows: dateFrom });
+  const [level, setLevel] = useFilterState('level', 'Sub GL 1');
+  const [reportType, setReportType] = useFilterState('reportType', 'Summary');
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {

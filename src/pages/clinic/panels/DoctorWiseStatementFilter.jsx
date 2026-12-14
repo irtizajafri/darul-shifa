@@ -9,6 +9,7 @@ import '../reports/ConsultantWiseFilter.scss';
 import './DoctorWiseStatement.scss';
 import { useShallow } from 'zustand/react/shallow';
 
+import useFilterState from '../../../hooks/useFilterState';
 const todayIso = () => new Date().toISOString().slice(0, 10);
 // The hospital's own operating day runs 08:00:00 AM to 07:59:59 AM (next
 // day) — matches the backend's own daily "Day close" boundary, not
@@ -28,14 +29,14 @@ export default function DoctorWiseStatementFilter() {
   const navigate = useNavigate();
   const { doctors, fetchDoctors } = useClinicStore(useShallow((s) => ({ doctors: s.doctors, fetchDoctors: s.fetchDoctors })));
 
-  const [activeConsultantsOnly, setActiveConsultantsOnly] = useState(false);
-  const [doctorId, setDoctorId] = useState('');
+  const [activeConsultantsOnly, setActiveConsultantsOnly] = useFilterState('activeConsultantsOnly', false);
+  const [doctorId, setDoctorId] = useFilterState('doctorId', '');
   const [showDoctorPicker, setShowDoctorPicker] = useState(false);
 
-  const [fromDate, setFromDate] = useState(todayIso());
-  const [toDate, setToDate] = useState(todayIso());
-  const [fromTime, setFromTime] = useState(DEFAULT_FROM_TIME);
-  const [toTime, setToTime] = useState(DEFAULT_TO_TIME);
+  const [fromDate, setFromDate] = useFilterState('fromDate', todayIso());
+  const [toDate, setToDate] = useFilterState('toDate', todayIso(), { follows: fromDate });
+  const [fromTime, setFromTime] = useFilterState('fromTime', DEFAULT_FROM_TIME);
+  const [toTime, setToTime] = useFilterState('toTime', DEFAULT_TO_TIME);
 
   const [showImport, setShowImport] = useState(false);
 

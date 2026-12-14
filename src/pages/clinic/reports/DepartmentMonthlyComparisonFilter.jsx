@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { DEPARTMENTS } from './departmentNames';
@@ -8,6 +7,7 @@ import SearchableSelect from '../../../components/ui/SearchableSelect';
 import './ConsultantWiseFilter.scss';
 import './DepartmentMonthlyComparisonFilter.scss';
 
+import useFilterState from '../../../hooks/useFilterState';
 // Same department list as Department wise Patients (owner, 2026-10-29); the
 // report counts every spelling of a department under that one name.
 const DEPT_OPTIONS = DEPARTMENTS.map((name) => ({ id: name, name }));
@@ -22,11 +22,11 @@ export default function DepartmentMonthlyComparisonFilter() {
   const navigate = useNavigate();
 
   // Whole list by default — first to last.
-  const [deptFrom, setDeptFrom] = useState(DEPARTMENTS[0]);
-  const [deptTo, setDeptTo] = useState(DEPARTMENTS[DEPARTMENTS.length - 1]);
+  const [deptFrom, setDeptFrom] = useFilterState('deptFrom', DEPARTMENTS[0]);
+  const [deptTo, setDeptTo] = useFilterState('deptTo', DEPARTMENTS[DEPARTMENTS.length - 1], { follows: deptFrom });
 
-  const [monthPicker, setMonthPicker] = useState(monthStr());
-  const [months, setMonths] = useState([]); // list of 'YYYY-MM', accumulated via >>
+  const [monthPicker, setMonthPicker] = useFilterState('monthPicker', monthStr());
+  const [months, setMonths] = useFilterState('months', []); // list of 'YYYY-MM', accumulated via >>
 
   const addMonth = () => {
     if (!monthPicker) return;

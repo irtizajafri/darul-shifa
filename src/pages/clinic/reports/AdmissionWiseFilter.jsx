@@ -1,9 +1,9 @@
-import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import ClinicMenuBar from '../../../components/clinic/ClinicMenuBar';
 import './ConsultantWiseFilter.scss';
 
+import useFilterState from '../../../hooks/useFilterState';
 const todayStr = () => new Date().toISOString().split('T')[0];
 const firstOfMonthStr = () => { const d = new Date(); d.setDate(1); return d.toISOString().split('T')[0]; };
 
@@ -14,12 +14,12 @@ const PATIENT_TYPES = [
 export default function AdmissionWiseFilter() {
   const navigate = useNavigate();
 
-  const [scope, setScope] = useState('admission'); // admission | opd
-  const [statusMode, setStatusMode] = useState('discharge'); // discharge | admit
-  const [fromDate, setFromDate] = useState(firstOfMonthStr());
-  const [toDate, setToDate] = useState(todayStr());
-  const [patientType, setPatientType] = useState('ALL');
-  const [reportType, setReportType] = useState('detail'); // detail | headers | summary | withSlip
+  const [scope, setScope] = useFilterState('scope', 'admission'); // admission | opd
+  const [statusMode, setStatusMode] = useFilterState('statusMode', 'discharge'); // discharge | admit
+  const [fromDate, setFromDate] = useFilterState('fromDate', firstOfMonthStr());
+  const [toDate, setToDate] = useFilterState('toDate', todayStr(), { follows: fromDate });
+  const [patientType, setPatientType] = useFilterState('patientType', 'ALL');
+  const [reportType, setReportType] = useFilterState('reportType', 'detail'); // detail | headers | summary | withSlip
 
   const handleOk = () => {
     if (scope !== 'admission') { toast.error('OPD scope abhi available nahi hai'); return; }

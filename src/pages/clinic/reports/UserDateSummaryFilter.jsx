@@ -12,6 +12,7 @@ import { SUPER_ADMIN_USER } from '../../../store/useAuthStore';
 import { todayStr } from './reportDates';
 import { API_BASE_URL } from '../../../config';
 
+import useFilterState from '../../../hooks/useFilterState';
 const API_USERS = `${API_BASE_URL}/api/users`;
 
 function UserLookupModal({ onSelect, onClose }) {
@@ -63,10 +64,10 @@ export default function UserDateSummaryFilter() {
   const navigate = useNavigate();
   const { shifts, fetchShifts } = useClinicStore(useShallow((s) => ({ shifts: s.shifts, fetchShifts: s.fetchShifts })));
 
-  const [userId, setUserId] = useState('');
-  const [userName, setUserName] = useState('');
-  const [date, setDate] = useState(todayStr());
-  const [shift, setShift] = useState('ALL');
+  const [userId, setUserId] = useFilterState('userId', '');
+  const [userName, setUserName] = useFilterState('userName', '');
+  const [date, setDate] = useFilterState('date', todayStr());
+  const [shift, setShift] = useFilterState('shift', 'ALL');
   const [showLookup, setShowLookup] = useState(false);
 
   useEffect(() => { if (shifts.length === 0) fetchShifts().catch((err) => toast.error(err?.message || 'Failed to load shifts')); }, []);

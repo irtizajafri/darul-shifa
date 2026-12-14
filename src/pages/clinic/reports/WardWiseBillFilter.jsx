@@ -7,6 +7,7 @@ import './ConsultantWiseFilter.scss';
 import './WardWiseBillFilter.scss';
 import { API_BASE_URL } from '../../../config';
 
+import useFilterState from '../../../hooks/useFilterState';
 const API = `${API_BASE_URL}/api/clinic`;
 
 const todayStr = () => new Date().toISOString().split('T')[0];
@@ -22,29 +23,29 @@ const PATIENT_TYPES = [
 export default function WardWiseBillFilter() {
   const navigate = useNavigate();
 
-  const [billType, setBillType] = useState('provisional'); // provisional | final
-  const [withSummary, setWithSummary] = useState(true);
+  const [billType, setBillType] = useFilterState('billType', 'provisional'); // provisional | final
+  const [withSummary, setWithSummary] = useFilterState('withSummary', true);
 
-  const [allTypes, setAllTypes] = useState(true);
-  const [types, setTypes] = useState([]);
+  const [allTypes, setAllTypes] = useFilterState('allTypes', true);
+  const [types, setTypes] = useFilterState('types', []);
 
-  const [dateMode, setDateMode] = useState('discharge'); // discharge | admit
-  const [fromEnabled, setFromEnabled] = useState(true);
-  const [toEnabled, setToEnabled] = useState(true);
-  const [fromDate, setFromDate] = useState(firstOfMonthStr());
-  const [toDate, setToDate] = useState(todayStr());
+  const [dateMode, setDateMode] = useFilterState('dateMode', 'discharge'); // discharge | admit
+  const [fromEnabled, setFromEnabled] = useFilterState('fromEnabled', true);
+  const [toEnabled, setToEnabled] = useFilterState('toEnabled', true);
+  const [fromDate, setFromDate] = useFilterState('fromDate', firstOfMonthStr());
+  const [toDate, setToDate] = useFilterState('toDate', todayStr(), { follows: fromDate });
 
   const [wards, setWards] = useState([]);
-  const [ward, setWard] = useState('ALL');
+  const [ward, setWard] = useFilterState('ward', 'ALL');
 
   const [billHeads, setBillHeads] = useState([]);
-  const [headFind, setHeadFind] = useState('');
-  const [allHeads, setAllHeads] = useState(true);
-  const [selectedHeads, setSelectedHeads] = useState(new Set());
+  const [headFind, setHeadFind] = useFilterState('headFind', '');
+  const [allHeads, setAllHeads] = useFilterState('allHeads', true);
+  const [selectedHeads, setSelectedHeads] = useFilterState('selectedHeads', new Set());
 
   const [doctors, setDoctors] = useState([]);
-  const [allConsultants, setAllConsultants] = useState(true);
-  const [selectedConsultants, setSelectedConsultants] = useState(new Set());
+  const [allConsultants, setAllConsultants] = useFilterState('allConsultants', true);
+  const [selectedConsultants, setSelectedConsultants] = useFilterState('selectedConsultants', new Set());
 
   useEffect(() => {
     fetch(`${API}/room-categories`).then(r => r.json()).then(j => setWards(j.data || [])).catch((err) => toast.error(err?.message || 'Failed to load wards'));

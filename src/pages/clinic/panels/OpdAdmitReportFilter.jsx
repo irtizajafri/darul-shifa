@@ -9,6 +9,7 @@ import '../reports/ConsultantWiseFilter.scss';
 import './OpdAdmitReport.scss';
 import { useShallow } from 'zustand/react/shallow';
 
+import useFilterState from '../../../hooks/useFilterState';
 const todayIso = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -25,15 +26,15 @@ export default function OpdAdmitReportFilter() {
   const navigate = useNavigate();
   const { panelCompanies, fetchPanelCompanies } = useClinicStore(useShallow((s) => ({ panelCompanies: s.panelCompanies, fetchPanelCompanies: s.fetchPanelCompanies })));
 
-  const [scopeType, setScopeType] = useState('admission'); // admission | opd
-  const [dateType, setDateType] = useState('discharge'); // discharge | admit
+  const [scopeType, setScopeType] = useFilterState('scopeType', 'admission'); // admission | opd
+  const [dateType, setDateType] = useFilterState('dateType', 'discharge'); // discharge | admit
   // Both dates default to today (owner, 2026-10-26).
-  const [fromDate, setFromDate] = useState(todayIso());
-  const [toDate, setToDate] = useState(todayIso());
-  const [companyId, setCompanyId] = useState('ALL');
+  const [fromDate, setFromDate] = useFilterState('fromDate', todayIso());
+  const [toDate, setToDate] = useFilterState('toDate', todayIso(), { follows: fromDate });
+  const [companyId, setCompanyId] = useFilterState('companyId', 'ALL');
   // Defaults to 'details' (the legacy dialog defaulted to 'headers'). All four
   // views are built (Headers / Summary: owner, 2026-11-27).
-  const [viewMode, setViewMode] = useState('details'); // details | headers | summary | withSlip
+  const [viewMode, setViewMode] = useFilterState('viewMode', 'details'); // details | headers | summary | withSlip
 
   const [showImport, setShowImport] = useState(false);
 

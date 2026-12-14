@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import ClinicMenuBar from '../../../components/clinic/ClinicMenuBar';
@@ -7,6 +7,7 @@ import { useClinicStore } from '../../../store/useClinicStore';
 import '../reports/ConsultantWiseFilter.scss';
 import { useShallow } from 'zustand/react/shallow';
 
+import useFilterState from '../../../hooks/useFilterState';
 const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 // Panels > Reports > Bill Comparison Report — filter step, laid out like the
@@ -17,11 +18,11 @@ export default function BillComparisonFilter() {
   const { panelCompanies, fetchPanelCompanies } = useClinicStore(useShallow((s) => ({ panelCompanies: s.panelCompanies, fetchPanelCompanies: s.fetchPanelCompanies })));
 
   const today = new Date();
-  const [mode, setMode] = useState('admission'); // admission | opd
-  const [fromDate, setFromDate] = useState(isoDay(new Date(today.getFullYear(), today.getMonth(), 1)));
-  const [toDate, setToDate] = useState(isoDay(today));
-  const [companyId, setCompanyId] = useState('ALL');
-  const [billed, setBilled] = useState('all'); // all | billed | unbilled
+  const [mode, setMode] = useFilterState('mode', 'admission'); // admission | opd
+  const [fromDate, setFromDate] = useFilterState('fromDate', isoDay(new Date(today.getFullYear(), today.getMonth(), 1)));
+  const [toDate, setToDate] = useFilterState('toDate', isoDay(today), { follows: fromDate });
+  const [companyId, setCompanyId] = useFilterState('companyId', 'ALL');
+  const [billed, setBilled] = useFilterState('billed', 'all'); // all | billed | unbilled
 
   useEffect(() => { fetchPanelCompanies(); }, [fetchPanelCompanies]);
 

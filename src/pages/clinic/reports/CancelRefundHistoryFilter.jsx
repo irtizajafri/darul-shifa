@@ -1,8 +1,8 @@
-import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ClinicMenuBar from '../../../components/clinic/ClinicMenuBar';
 import './ConsultantWiseFilter.scss';
 
+import useFilterState from '../../../hooks/useFilterState';
 const todayStr = () => new Date().toISOString().split('T')[0];
 const firstOfMonthStr = () => { const d = new Date(); d.setDate(1); return d.toISOString().split('T')[0]; };
 
@@ -15,10 +15,10 @@ const TYPES = [
 export default function CancelRefundHistoryFilter() {
   const navigate = useNavigate();
 
-  const [type, setType] = useState('all');
-  const [fromDate, setFromDate] = useState(firstOfMonthStr());
-  const [toDate, setToDate] = useState(todayStr());
-  const [search, setSearch] = useState('');
+  const [type, setType] = useFilterState('type', 'all');
+  const [fromDate, setFromDate] = useFilterState('fromDate', firstOfMonthStr());
+  const [toDate, setToDate] = useFilterState('toDate', todayStr(), { follows: fromDate });
+  const [search, setSearch] = useFilterState('search', '');
 
   const handlePreview = () => {
     const params = new URLSearchParams({ type, fromDate, toDate, search });

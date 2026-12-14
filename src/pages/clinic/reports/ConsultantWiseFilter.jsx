@@ -6,6 +6,7 @@ import SearchableSelect from '../../../components/ui/SearchableSelect';
 import './ConsultantWiseFilter.scss';
 import { API_BASE_URL } from '../../../config';
 
+import useFilterState from '../../../hooks/useFilterState';
 const API = `${API_BASE_URL}/api/clinic`;
 
 // Local (PKT) calendar date — toISOString gave the UTC date, a day behind
@@ -20,15 +21,15 @@ export default function ConsultantWiseFilter() {
   const navigate = useNavigate();
 
   const [consultants,      setConsultants]      = useState([]);
-  const [fromConsultant,   setFromConsultant]   = useState('');
-  const [toConsultant,     setToConsultant]     = useState('');
-  const [fromDate,         setFromDate]         = useState(todayStr());
-  const [toDate,           setToDate]           = useState(tomorrowStr());
-  const [fromTime,         setFromTime]         = useState('08:00');
-  const [toTime,           setToTime]           = useState('07:59');
-  const [types,            setTypes]            = useState([]);
-  const [activeOnly,       setActiveOnly]       = useState(false);
-  const [reportType,       setReportType]       = useState('detail');
+  const [fromConsultant, setFromConsultant]   = useFilterState('fromConsultant', '');
+  const [toConsultant, setToConsultant]     = useFilterState('toConsultant', '', { follows: fromConsultant });
+  const [fromDate, setFromDate]         = useFilterState('fromDate', todayStr());
+  const [toDate, setToDate]           = useFilterState('toDate', tomorrowStr(), { follows: fromDate });
+  const [fromTime, setFromTime]         = useFilterState('fromTime', '08:00');
+  const [toTime, setToTime]           = useFilterState('toTime', '07:59');
+  const [types, setTypes]            = useFilterState('types', []);
+  const [activeOnly, setActiveOnly]       = useFilterState('activeOnly', false);
+  const [reportType, setReportType]       = useFilterState('reportType', 'detail');
 
   // Blank From/To = all consultants. "Active Consultants" reloads the list
   // with only active HMS doctors; a pick no longer in it is cleared.
@@ -42,7 +43,7 @@ export default function ConsultantWiseFilter() {
         setToConsultant((v) => (list.includes(v) ? v : ''));
       })
       .catch((err) => toast.error(err?.message || 'Failed to load consultants'));
-  }, [activeOnly]);
+  }, [activeOnly, setFromConsultant, setToConsultant]);
 
   const toggleType = (t) => setTypes(p => p.includes(t) ? p.filter(x => x !== t) : [...p, t]);
 

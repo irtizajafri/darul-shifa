@@ -6,6 +6,7 @@ import {
   restoreTop, finishRestore, isRestoring, setAddress,
 } from '../../utils/browserHistory';
 import ProtectedRoutes from '../../routes/ProtectedRoutes';
+import { TabIdContext } from '../../hooks/useFilterState';
 import { resolveTabLabel } from '../../utils/tabLabels';
 
 // Registers this tab's own navigate() into the tab store (see useTabStore's
@@ -150,8 +151,10 @@ const TabInstance = memo(function TabInstance({ tabId, initialPath, isActive }) 
     >
       {!sleeping && (
         <MemoryRouter key={mount.key} initialEntries={mount.entries} initialIndex={mount.index}>
-          <TabRouteSync tabId={tabId} initialIndex={mount.index} />
-          <ProtectedRoutes />
+          <TabIdContext.Provider value={tabId}>
+            <TabRouteSync tabId={tabId} initialIndex={mount.index} />
+            <ProtectedRoutes />
+          </TabIdContext.Provider>
         </MemoryRouter>
       )}
     </div>

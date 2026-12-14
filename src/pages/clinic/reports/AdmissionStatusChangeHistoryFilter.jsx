@@ -1,8 +1,8 @@
-import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ClinicMenuBar from '../../../components/clinic/ClinicMenuBar';
 import './ConsultantWiseFilter.scss';
 
+import useFilterState from '../../../hooks/useFilterState';
 const STATUSES = [
   ['all', 'All'],
   ['active', 'Admit'],
@@ -16,10 +16,10 @@ const STATUSES = [
 export default function AdmissionStatusChangeHistoryFilter() {
   const navigate = useNavigate();
 
-  const [toStatus, setToStatus] = useState('all');
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
-  const [search, setSearch] = useState('');
+  const [toStatus, setToStatus] = useFilterState('toStatus', 'all');
+  const [fromDate, setFromDate] = useFilterState('fromDate', '');
+  const [toDate, setToDate] = useFilterState('toDate', '', { follows: fromDate });
+  const [search, setSearch] = useFilterState('search', '');
 
   const handlePreview = () => {
     const params = new URLSearchParams({ toStatus, fromDate, toDate, search: search.trim() });

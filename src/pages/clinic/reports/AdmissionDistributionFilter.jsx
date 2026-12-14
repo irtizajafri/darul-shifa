@@ -7,6 +7,7 @@ import './ConsultantWiseFilter.scss';
 import './AdmissionDistributionFilter.scss';
 import { API_BASE_URL } from '../../../config';
 
+import useFilterState from '../../../hooks/useFilterState';
 const API = `${API_BASE_URL}/api/clinic`;
 
 const todayStr = () => new Date().toISOString().split('T')[0];
@@ -24,16 +25,16 @@ export default function AdmissionDistributionFilter() {
 
   const [billHeads, setBillHeads] = useState([]);
 
-  const [admissionFrom, setAdmissionFrom] = useState('');
-  const [admissionTo, setAdmissionTo] = useState('');
+  const [admissionFrom, setAdmissionFrom] = useFilterState('admissionFrom', '');
+  const [admissionTo, setAdmissionTo] = useFilterState('admissionTo', '', { follows: admissionFrom });
 
-  const [billHeadFrom, setBillHeadFrom] = useState('');
-  const [billHeadTo, setBillHeadTo] = useState('');
+  const [billHeadFrom, setBillHeadFrom] = useFilterState('billHeadFrom', '');
+  const [billHeadTo, setBillHeadTo] = useFilterState('billHeadTo', '', { follows: billHeadFrom });
 
-  const [closingFrom, setClosingFrom] = useState(firstOfMonthStr());
-  const [closingTo, setClosingTo] = useState(todayStr());
+  const [closingFrom, setClosingFrom] = useFilterState('closingFrom', firstOfMonthStr());
+  const [closingTo, setClosingTo] = useFilterState('closingTo', todayStr(), { follows: closingFrom });
 
-  const [reportStyle, setReportStyle] = useState('pageLayout');
+  const [reportStyle, setReportStyle] = useFilterState('reportStyle', 'pageLayout');
 
   useEffect(() => {
     fetch(`${API}/bill-heads`)

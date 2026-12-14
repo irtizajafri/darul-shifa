@@ -7,6 +7,7 @@ import './ConsultantWiseFilter.scss';
 import './StatementOfSurgeryFilter.scss';
 import { API_BASE_URL } from '../../../config';
 
+import useFilterState from '../../../hooks/useFilterState';
 const API = `${API_BASE_URL}/api/clinic`;
 
 const todayStr = () => new Date().toISOString().split('T')[0];
@@ -16,19 +17,19 @@ export default function StatementOfSurgeryFilter() {
   const navigate = useNavigate();
 
   const [doctors, setDoctors] = useState([]);
-  const [activeOnly, setActiveOnly] = useState(false);
-  const [doctorFrom, setDoctorFrom] = useState('');
-  const [doctorTo, setDoctorTo] = useState('');
+  const [activeOnly, setActiveOnly] = useFilterState('activeOnly', false);
+  const [doctorFrom, setDoctorFrom] = useFilterState('doctorFrom', '');
+  const [doctorTo, setDoctorTo] = useFilterState('doctorTo', '', { follows: doctorFrom });
 
-  const [fromDate, setFromDate] = useState(firstOfMonthStr());
-  const [toDate, setToDate] = useState(todayStr());
-  const [fromTime, setFromTime] = useState('08:00');
-  const [toTime, setToTime] = useState('07:59');
+  const [fromDate, setFromDate] = useFilterState('fromDate', firstOfMonthStr());
+  const [toDate, setToDate] = useFilterState('toDate', todayStr(), { follows: fromDate });
+  const [fromTime, setFromTime] = useFilterState('fromTime', '08:00');
+  const [toTime, setToTime] = useFilterState('toTime', '07:59');
 
   // "Statement of Surgery" is IPD-only (admissions) — the legacy screen has
   // no OPD/IPD toggle because OPD surgeries were never in scope, per explicit
   // instruction, so this filter doesn't ask for it either.
-  const [patientType, setPatientType] = useState('cash'); // cash | panel
+  const [patientType, setPatientType] = useFilterState('patientType', 'cash'); // cash | panel
 
   useEffect(() => {
     // Full Doctors/Consultant parameter list — not narrowed to a "Surgeon"
@@ -40,12 +41,15 @@ export default function StatementOfSurgeryFilter() {
         const list = (j.data || []).filter(d => !activeOnly || d.status === 'active');
         setDoctors(list);
         if (list.length) {
-          setDoctorFrom(String(list[0].id));
-          setDoctorTo(String(list[list.length - 1].id));
+          // Whole list by default — but keep a range already picked (e.g.
+          // brought back by useFilterState after the report's Back) if listed.
+          const listed = (v) => v && list.some((d) => String(d.id) === String(v));
+          setDoctorFrom((v) => (listed(v) ? v : String(list[0].id)));
+          setDoctorTo((v) => (listed(v) ? v : String(list[list.length - 1].id)));
         }
       })
       .catch((err) => toast.error(err?.message || 'Failed to load doctors'));
-  }, [activeOnly]);
+  }, [activeOnly, setDoctorFrom, setDoctorTo]);
 
   const handleOk = () => {
     if (!doctorFrom || !doctorTo) return;

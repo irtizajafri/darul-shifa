@@ -1,10 +1,10 @@
-import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import ClinicMenuBar from '../../../components/clinic/ClinicMenuBar';
 import './ConsultantWiseFilter.scss';
 import './PendingReports.scss';
 
+import useFilterState from '../../../hooks/useFilterState';
 // Clinic → Reports → Cash Pending Report (owner, 2026-11-18): the files closed
 // with "Goes to Cash Pending", with the Provisional Bill's Bill Amount /
 // Discount / Received / Balance — same figures as Transactions → Cash
@@ -18,8 +18,10 @@ const blank = () => ({ allDates: true, from: `${pktToday().slice(0, 8)}01`, to: 
 
 export default function CashPendingReportFilter() {
   const navigate = useNavigate();
-  const [f, setF] = useState(blank);
-  const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
+  const [f, setF] = useFilterState('f', blank);
+  // The To date takes the From date whenever From is picked (owner,
+  // 2026-12-14); it can still be changed after.
+  const set = (k, v) => setF((x) => ({ ...x, [k]: v, ...(k === 'from' ? { to: v } : {}) }));
 
   const preview = () => {
     if (!f.allDates) {

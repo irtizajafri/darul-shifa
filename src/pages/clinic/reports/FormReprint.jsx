@@ -12,6 +12,7 @@ import { openPrintWindow } from '../../../utils/printRelay';
 import './ReprintFilter.scss';
 import './FormReprint.scss';
 
+import useFilterState from '../../../hooks/useFilterState';
 // Reports → Form Reprint (owner, 2026-12-02). Reprints only a slip's A4 form —
 // never the slip — the same form the OPD screen printed with it:
 //   Consultant OPD → "CONSULTANT OPD FORM", Emergency → "EMERGENCY FORM",
@@ -80,8 +81,8 @@ export default function FormReprint() {
   const [vitals, setVitals] = useState(EMPTY_VITALS);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [fromDate, setFromDate] = useState(todayStr());
-  const [toDate, setToDate] = useState(tomorrowStr());
+  const [fromDate, setFromDate] = useFilterState('fromDate', todayStr());
+  const [toDate, setToDate] = useFilterState('toDate', tomorrowStr(), { follows: fromDate });
   // The search popup (binoculars), same list as Reports → Reprint (slips).
   const [finderOpen, setFinderOpen] = useState(false);
   const [finderQ, setFinderQ] = useState('');

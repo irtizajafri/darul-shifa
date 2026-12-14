@@ -19,6 +19,7 @@ import { buildAdmissionPaymentReceiptHtml } from '../admissionReceivingReceiptUt
 import { buildBalanceReceiptHtml } from '../balanceReceiptSlip';
 import { API_BASE_URL } from '../../../config';
 
+import useFilterState from '../../../hooks/useFilterState';
 const API = `${API_BASE_URL}/api/clinic`;
 
 const todayStr = () => new Date().toISOString().split('T')[0];
@@ -85,8 +86,8 @@ export default function ReprintFilter() {
   const DOC_TYPES = ALL_DOC_TYPES.filter((t) => !t.superAdminOnly || isMaster);
 
   const [slipNo, setSlipNo] = useState('');
-  const [fromDate, setFromDate] = useState(todayStr());
-  const [toDate, setToDate] = useState(tomorrowStr());
+  const [fromDate, setFromDate] = useFilterState('fromDate', todayStr());
+  const [toDate, setToDate] = useFilterState('toDate', tomorrowStr(), { follows: fromDate });
   const [docType, setDocType] = useState('slip');
   const [busy, setBusy] = useState(false);
   const kind = kindOf(docType);

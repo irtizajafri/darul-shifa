@@ -1,9 +1,9 @@
-import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import ClinicMenuBar from '../../../components/clinic/ClinicMenuBar';
 import '../reports/ConsultantWiseFilter.scss';
 
+import useFilterState from '../../../hooks/useFilterState';
 const todayIso = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -16,9 +16,9 @@ const todayIso = () => {
 export default function PanelChequePostingFilter() {
   const navigate = useNavigate();
 
-  const [fromDate, setFromDate] = useState(todayIso());
-  const [toDate, setToDate] = useState(todayIso());
-  const [basis, setBasis] = useState('posting');
+  const [fromDate, setFromDate] = useFilterState('fromDate', todayIso());
+  const [toDate, setToDate] = useFilterState('toDate', todayIso(), { follows: fromDate });
+  const [basis, setBasis] = useFilterState('basis', 'posting');
 
   function handlePreview() {
     if (!fromDate || !toDate) { toast.error('From aur To date dono chunein'); return; }

@@ -6,6 +6,7 @@ import { openPrintWindow } from '../../../utils/printRelay';
 import { openReportPreview } from './reportPreview';
 import { API_BASE_URL } from '../../../config';
 
+import useFilterState from '../../../hooks/useFilterState';
 const API = `${API_BASE_URL}/api/accounts`;
 
 const todayStr = () => new Date().toISOString().slice(0, 10);
@@ -94,9 +95,9 @@ export default function ChequeWiseVoucherSummary() {
   const { entityType } = useParams();
   const navigate = useNavigate();
 
-  const [dateFrom, setDateFrom] = useState(firstOfMonth());
-  const [dateTo, setDateTo] = useState(todayStr());
-  const [selectedModes, setSelectedModes] = useState(['cash', 'online', 'cheque']);
+  const [dateFrom, setDateFrom] = useFilterState('dateFrom', firstOfMonth());
+  const [dateTo, setDateTo] = useFilterState('dateTo', todayStr(), { follows: dateFrom });
+  const [selectedModes, setSelectedModes] = useFilterState('selectedModes', ['cash', 'online', 'cheque']);
   const [loading, setLoading] = useState(false);
 
   const toggleMode = (key) => {
