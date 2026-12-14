@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, X, Search } from 'lucide-react';
+import useDropdownFollow from '../../hooks/useDropdownFollow';
 
 // Default accessors cope with the three option shapes used across the app:
 //   - plain strings                       → label = key = the string
@@ -88,24 +89,30 @@ export default function SearchableSelect({
     setIsOpen(false);
     setSearchTerm('');
     setHighlightedIndex(0);
-    triggerRef.current?.querySelector('[role="combobox"]')?.focus();
+    // preventScroll: closing because the box scrolled out of sight must not
+    // jump the page back to it.
+    triggerRef.current?.querySelector('[role="combobox"]')?.focus({ preventScroll: true });
   };
 
   useEffect(() => {
     onOpenChange?.(isOpen);
   }, [isOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const positionDropdown = () => {
+  // keepSide: while following a scroll, stay on the side (above / below) it
+  // opened on instead of flipping mid-scroll.
+  const positionDropdown = (keepSide = false) => {
     const rect = triggerRef.current?.getBoundingClientRect();
     if (!rect) return;
     const spaceBelow = window.innerHeight - rect.bottom;
     const estimatedHeight = 340; // search row + max-h-72 list
-    const openUp = spaceBelow < estimatedHeight && rect.top > spaceBelow;
-    setDropdownPos({
-      top: openUp ? rect.top + window.scrollY - 4 : rect.bottom + window.scrollY + 4,
-      left: rect.left + window.scrollX,
-      width: rect.width,
-      openUp,
+    setDropdownPos((prev) => {
+      const openUp = keepSide ? prev.openUp : (spaceBelow < estimatedHeight && rect.top > spaceBelow);
+      return {
+        top: openUp ? rect.top + window.scrollY - 4 : rect.bottom + window.scrollY + 4,
+        left: rect.left + window.scrollX,
+        width: rect.width,
+        openUp,
+      };
     });
   };
 
@@ -133,26 +140,25 @@ export default function SearchableSelect({
         closeDropdown();
       }
     };
-    // Scrolling the page/panel under the dropdown closes it (the portal can't
-    // follow the trigger). Scrolling *inside* the option list must not.
-    const handleScroll = (e) => {
-      if (dropdownRef.current && dropdownRef.current.contains(e.target)) return;
-      closeDropdown();
-    };
-    const handleResize = () => positionDropdown();
-
     document.addEventListener('mousedown', handleClickOutside);
     window.addEventListener('blur', closeDropdown);
-    window.addEventListener('scroll', handleScroll, true);
-    window.addEventListener('resize', handleResize);
     setTimeout(() => inputRef.current?.focus(), 0);
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
       window.removeEventListener('blur', closeDropdown);
-      window.removeEventListener('scroll', handleScroll, true);
-      window.removeEventListener('resize', handleResize);
     };
   }, [isOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Scrolling the page / panel under the open dropdown moves it along with
+  // its box (owner, 2026-12-14) — it used to close. Scrolling inside the
+  // option list is left alone; the box scrolling out of sight closes it.
+  useDropdownFollow({
+    open: isOpen,
+    anchorRef: triggerRef,
+    listRef: dropdownRef,
+    reposition: () => positionDropdown(true),
+    close: closeDropdown,
+  });
 
   // Scroll highlighted item into view
   useEffect(() => {
@@ -247,7 +253,7 @@ export default function SearchableSelect({
         </div>
       </div>
 
-      <div ref={listRef} role="listbox" className="max-h-72 overflow-y-auto">
+      <div ref={listRef} role="listbox" className="max-h-72 overflow-y-auto overscroll-contain">
         {filteredOptions.length > 0 ? (
           <>
             {filteredOptions.map((option, idx) => {

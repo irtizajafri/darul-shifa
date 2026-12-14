@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import useModalKeys from '../../hooks/useModalKeys';
+import useDropdownFollow from '../../hooks/useDropdownFollow';
 import Card from '../../components/ui/Card';
 import { useAuthStore } from '../../store/useAuthStore';
 import { hasPermission } from '../../utils/permissions';
@@ -181,6 +182,7 @@ export default function InventoryReports() {
   const [supplierDropdownOpen, setSupplierDropdownOpen] = useState(false);
   const [supplierDropdownRect, setSupplierDropdownRect] = useState(null);
   const supplierSearchRef = useRef(null);
+  const supplierListRef = useRef(null);
 
   const {
     items,
@@ -239,12 +241,17 @@ export default function InventoryReports() {
     if (!supplierDropdownOpen) return;
     const closeDropdown = () => setSupplierDropdownOpen(false);
     window.addEventListener('blur', closeDropdown);
-    window.addEventListener('scroll', closeDropdown, true);
-    return () => {
-      window.removeEventListener('blur', closeDropdown);
-      window.removeEventListener('scroll', closeDropdown, true);
-    };
+    return () => window.removeEventListener('blur', closeDropdown);
   }, [supplierDropdownOpen]);
+  // It also closed on ANY scroll, its own list's too (owner, 2026-12-14):
+  // a scroll inside the list is left alone, a page scroll moves it along.
+  useDropdownFollow({
+    open: supplierDropdownOpen,
+    anchorRef: supplierSearchRef,
+    listRef: supplierListRef,
+    reposition: (r) => setSupplierDropdownRect(r),
+    close: () => setSupplierDropdownOpen(false),
+  });
 
   useEffect(() => {
     if (activeReport !== 'Item Ledger') return;
@@ -3763,7 +3770,11 @@ export default function InventoryReports() {
                               ? { bottom: window.innerHeight - supplierDropdownRect.top + 4 }
                               : { top: supplierDropdownRect.bottom + 4 }),
                           }}
-                          className="bg-white border border-slate-200 rounded-md shadow-lg max-h-60 overflow-y-auto"
+                          className="bg-white border border-slate-200 rounded-md shadow-lg max-h-60 overflow-y-auto overscroll-contain"
+                          ref={supplierListRef}
+                          // Focus stays in the box: dragging the scrollbar
+                          // doesn't blur (and close) it.
+                          onMouseDown={(e) => e.preventDefault()}
                         >
                           {filtered.map((s) => (
                             <button

@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams, useLocation, useNavigate } from 'react-router-dom';
 import useModalKeys from '../../hooks/useModalKeys';
+import useDropdownFollow from '../../hooks/useDropdownFollow';
+import FloatingList from '../../components/ui/FloatingList';
 import useFocusTrap from '../../hooks/useFocusTrap';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
@@ -122,6 +124,12 @@ export default function GoodsIssue() {
   const [ginIssuedByHighlight, setGinIssuedByHighlight] = useState(-1);
   const ginIssuedByRef = useRef(null);
   const ginIssuedByListRef = useRef(null);
+  // Issued To lists are drawn over the page (FloatingList) — inside the Card
+  // they were cut to one or two rows (owner, 2026-12-14).
+  const [ginIssuedByRect, setGinIssuedByRect] = useState(null);
+  const editGINIssuedByInputRef = useRef(null);
+  const editGINIssuedByListRef = useRef(null);
+  const [editGINIssuedByRect, setEditGINIssuedByRect] = useState(null);
 
   const [ginQuery, setGinQuery] = useState('');
   const [gdQuery, setGdQuery] = useState('');
@@ -251,12 +259,18 @@ export default function GoodsIssue() {
     if (!gdItemDropdownOpen) return;
     const closeDropdown = () => { setGdItemDropdownOpen(false); setGdItemHighlightedIndex(-1); };
     window.addEventListener('blur', closeDropdown);
-    window.addEventListener('scroll', closeDropdown, true);
-    return () => {
-      window.removeEventListener('blur', closeDropdown);
-      window.removeEventListener('scroll', closeDropdown, true);
-    };
+    return () => window.removeEventListener('blur', closeDropdown);
   }, [gdItemDropdownOpen]);
+  // It also closed on ANY scroll — one mouse-wheel step inside its own list
+  // shut it (owner, 2026-12-14). Now a scroll inside the list is left alone
+  // and a page scroll moves the list along with the search box.
+  useDropdownFollow({
+    open: gdItemDropdownOpen,
+    anchorRef: gdItemSearchRef,
+    listRef: gdDropdownListRef,
+    reposition: (r) => setGdDropdownRect(r),
+    close: () => { setGdItemDropdownOpen(false); setGdItemHighlightedIndex(-1); },
+  });
 
   const fakeEvent = { preventDefault: () => {} };
 
@@ -1023,18 +1037,26 @@ export default function GoodsIssue() {
                           <div className="relative">
                             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                             <input
+                              ref={editGINIssuedByInputRef}
                               type="text"
                               placeholder="Search employee..."
                               value={editGINIssuedBySearch}
-                              onChange={(e) => { setEditGINIssuedBySearch(e.target.value); setEditGINIssuedByOpen(true); if (!e.target.value) setEditGINForm((f) => ({ ...f, issuedById: '' })); }}
-                              onFocus={() => setEditGINIssuedByOpen(true)}
+                              onChange={(e) => { setEditGINIssuedBySearch(e.target.value); setEditGINIssuedByOpen(true); setEditGINIssuedByRect(e.target.getBoundingClientRect()); if (!e.target.value) setEditGINForm((f) => ({ ...f, issuedById: '' })); }}
+                              onFocus={(e) => { setEditGINIssuedByOpen(true); setEditGINIssuedByRect(e.target.getBoundingClientRect()); }}
                               onBlur={() => setTimeout(() => setEditGINIssuedByOpen(false), 150)}
                               className="pl-9 pr-4 py-1.5 border border-slate-300 rounded-md text-sm w-full focus:outline-none focus:border-blue-500"
                             />
                             {editGINForm.issuedById && <span className="absolute right-2 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-green-500" />}
                           </div>
-                          {editGINIssuedByOpen && editGINFilteredEmployees.length > 0 && (
-                            <div className="absolute z-30 top-full left-0 right-0 bg-white border border-slate-200 rounded-md shadow-lg max-h-40 overflow-y-auto">
+                          <FloatingList
+                            open={editGINIssuedByOpen && editGINFilteredEmployees.length > 0}
+                            rect={editGINIssuedByRect}
+                            anchorRef={editGINIssuedByInputRef}
+                            listRef={editGINIssuedByListRef}
+                            maxHeight={160}
+                            onMove={setEditGINIssuedByRect}
+                            onClose={() => setEditGINIssuedByOpen(false)}
+                          >
                               {editGINFilteredEmployees.map((emp) => (
                                 <div key={emp.id}
                                   onMouseDown={() => { setEditGINForm((f) => ({ ...f, issuedById: String(emp.id) })); setEditGINIssuedBySearch(`${emp.firstName} ${emp.lastName}`); setEditGINIssuedByOpen(false); }}
@@ -1043,8 +1065,7 @@ export default function GoodsIssue() {
                                   <span className="text-slate-400 text-xs">{emp.empCode || ''}</span>
                                 </div>
                               ))}
-                            </div>
-                          )}
+                          </FloatingList>
                         </div>
                         {(editingGIN?.ginItems || []).length > 0 && (
                           <div>
@@ -1164,8 +1185,11 @@ export default function GoodsIssue() {
                         ? { bottom: window.innerHeight - gdDropdownRect.top + 4 }
                         : { top: gdDropdownRect.bottom + 4 }),
                     }}
-                    className="bg-white border border-slate-200 rounded-md shadow-lg max-h-60 overflow-y-auto"
+                    className="bg-white border border-slate-200 rounded-md shadow-lg max-h-60 overflow-y-auto overscroll-contain"
                     ref={gdDropdownListRef}
+                    // Keeps the focus in the search box, so dragging the
+                    // list's scrollbar doesn't blur (and close) it.
+                    onMouseDown={(e) => e.preventDefault()}
                   >
                     {gdItemSearchResults.map((item, idx) => (
                       <button
@@ -1435,11 +1459,11 @@ export default function GoodsIssue() {
                     type="text"
                     placeholder="Search employee..."
                     value={ginIssuedBySearch}
-                    onChange={(e) => { setGinIssuedBySearch(e.target.value); setGinIssuedByOpen(true); setGinIssuedByHighlight(-1); if (!e.target.value) setGinIssuedById(''); }}
-                    onFocus={() => setGinIssuedByOpen(true)}
+                    onChange={(e) => { setGinIssuedBySearch(e.target.value); setGinIssuedByOpen(true); setGinIssuedByRect(e.target.getBoundingClientRect()); setGinIssuedByHighlight(-1); if (!e.target.value) setGinIssuedById(''); }}
+                    onFocus={(e) => { setGinIssuedByOpen(true); setGinIssuedByRect(e.target.getBoundingClientRect()); }}
                     onBlur={() => setTimeout(() => { setGinIssuedByOpen(false); setGinIssuedByHighlight(-1); }, 150)}
                     onKeyDown={(e) => {
-                      if (!ginIssuedByOpen) { if (e.key === 'ArrowDown') { e.preventDefault(); setGinIssuedByOpen(true); setGinIssuedByHighlight(0); } return; }
+                      if (!ginIssuedByOpen) { if (e.key === 'ArrowDown') { e.preventDefault(); setGinIssuedByOpen(true); setGinIssuedByRect(e.currentTarget.getBoundingClientRect()); setGinIssuedByHighlight(0); } return; }
                       if (e.key === 'ArrowDown' || e.key === 'Tab') { e.preventDefault(); setGinIssuedByHighlight((p) => Math.min(p + 1, filteredIssuedByEmployees.length - 1)); }
                       else if (e.key === 'ArrowUp') { e.preventDefault(); setGinIssuedByHighlight((p) => Math.max(p - 1, 0)); }
                       else if (e.key === 'Enter') {
@@ -1453,8 +1477,15 @@ export default function GoodsIssue() {
                   />
                   {ginIssuedById && <span className="absolute right-2 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-green-500" />}
                 </div>
-                {ginIssuedByOpen && filteredIssuedByEmployees.length > 0 && (
-                  <div ref={ginIssuedByListRef} className="absolute z-30 top-full left-0 right-0 bg-white border border-slate-200 rounded-md shadow-lg max-h-[300px] overflow-y-auto">
+                <FloatingList
+                  open={ginIssuedByOpen && filteredIssuedByEmployees.length > 0}
+                  rect={ginIssuedByRect}
+                  anchorRef={ginIssuedByRef}
+                  listRef={ginIssuedByListRef}
+                  maxHeight={300}
+                  onMove={setGinIssuedByRect}
+                  onClose={() => { setGinIssuedByOpen(false); setGinIssuedByHighlight(-1); }}
+                >
                     {filteredIssuedByEmployees.map((emp, idx) => (
                       <div
                         key={emp.id}
@@ -1465,8 +1496,7 @@ export default function GoodsIssue() {
                         <span className="text-slate-400 text-xs">{emp.empCode || ''}</span>
                       </div>
                     ))}
-                  </div>
-                )}
+                </FloatingList>
               </div>
             </div>
 

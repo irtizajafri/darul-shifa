@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
 import useModalKeys from '../../hooks/useModalKeys';
 import useFocusTrap from '../../hooks/useFocusTrap';
+import useDropdownFollow from '../../hooks/useDropdownFollow';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import { Download, FileText, Plus, Search, Trash2, X } from 'lucide-react';
@@ -14,9 +15,10 @@ import { canBackDate } from '../../utils/permissions';
 import { formatDate } from '../../utils/helpers';
 
 // ── Portal dropdown list (escapes overflow-hidden containers) ─────────────────
-function DropdownPortal({ inputRef, open, items, highlightedIndex, onSelect }) {
+// listRef comes from the parent, so its outside-click check can tell a click
+// on the list (e.g. its scrollbar) from a real click outside.
+function DropdownPortal({ inputRef, listRef, open, items, highlightedIndex, onSelect, onClose }) {
   const [pos, setPos] = useState({ top: 0, left: 0, width: 0 });
-  const listRef = useRef(null);
 
   useEffect(() => {
     if (open && inputRef.current) {
@@ -25,12 +27,22 @@ function DropdownPortal({ inputRef, open, items, highlightedIndex, onSelect }) {
     }
   }, [open, inputRef]);
 
+  // A scroll inside the list is left alone; a page scroll moves the list
+  // along with the box — it used to close on any scroll (owner, 2026-12-14).
+  useDropdownFollow({
+    open,
+    anchorRef: inputRef,
+    listRef,
+    reposition: (r) => setPos({ top: r.bottom + 4, left: r.left, width: r.width }),
+    close: onClose,
+  });
+
   useEffect(() => {
     if (listRef.current && highlightedIndex >= 0) {
       const el = listRef.current.children[highlightedIndex];
       if (el) el.scrollIntoView({ block: 'nearest' });
     }
-  }, [highlightedIndex]);
+  }, [highlightedIndex, listRef]);
 
   if (!open) return null;
 
@@ -38,7 +50,8 @@ function DropdownPortal({ inputRef, open, items, highlightedIndex, onSelect }) {
     <ul
       ref={listRef}
       style={{ position: 'fixed', top: pos.top, left: pos.left, width: pos.width, zIndex: 9999 }}
-      className="bg-white border border-slate-200 rounded-md shadow-xl max-h-[520px] overflow-y-auto"
+      className="bg-white border border-slate-200 rounded-md shadow-xl max-h-[520px] overflow-y-auto overscroll-contain"
+      onMouseDown={(e) => e.preventDefault()}
     >
       {items.length === 0 ? (
         <li className="px-3 py-2 text-xs text-slate-400 text-center">No items found</li>
@@ -68,6 +81,7 @@ function ItemSearchInput({ items, value, label, onChange }) {
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
   const containerRef = useRef(null);
   const inputRef = useRef(null);
+  const listRef = useRef(null);
 
   const filtered = useMemo(() => {
     const q = text.toLowerCase();
@@ -83,17 +97,16 @@ function ItemSearchInput({ items, value, label, onChange }) {
 
   useEffect(() => {
     const h = (e) => {
-      if (containerRef.current && !containerRef.current.contains(e.target))
+      if (containerRef.current && !containerRef.current.contains(e.target)
+        && !(listRef.current && listRef.current.contains(e.target)))
         setOpen(false);
     };
     const closeDropdown = () => setOpen(false);
     document.addEventListener('mousedown', h);
     window.addEventListener('blur', closeDropdown);
-    window.addEventListener('scroll', closeDropdown, true);
     return () => {
       document.removeEventListener('mousedown', h);
       window.removeEventListener('blur', closeDropdown);
-      window.removeEventListener('scroll', closeDropdown, true);
     };
   }, []);
 
@@ -163,6 +176,8 @@ function ItemSearchInput({ items, value, label, onChange }) {
 
       <DropdownPortal
         inputRef={inputRef}
+        listRef={listRef}
+        onClose={() => setOpen(false)}
         open={open}
         items={filtered}
         highlightedIndex={highlightedIndex}
@@ -182,6 +197,7 @@ function FilterItemSearch({ items, value, onChange }) {
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
   const containerRef = useRef(null);
   const inputRef = useRef(null);
+  const listRef = useRef(null);
 
   const filtered = useMemo(() => {
     const q = text.toLowerCase();
@@ -197,17 +213,16 @@ function FilterItemSearch({ items, value, onChange }) {
 
   useEffect(() => {
     const h = (e) => {
-      if (containerRef.current && !containerRef.current.contains(e.target))
+      if (containerRef.current && !containerRef.current.contains(e.target)
+        && !(listRef.current && listRef.current.contains(e.target)))
         setOpen(false);
     };
     const closeDropdown = () => setOpen(false);
     document.addEventListener('mousedown', h);
     window.addEventListener('blur', closeDropdown);
-    window.addEventListener('scroll', closeDropdown, true);
     return () => {
       document.removeEventListener('mousedown', h);
       window.removeEventListener('blur', closeDropdown);
-      window.removeEventListener('scroll', closeDropdown, true);
     };
   }, []);
 
@@ -278,6 +293,8 @@ function FilterItemSearch({ items, value, onChange }) {
 
       <DropdownPortal
         inputRef={inputRef}
+        listRef={listRef}
+        onClose={() => setOpen(false)}
         open={open}
         items={filtered}
         highlightedIndex={highlightedIndex}

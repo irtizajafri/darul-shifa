@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import useModalKeys from '../../hooks/useModalKeys';
 import useFocusTrap from '../../hooks/useFocusTrap';
+import useDropdownFollow from '../../hooks/useDropdownFollow';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import { Plus, Printer, Search, Trash2, X } from 'lucide-react';
@@ -56,13 +57,21 @@ function SearchableSelect({ options, value, onChange, placeholder, getLabel, get
     const closeDropdown = () => { setOpen(false); setSearch(''); setHighlightedIndex(-1); };
     document.addEventListener('mousedown', handler);
     window.addEventListener('blur', closeDropdown);
-    window.addEventListener('scroll', closeDropdown, true);
     return () => {
       document.removeEventListener('mousedown', handler);
       window.removeEventListener('blur', closeDropdown);
-      window.removeEventListener('scroll', closeDropdown, true);
     };
   }, []);
+  // It also closed on ANY scroll — one mouse-wheel step (or Arrow ↓) inside
+  // its own list shut it (owner, 2026-12-14). Now a scroll inside the list is
+  // left alone and a page scroll moves the list along with the box.
+  useDropdownFollow({
+    open,
+    anchorRef: inputRef,
+    listRef,
+    reposition: (r) => setDropdownStyle((st) => ({ ...st, top: r.bottom + 4, left: r.left, width: r.width })),
+    close: () => { setOpen(false); setSearch(''); setHighlightedIndex(-1); },
+  });
 
   useEffect(() => {
     if (listRef.current && highlightedIndex >= 0) {
@@ -113,7 +122,7 @@ function SearchableSelect({ options, value, onChange, placeholder, getLabel, get
         autoComplete="off"
       />
       {open && (
-        <div ref={listRef} style={dropdownStyle} className="bg-white border border-slate-200 rounded-md shadow-lg max-h-[520px] overflow-y-auto">
+        <div ref={listRef} style={dropdownStyle} className="bg-white border border-slate-200 rounded-md shadow-lg max-h-[520px] overflow-y-auto overscroll-contain">
           {filtered.length === 0 ? (
             <div className="px-3 py-2 text-sm text-slate-400">No results</div>
           ) : (

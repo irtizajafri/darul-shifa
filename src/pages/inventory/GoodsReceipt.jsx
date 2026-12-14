@@ -15,6 +15,7 @@ import { formatDate } from '../../utils/helpers';
 // Shared portal-based searchable dropdown. Aliased because this file still
 // carries its own inline type-ahead `SearchableSelect` (below) for the PO picker.
 import SharedSearchableSelect from '../../components/ui/SearchableSelect';
+import FloatingList from '../../components/ui/FloatingList';
 
 function SearchableSelect({ options, value, onChange, placeholder, getLabel, getValue, className = '' }) {
   const [search, setSearch] = useState('');
@@ -23,6 +24,11 @@ function SearchableSelect({ options, value, onChange, placeholder, getLabel, get
   const containerRef = useRef(null);
   const inputRef = useRef(null);
   const listRef = useRef(null);
+  // The list is drawn over the page (FloatingList): inside the Card it was
+  // cut off after a row or two (owner, 2026-12-14). rect = the input's place.
+  const [rect, setRect] = useState(null);
+  const openList = () => { setOpen(true); if (inputRef.current) setRect(inputRef.current.getBoundingClientRect()); };
+  const closeList = () => { setOpen(false); setSearch(''); setHighlightedIndex(-1); };
 
   const selected = options.find((o) => String(getValue(o)) === String(value));
   const filtered = useMemo(
@@ -32,6 +38,9 @@ function SearchableSelect({ options, value, onChange, placeholder, getLabel, get
 
   useEffect(() => {
     const handler = (e) => {
+      // The list sits outside containerRef now — a click on it (its
+      // scrollbar) is not "outside".
+      if (listRef.current && listRef.current.contains(e.target)) return;
       if (containerRef.current && !containerRef.current.contains(e.target)) { setOpen(false); setSearch(''); setHighlightedIndex(-1); }
     };
     document.addEventListener('mousedown', handler);
@@ -54,7 +63,7 @@ function SearchableSelect({ options, value, onChange, placeholder, getLabel, get
 
   const handleKeyDown = (e) => {
     if (!open) {
-      if (e.key === 'ArrowDown') { e.preventDefault(); setSearch(''); setOpen(true); setHighlightedIndex(0); }
+      if (e.key === 'ArrowDown') { e.preventDefault(); setSearch(''); openList(); setHighlightedIndex(0); }
       return;
     }
     if (e.key === 'ArrowDown' || e.key === 'Tab') {
@@ -79,15 +88,14 @@ function SearchableSelect({ options, value, onChange, placeholder, getLabel, get
         ref={inputRef}
         type="text"
         value={open ? search : (selected ? getLabel(selected) : '')}
-        onChange={(e) => { setSearch(e.target.value); setOpen(true); setHighlightedIndex(-1); }}
-        onFocus={() => { setSearch(''); setOpen(true); }}
+        onChange={(e) => { setSearch(e.target.value); openList(); setHighlightedIndex(-1); }}
+        onFocus={() => { setSearch(''); openList(); }}
         onKeyDown={handleKeyDown}
         placeholder={placeholder}
         className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:border-blue-500"
         autoComplete="off"
       />
-      {open && (
-        <div ref={listRef} className="absolute z-50 w-full mt-1 bg-white border border-slate-200 rounded-md shadow-lg max-h-[520px] overflow-y-auto">
+      <FloatingList open={open} rect={rect} anchorRef={inputRef} listRef={listRef} maxHeight={520} onMove={setRect} onClose={closeList} className="z-50">
           {filtered.length === 0
             ? <div className="px-3 py-2 text-sm text-slate-400">No results</div>
             : filtered.map((o, idx) => (
@@ -99,8 +107,7 @@ function SearchableSelect({ options, value, onChange, placeholder, getLabel, get
                 {getLabel(o)}
               </div>
             ))}
-        </div>
-      )}
+      </FloatingList>
     </div>
   );
 }
