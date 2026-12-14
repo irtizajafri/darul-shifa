@@ -98,6 +98,14 @@ html, body { width: ${BLOCK_W}mm; }
 .sign span { width: 60mm; border-top: 1px solid #000; text-align: center; padding-top: 2px; }
 .foot .note { margin-top: 3mm; line-height: 1.2; }
 .foot .code { margin-top: 1mm; font-weight: 700; }
+/* paginate() tries this first when a page is only a little too long (owner,
+   2026-12-14: a Haematology page 1.8mm over sent its last row — Rh Factor —
+   alone to a second page): only the blank gaps shrink, ~12mm in all. */
+.page.tight .dept { margin: 1mm 0; }
+.page.tight .rem { margin-top: 1mm; }
+.page.tight .rem .rl { min-height: 4mm; padding: .5mm 0; }
+.page.tight .foot { padding-top: 2mm; }
+.page.tight .foot .note { margin-top: 1.5mm; }
 @page { size: A4 portrait; margin: ${MARGIN}; }
 @media screen {
   html, body { width: auto; }
@@ -159,9 +167,11 @@ function resultRows(values) {
 // text; a test's remarks go under Remarks, with its name when the page has
 // more than one test.
 function deptPage({ title, tests }, visit, printedBy) {
+  // data-ts marks each test's first row: paginate() splits a page at a test,
+  // never leaving a short test (e.g. Blood Group's ABO / Rh) in two parts.
   const body = tests.map((t) => (hasLines(t.result)
     ? resultRows(t.result.values)
-    : `<tr class="hd"><td colspan="4">${esc(t.name)}</td></tr><tr class="free"><td colspan="4">${esc(t.result.remarks || '')}</td></tr>`)).join('');
+    : `<tr class="hd"><td colspan="4">${esc(t.name)}</td></tr><tr class="free"><td colspan="4">${esc(t.result.remarks || '')}</td></tr>`).replace('<tr', '<tr data-ts="1"')).join('');
   const remarks = tests
     .filter((t) => hasLines(t.result) && String(t.result.remarks || '').trim())
     .map((t) => (tests.length > 1 ? `${t.name}: ${t.result.remarks.trim()}` : t.result.remarks.trim()));
@@ -190,6 +200,10 @@ ${patientBlock(visit, printedBy)}
 // one, the others end with "Continued on next page". A heading never ends a
 // page on its own, and a short group (a heading and up to 6 rows, e.g. CBC's
 // Differential Count) moves over whole rather than leave one row behind.
+// The same for a test (owner, 2026-12-14): its first row starts a group, so
+// Blood Group's ABO Group and Rh Factor stay together. And a page only a
+// little too long is first tightened (.tight: smaller blank gaps), and split
+// only if it still doesn't fit.
 const PAGINATE = `function paginate() {
   var LIMIT = ${BLOCK_H - 2} * 96 / 25.4;
   var fits = function (sec) { return sec.getBoundingClientRect().height <= LIMIT; };
@@ -199,7 +213,10 @@ const PAGINATE = `function paginate() {
   for (var i = 0; i < pages.length; i++) {
     var sec = pages[i];
     var tbody = sec.querySelector('table.res > tbody');
+    if (fits(sec)) continue;
+    sec.classList.add('tight');
     if (fits(sec) || !tbody || tbody.rows.length < 2) continue;
+    sec.classList.remove('tight');
     var next = sec.cloneNode(true);
     var cont = document.createElement('div');
     cont.className = 'tail';
@@ -210,7 +227,7 @@ const PAGINATE = `function paginate() {
     while (tbody.rows.length > 1 && (!fits(sec) || moved === 0)) { tbody.deleteRow(-1); moved += 1; }
     while (tbody.rows.length > 1 && last(tbody).classList.contains('hd')) { tbody.deleteRow(-1); }
     var hd = -1;
-    for (var r = tbody.rows.length - 1; r > 0 && r >= tbody.rows.length - 6; r--) { if (tbody.rows[r].classList.contains('hd')) { hd = r; break; } }
+    for (var r = tbody.rows.length - 1; r > 0 && r >= tbody.rows.length - 6; r--) { if (tbody.rows[r].classList.contains('hd') || tbody.rows[r].hasAttribute('data-ts')) { hd = r; break; } }
     while (hd > 0 && tbody.rows.length > hd) tbody.deleteRow(-1);
     var keep = tbody.rows.length;
     var nbody = next.querySelector('table.res > tbody');
