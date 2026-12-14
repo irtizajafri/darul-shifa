@@ -1,6 +1,10 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { useTabStore } from '../../store/useTabStore';
+import {
+  TOP_DEPTH, initBrowserHistory, armBrowserHistory, disarmBrowserHistory, resetBrowserHistory,
+  restoreTop, finishRestore, isRestoring, setAddress,
+} from '../../utils/browserHistory';
 import ProtectedRoutes from '../../routes/ProtectedRoutes';
 import { resolveTabLabel } from '../../utils/tabLabels';
 
@@ -19,9 +23,19 @@ import { resolveTabLabel } from '../../utils/tabLabels';
 // Switching tabs itself never calls this navigate — each tab's
 // <MemoryRouter> already remembers its own last location on its own, it
 // just needs to become visible again.
-function TabRouteSync({ tabId }) {
+//
+// Where each tab stands in its own history (0 = its first page), so Chrome's
+// Back knows how far this tab can go back (see usePopStateSync).
+const tabIndex = new Map();
+
+function TabRouteSync({ tabId, initialIndex = 0 }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const navType = useNavigationType();
+  // location.key → its place in this tab's history; a POP (navigate(-n))
+  // lands on a key seen before.
+  const keyIndexRef = useRef(new Map());
+  const indexRef = useRef(initialIndex);
   const registerTabNavigate = useTabStore((s) => s.registerTabNavigate);
   const unregisterTabNavigate = useTabStore((s) => s.unregisterTabNavigate);
   const updateTabPath = useTabStore((s) => s.updateTabPath);
@@ -39,6 +53,7 @@ function TabRouteSync({ tabId }) {
     return () => unregisterTabNavigate(tabId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tabId, navigate]);
+  useEffect(() => () => { tabIndex.delete(tabId); }, [tabId]);
 
   useEffect(() => {
     const path = location.pathname + location.search;
@@ -46,25 +61,25 @@ function TabRouteSync({ tabId }) {
     const { label, Icon } = resolveTabLabel(location.pathname);
     updateTabLabel(tabId, label, Icon);
 
-    // Every open tab has its own isolated <MemoryRouter> — necessary so
-    // tabs stay independent of each other, but it means none of this ever
-    // touches the real browser address bar/history on its own. Mirror it
-    // here, but only for whichever tab is actually visible right now (a
-    // background tab navigating shouldn't hijack the address bar), and
-    // never for a location change that's just this tab catching up to a
-    // browser back/forward the popstate listener below already handled
-    // (tagged __fromPopstate) — that step already exists in real history,
-    // re-pushing it would duplicate it.
-    if (useTabStore.getState().activeTabId === tabId && !location.state?.__fromPopstate) {
-      if (!hasSyncedHistoryRef.current) {
-        window.history.replaceState({ tabId }, '', path);
-      } else {
-        window.history.pushState({ tabId }, '', path);
-      }
-    }
+    // This tab's place in its own history: PUSH one step on, REPLACE the
+    // same step, POP (navigate(-n), Close, Back) wherever that key was.
+    const keys = keyIndexRef.current;
+    if (!hasSyncedHistoryRef.current) indexRef.current = initialIndex;
+    else if (navType === 'PUSH') indexRef.current += 1;
+    else if (navType === 'POP') indexRef.current = keys.has(location.key) ? keys.get(location.key) : Math.max(0, indexRef.current - 1);
+    keys.set(location.key, indexRef.current);
+    tabIndex.set(tabId, indexRef.current);
+
+    // The address bar shows the visible tab's page — never a new browser
+    // history step (owner, 2026-12-14): the tab's own history is the only
+    // one, and Chrome's Back walks it (usePopStateSync). It used to push a
+    // step for every change, so a Close / Back became a step forward (the
+    // closed report came back on Back) and a page cleaning its own address
+    // trapped Back on itself.
+    if (useTabStore.getState().activeTabId === tabId) setAddress(path);
     hasSyncedHistoryRef.current = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tabId, location.pathname, location.search]);
+  }, [tabId, location.key, location.pathname, location.search]);
 
   return null;
 }
@@ -135,7 +150,7 @@ const TabInstance = memo(function TabInstance({ tabId, initialPath, isActive }) 
     >
       {!sleeping && (
         <MemoryRouter key={mount.key} initialEntries={mount.entries} initialIndex={mount.index}>
-          <TabRouteSync tabId={tabId} />
+          <TabRouteSync tabId={tabId} initialIndex={mount.index} />
           <ProtectedRoutes />
         </MemoryRouter>
       )}
@@ -143,34 +158,58 @@ const TabInstance = memo(function TabInstance({ tabId, initialPath, isActive }) 
   );
 });
 
-// Reacts to the browser's actual back/forward buttons — see TabRouteSync's
-// pushState/replaceState calls above for the other half. Reads store state
-// live via getState() rather than hook selectors: this listener is
-// registered once and must always see whatever's current at the moment the
-// user presses back, not whatever it was when this effect first ran.
+// Chrome's Back button = the active tab's own Back (owner, 2026-12-14; see
+// utils/browserHistory.js). Back lands on a cushion entry under TOP: move the
+// active tab back that many steps — or, at its first page, to the Dashboard
+// (replacing it; on the Dashboard Back does nothing) — and return the browser
+// to TOP. Reads store state live via getState(): the listener is registered
+// once and must see whatever is current when Back is pressed.
 function usePopStateSync() {
   useEffect(() => {
+    // After a refresh the cushion is still there; otherwise it is laid down
+    // on the first click / key press — and laid again on a later one if it
+    // ever goes missing (armBrowserHistory is a no-op while it's in place).
+    initBrowserHistory();
+    const arm = () => armBrowserHistory();
+    window.addEventListener('pointerdown', arm, true);
+    window.addEventListener('keydown', arm, true);
+
     const onPopState = (e) => {
-      const { tabs: liveTabs, activeTabId: liveActiveId, activateTab, navigateFns } = useTabStore.getState();
-      // The entry we're landing on was tagged with whichever tab it
-      // belonged to when it was pushed (see TabRouteSync) — fall back to
-      // the currently active tab if that tab's since been closed, or this
-      // is a same-document entry from before our own history-sync started
-      // (e.g. right after login).
-      const targetTabId = e.state?.tabId && liveTabs.some((t) => t.id === e.state.tabId)
-        ? e.state.tabId
-        : liveActiveId;
+      const st = e.state;
+      const { tabs: liveTabs, activeTabId: liveActiveId, activateTab, navigateFns, tabPaths } = useTabStore.getState();
+      if (isRestoring()) {
+        // The go(+n) back up from a cushion has landed.
+        finishRestore(tabPaths[liveActiveId], st?.hms === 'top');
+        return;
+      }
+      if (st?.hms === 'top') return;
+      if (st?.hms === 'c') {
+        const steps = Math.max(1, TOP_DEPTH - (Number(st.d) || 0));
+        const nav = navigateFns[liveActiveId];
+        const back = Math.min(steps, tabIndex.get(liveActiveId) || 0);
+        if (nav) {
+          if (back > 0) nav(-back);
+          else if (String(tabPaths[liveActiveId] || '').split('?')[0] !== '/dashboard') nav('/dashboard', { replace: true });
+        }
+        restoreTop(steps);
+        return;
+      }
+      // An entry from before the cushion (before the first click, an older
+      // session's history, or Back pressed past the cushion) — let the tab
+      // follow the address as before, and lay a new cushion on the next click.
+      disarmBrowserHistory();
+      const targetTabId = st?.tabId && liveTabs.some((t) => t.id === st.tabId) ? st.tabId : liveActiveId;
       if (targetTabId !== liveActiveId) activateTab(targetTabId);
       const path = window.location.pathname + window.location.search;
-      // replace:true — the browser already moved; this just tells that
-      // tab's own <MemoryRouter> to catch up, not asking it to push a
-      // second, duplicate step into its own internal history. __fromPopstate
-      // tells TabRouteSync not to mirror this particular change back onto
-      // window.history — it's already there.
       navigateFns[targetTabId]?.(path, { replace: true, state: { __fromPopstate: true } });
     };
     window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      window.removeEventListener('pointerdown', arm, true);
+      window.removeEventListener('keydown', arm, true);
+      resetBrowserHistory();
+    };
   }, []);
 }
 
