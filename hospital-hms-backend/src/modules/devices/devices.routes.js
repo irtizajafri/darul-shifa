@@ -4,9 +4,11 @@ const { success, fail } = require('../../utils/response');
 
 const router = express.Router();
 
-// Connected PCs — the Super Admin's page. /ping is the open app's heartbeat
-// (any logged-in user), so a PC shows "online" even on a quiet screen.
-const superAdminOnly = (req, res, next) => (req.user?.isSuperAdmin ? next() : fail(res, 403, 'Sirf Super Admin'));
+// Connected PCs — the Super Admin's page, or a user the Super Admin gave
+// Admin → "Connected PCs" (owner, 2026-12-16). /ping is the open app's
+// heartbeat (any logged-in user), so a PC shows "online" even on a quiet screen.
+const { requireAdminPower } = require('../../middleware/adminPower');
+const superAdminOnly = requireAdminPower('connected-pcs', 'Connected PCs');
 const who = (req) => ({ myIp: req.clientIp, byName: req.user?.name || req.user?.email || null });
 const wrap = (fn) => async (req, res, next) => {
   try { success(res, await fn(req)); } catch (e) { if (e.status) return fail(res, e.status, e.message); next(e); }

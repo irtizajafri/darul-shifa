@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { API_BASE_URL } from '../../config';
 import { useAuthStore } from '../../store/useAuthStore';
 import { isSuperAdminUser } from './BackDateField';
+import { canAdmin } from '../../utils/permissions';
 import './AutoNumberField.scss';
 
 // Antenatal # (owner, 2026-12-04): given on save — year / that year's number /
@@ -15,7 +16,8 @@ const POLL_MS = 5000;
 
 export default function AntenatalNoField({ value = '', onChange, date = '', refreshKey = 0, className = '', style }) {
   const user = useAuthStore((s) => s.user);
-  const superAdmin = isSuperAdminUser(user);
+  // Typing an Antenatal #: the Super Admin, or Admin → "Antenatal # haath se".
+  const superAdmin = isSuperAdminUser(user) || canAdmin(user, 'antenatal-number');
   const [next, setNext] = useState('');
   const [tick, setTick] = useState(0);
 

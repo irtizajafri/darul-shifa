@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Search, DoorOpen, Printer, X, Plus } from 'lucide-react';
+import { Search, DoorOpen, Printer, X, Plus, Lock, Unlock } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useClinicStore } from '../../store/useClinicStore';
 import { useAuthStore } from '../../store/useAuthStore';
@@ -401,8 +401,14 @@ export default function DischargeRefund({ panel = false, opd = false }) {
   const isSplitHead = !!selectedHead?.refDepartmentId;
   const skipSubDeptPicker = isSplitHead && isNoPickerDept(selectedHead.refDepartment?.name);
   const selectedSubDept = subDeptOptions.find(s => String(s.subDeptId) === String(row.subDeptId));
+  // Panel money (a panel file's Distribution, or Distribution OPD) shares by
+  // the doctor's Panel % when one is set (migration 108), as the server does.
+  const panelMoney = opd || detail?.admission?.patientCategory === 'panel';
+  const panelPct = panelMoney && Number(selectedSubDept?.panelPercent) > 0 ? Number(selectedSubDept.panelPercent) : null;
   const previewSplit = selectedSubDept
-    ? calcFeeSplitPreview(Number(row.amount) || 0, selectedSubDept.paymentType, selectedSubDept.normalFees)
+    ? (panelPct != null
+      ? calcFeeSplitPreview(Number(row.amount) || 0, 'percent', panelPct)
+      : calcFeeSplitPreview(Number(row.amount) || 0, selectedSubDept.paymentType, selectedSubDept.normalFees))
     : null;
 
   // Doctor changes (or the head itself changes away from a split head) —
@@ -520,6 +526,10 @@ export default function DischargeRefund({ panel = false, opd = false }) {
   const liveCashPending = !opd && !isPanel && cashPending ? Math.max(0, Number(detail?.provisionalBalance ?? outstanding) || 0) : 0;
   const liveBalance = !opd && !isPanel && cashPending ? 0 : outstanding - liveOtherIncome;
   const liveRefund = detail ? Math.max(0, detail.amountReceived - netAmount) : 0;
+  // File & Month Status (owner, 2026-12-16): a file of a month that isn't the
+  // module's open month can't be worked on here — the server refuses too.
+  const monthLock = !opd ? detail?.monthLock : null;
+  const locked = !!monthLock?.locked;
 
   return (
     <>
@@ -552,6 +562,12 @@ export default function DischargeRefund({ panel = false, opd = false }) {
 
         {!loading && detail && (
           <div className="dr-body">
+            {locked && (
+              <div className="dr-month-lock" role="alert"><Lock size={15} /> <span>{monthLock.message}</span></div>
+            )}
+            {!locked && monthLock?.exception && (
+              <div className="dr-month-open"><Unlock size={14} /> <span>Yeh file {monthLock.fileMonthLabel} ki hai — Super Admin ne chhoot di ({monthLock.exception.openedByName}).</span></div>
+            )}
             <div className="dr-card">
               <div className="dr-hdr-row">
                 <label className="dr-hdr-lbl">{opd ? 'Slip #' : 'Admission #'}</label>
@@ -632,7 +648,7 @@ export default function DischargeRefund({ panel = false, opd = false }) {
                     <label>Amount</label>
                     <input value={row.amount} onChange={e => setRow(r => ({ ...r, amount: e.target.value }))} />
                   </div>
-                  <button className="dr-add-btn" onClick={handleAddRow} disabled={addingRow}>
+                  <button className="dr-add-btn" onClick={handleAddRow} disabled={addingRow || locked} title={locked ? monthLock.message : ''}>
                     <Plus size={14} /> Add
                   </button>
                 </div>
@@ -692,6 +708,7 @@ export default function DischargeRefund({ panel = false, opd = false }) {
                     Doctor Fee <b>{fmt2(previewSplit.doctorFee)}</b>
                     <span className="dr-split-sep">+</span>
                     Hospital Share <b>{fmt2(previewSplit.hospitalShare)}</b>
+                    {panelPct != null && <span className="dr-split-sep">(Panel {panelPct}%)</span>}
                   </div>
                 )}
               </div>
@@ -736,7 +753,7 @@ export default function DischargeRefund({ panel = false, opd = false }) {
                         <td className="r">{i.qty}</td>
                         <td className="r">{fmt2(i.rate)}</td>
                         <td className="r dr-amount-cell">
-                          {i.readOnly ? (
+                          {i.readOnly || locked ? (
                             fmt2(i.amount)
                           ) : isEditing ? (
                             <input
@@ -765,7 +782,7 @@ export default function DischargeRefund({ panel = false, opd = false }) {
                           )}
                         </td>
                         <td>
-                          {!i.readOnly && (
+                          {!i.readOnly && !locked && (
                             <button className="dr-del" onClick={() => handleDeleteRow(i.id)} title="Delete">✕</button>
                           )}
                         </td>
@@ -785,8 +802,8 @@ export default function DischargeRefund({ panel = false, opd = false }) {
               <button
                 className="dr-finalize-btn"
                 onClick={handleCloseFileClick}
-                disabled={saving || liveBalance > 0}
-                title={liveBalance > 0 ? `Balance Amount Rs. ${fmt2(liveBalance)} baaki hai${isPanel ? ' — "Goes to Other Income" tick karein' : ''}` : ''}
+                disabled={saving || liveBalance > 0 || locked}
+                title={locked ? monthLock.message : liveBalance > 0 ? `Balance Amount Rs. ${fmt2(liveBalance)} baaki hai${isPanel ? ' — "Goes to Other Income" tick karein' : ''}` : ''}
               >
                 {saving ? 'Saving…' : 'Close File'}
               </button>

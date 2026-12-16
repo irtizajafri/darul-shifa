@@ -483,3 +483,29 @@
     color: #64748b;
   }
 }
+
+// ── Sub Dept Info → Panel (owner, 2026-12-16; migration 108) ─────────────────
+.cdp-panel-box {
+  border: 1px solid #c7d7f2;
+  border-radius: 8px;
+  background: #f5f8fe;
+  padding: 0.6rem 0.75rem 0.75rem;
+}
+
+.cdp-panel-head {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #1e3a6e;
+  margin-bottom: 0.45rem;
+}
+
+.cdp-panel-split {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #1e3a6e;
+  white-space: nowrap;
+  padding-bottom: 0.5rem;
+  font-variant-numeric: tabular-nums;
+}

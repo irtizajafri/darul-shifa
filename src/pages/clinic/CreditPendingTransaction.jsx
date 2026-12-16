@@ -8,11 +8,13 @@ import { API_BASE_URL } from '../../config';
 import { useAllBanks } from '../accounts/bankRecon/bankReconUtils';
 import './PendingTx.scss';
 
-// Clinic → Transactions → Credit Pending Transaction (owner, 2026-11-17): CC
-// (credit card) OPD slips wait until the bank pays (usually ~2 days). Tick
-// the slips the bank has paid, enter what it credited — the rest of those
-// slips' pending is the bank's charges. Tracking only: the slips' revenue is
-// counted as before.
+// Clinic → Transactions → Credit Pending Transaction (owner, 2026-11-17): card
+// money waits until the bank pays (usually ~2 days) — CC OPD slips, and since
+// 2026-12-16 (migration 103) admission advances, Receiving against Admission
+// and Receive Balance taken by card too. Each row has a `key` (opd-/adv-/
+// rcv-/bal-<id>). Tick what the bank has paid, enter what it credited — the
+// rest of those rows' pending is the bank's charges. Tracking only: the
+// revenue is counted as before.
 
 const API = `${API_BASE_URL}/api/clinic`;
 const fmt2 = (n) => Number(n || 0).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -54,12 +56,14 @@ export default function CreditPendingTransaction() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { load(); }, []);
 
-  const pickedRows = useMemo(() => data.rows.filter((r) => picked.includes(r.visitId)), [data.rows, picked]);
+  const pickedRows = useMemo(() => data.rows.filter((r) => picked.includes(r.key)), [data.rows, picked]);
   const pickedTotal = pickedRows.reduce((s, r) => s + r.pending, 0);
   const charges = Math.max(0, pickedTotal - (Number(form.receivedAmount) || 0));
   const toggle = (id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   const openRows = data.rows.filter((r) => r.pending > 0);
-  const allPicked = openRows.length > 0 && openRows.every((r) => picked.includes(r.visitId));
+  const allPicked = openRows.length > 0 && openRows.every((r) => picked.includes(r.key));
+  // Department for a slip; the admission # / slip # for the other card rows.
+  const whereFrom = (r) => (r.admissionNo ? `Adm # ${r.admissionNo}` : r.source === 'opdBalance' ? `Balance of Slip # ${r.slipNo || ''}` : r.department);
 
   const openSettle = () => {
     if (!pickedRows.length) { toast.error('Tick the slips the bank has paid'); return; }
@@ -76,7 +80,7 @@ export default function CreditPendingTransaction() {
       const res = await fetch(`${API}/transactions/credit-pending/settle`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ visitIds: picked, receivedDate: form.receivedDate, receivedAmount: got, remarks: form.remarks, createdByName: userName, bankAccountId: form.bankAccountId ? Number(form.bankAccountId) : null }),
+        body: JSON.stringify({ items: pickedRows.map((r) => ({ source: r.source, id: r.sourceId })), receivedDate: form.receivedDate, receivedAmount: got, remarks: form.remarks, createdByName: userName, bankAccountId: form.bankAccountId ? Number(form.bankAccountId) : null }),
       });
       const j = await res.json().catch(() => ({}));
       if (!res.ok || j?.ok === false) throw new Error(j?.message || 'Not saved');
@@ -111,7 +115,7 @@ export default function CreditPendingTransaction() {
         <div className="ptx-head">
           <div>
             <h1><CreditCard size={20} /> Credit Pending Transaction</h1>
-            <p>CC (credit card) slips waiting for the bank. Tick the slips the bank has paid, then enter what it credited.</p>
+            <p>Card (CC) money waiting for the bank — OPD slips, admission advance, admission receiving and balance received by card. Tick what the bank has paid, then enter what it credited.</p>
           </div>
           <div className="ptx-kpis">
             <div><span>Slips pending</span><b>{data.pendingCount}</b></div>
@@ -127,7 +131,7 @@ export default function CreditPendingTransaction() {
           </div>
           <label className="ptx-search">
             <Search size={14} />
-            <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && load()} placeholder="Slip # or patient name" aria-label="Search" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && load()} placeholder="Slip #, Admission # or patient name" aria-label="Search" />
           </label>
           <button type="button" className="ptx-btn" onClick={() => load()} disabled={loading}><RefreshCw size={14} /> Show</button>
           <span className="ptx-grow" />
@@ -139,30 +143,31 @@ export default function CreditPendingTransaction() {
           <table className="ptx-table">
             <thead>
               <tr>
-                <th style={{ width: 36 }}><input type="checkbox" checked={allPicked} onChange={() => setPicked(allPicked ? [] : openRows.map((r) => r.visitId))} aria-label="Tick all pending slips" /></th>
-                <th>Slip #</th><th>Date</th><th>Patient</th><th>Department</th><th className="r">Amount</th><th className="r">Received</th><th className="r">Bank Charges</th><th className="r">Pending</th>
+                <th style={{ width: 36 }}><input type="checkbox" checked={allPicked} onChange={() => setPicked(allPicked ? [] : openRows.map((r) => r.key))} aria-label="Tick all pending slips" /></th>
+                <th>Slip #</th><th>Type</th><th>Date</th><th>Patient</th><th>Department / Adm #</th><th className="r">Amount</th><th className="r">Received</th><th className="r">Bank Charges</th><th className="r">Pending</th>
               </tr>
             </thead>
             <tbody>
-              {loading && <tr><td colSpan={9} className="ptx-empty">Loading…</td></tr>}
-              {!loading && !data.rows.length && <tr><td colSpan={9} className="ptx-empty">{show === 'pending' ? 'No CC slip waiting for the bank.' : 'Nothing to show.'}</td></tr>}
+              {loading && <tr><td colSpan={10} className="ptx-empty">Loading…</td></tr>}
+              {!loading && !data.rows.length && <tr><td colSpan={10} className="ptx-empty">{show === 'pending' ? 'No card money waiting for the bank.' : 'Nothing to show.'}</td></tr>}
               {!loading && data.rows.map((r) => (
-                <Fragment key={r.visitId}>
-                  <tr className="ptx-click" onClick={() => setOpenRow(openRow === r.visitId ? null : r.visitId)}>
+                <Fragment key={r.key}>
+                  <tr className="ptx-click" onClick={() => setOpenRow(openRow === r.key ? null : r.key)}>
                     <td onClick={(e) => e.stopPropagation()}>
-                      {r.pending > 0 && <input type="checkbox" checked={picked.includes(r.visitId)} onChange={() => toggle(r.visitId)} aria-label={`Tick slip ${r.serialNo}`} />}
+                      {r.pending > 0 && <input type="checkbox" checked={picked.includes(r.key)} onChange={() => toggle(r.key)} aria-label={`Tick slip ${r.serialNo}`} />}
                     </td>
                     <td><b>{r.serialNo}</b></td>
+                    <td className="nowrap">{r.typeLabel}</td>
                     <td className="nowrap">{fmtDT(r.createdAt)}</td>
                     <td>{r.patientName}</td>
-                    <td className="muted">{r.department}</td>
+                    <td className="muted">{whereFrom(r)}</td>
                     <td className="r">{fmt2(r.amount)}</td>
                     <td className="r">{r.received ? fmt2(r.received) : ''}</td>
                     <td className="r">{r.bankCharges ? fmt2(r.bankCharges) : ''}</td>
                     <td className="r"><b className={r.pending > 0 ? 'ptx-due' : 'ptx-clear'}>{fmt2(r.pending)}</b></td>
                   </tr>
-                  {openRow === r.visitId && (
-                    <tr className="ptx-sub"><td colSpan={9}>
+                  {openRow === r.key && (
+                    <tr className="ptx-sub"><td colSpan={10}>
                       {r.balancePaid > 0 && <p className="muted">Rs. {fmt2(r.balancePaid)} taken through Receive Balance against Slip.</p>}
                       {r.settlements.length ? (
                         <table className="ptx-table ptx-table--inner">
@@ -175,7 +180,7 @@ export default function CreditPendingTransaction() {
                             </tr>
                           ))}</tbody>
                         </table>
-                      ) : <span className="muted">The bank hasn&apos;t paid for this slip yet.</span>}
+                      ) : <span className="muted">The bank hasn&apos;t paid for this yet.</span>}
                     </td></tr>
                   )}
                 </Fragment>

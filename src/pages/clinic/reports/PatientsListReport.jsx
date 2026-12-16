@@ -10,7 +10,8 @@ import '../../../components/reports/ReportToolbar.scss'; // .rpt-arial9
 import { showSlipClashes } from './slipClashNotice';
 import { showImportedDepartments } from './departmentImportNotice';
 import { confirmDialog } from '../../../components/ui/ConfirmDialog';
-import hospitalLogo from '../../../assets/download.png';
+// Darul Shifa 35-years logo — same as the Clinic / Accounts dashboards.
+import hospitalLogo from '../../../assets/logo.svg';
 import './PatientsListReport.scss';
 import { openPrintWindow } from '../../../utils/printRelay';
 import { resolveShiftName } from './reportDates';
@@ -401,6 +402,9 @@ export default function PatientsListReport() {
 
   const totalReceived = filteredVisits.reduce((s, v) => s + Number(v.received || 0), 0);
   const totalDiscount = filteredVisits.reduce((s, v) => s + Number(v.discount  || 0), 0);
+  // Each row carries its own share of the slip's balance (split like received),
+  // so a plain sum counts every slip's balance once.
+  const totalBalance  = filteredVisits.reduce((s, v) => s + Number(v.balance   || 0), 0);
   // Counted per row, not per unique slip — a visit with multiple doctors/
   // tests (see getPatientVisits) expands into one row per test, and each
   // test-row counts as its own patient line here. Revenue Dashboard counts
@@ -442,7 +446,7 @@ export default function PatientsListReport() {
 
     const footer = [
       [],
-      ['Total Patients:', uniqueSlips, '', '', '', '', 'Grand Total:', '', totalReceived, '', totalDiscount],
+      ['Total Patients:', uniqueSlips, '', '', '', '', 'Grand Total:', '', '', totalReceived, totalBalance, totalDiscount],
     ];
 
     const ws = XLSX.utils.aoa_to_sheet([...header, ...dataRows, ...footer]);
@@ -473,8 +477,6 @@ export default function PatientsListReport() {
         body { font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 11px; padding: 20px; }
         .plr-rpt-header { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; }
         .plr-rpt-logo { height: 50px; }
-        .plr-rpt-hospital h1 { font-size: 14px; font-weight: 700; text-transform: uppercase; }
-        .plr-rpt-hospital p { font-size: 11px; color: #555; }
         .plr-rpt-divider { border-top: 2px solid #1a3c6e; margin: 6px 0 10px; }
         .plr-rpt-meta { display: flex; justify-content: space-between; margin-bottom: 12px; }
         .plr-rpt-title { font-size: 13px; font-weight: 700; color: #1a3c6e; text-decoration: underline; }
@@ -540,12 +542,13 @@ export default function PatientsListReport() {
   const renderSubtotal = (rows) => {
     const rec = rows.reduce((s, v) => s + Number(v.received || 0), 0);
     const dis = rows.reduce((s, v) => s + Number(v.discount || 0), 0);
+    const bal = rows.reduce((s, v) => s + Number(v.balance || 0), 0);
     return (
       <tr className="plr-group-subtotal">
         <td colSpan={3} className="plr-tf-label">Patients: {patientLineCount(rows)}</td>
         <td colSpan={6} className="plr-tf-label">Subtotal:</td>
         <td className="plr-td-num plr-tf-val">{fmt(rec)}</td>
-        <td className="plr-td-num" />
+        <td className="plr-td-num plr-tf-val">{fmt(bal)}</td>
         <td className="plr-td-num plr-tf-val">{fmt(dis)}</td>
       </tr>
     );
@@ -639,11 +642,7 @@ export default function PatientsListReport() {
 
           {/* Hospital header */}
           <div className="plr-rpt-header">
-            <img src={hospitalLogo} alt="logo" className="plr-rpt-logo" />
-            <div className="plr-rpt-hospital">
-              <h1>DARUL SHIFA IMAM KHOMEINI (q.s.)</h1>
-              <p>Karachi, Pakistan</p>
-            </div>
+            <img src={hospitalLogo} alt="Darul Shifa General Hospital" className="plr-rpt-logo" />
           </div>
           <div className="plr-rpt-divider" />
 
@@ -673,7 +672,7 @@ export default function PatientsListReport() {
                     <td colSpan={3} className="plr-tf-label">Total Patients: {uniqueSlips}</td>
                     <td colSpan={6} className="plr-tf-label">Grand Total:</td>
                     <td className="plr-td-num plr-tf-val">{fmt(totalReceived)}</td>
-                    <td className="plr-td-num" />
+                    <td className="plr-td-num plr-tf-val">{fmt(totalBalance)}</td>
                     <td className="plr-td-num plr-tf-val">{fmt(totalDiscount)}</td>
                   </tr>
                 </tfoot>
@@ -688,6 +687,7 @@ export default function PatientsListReport() {
                   <th>Shift</th>
                   <th className="plr-col-num">Patients</th>
                   <th className="plr-col-num">Received</th>
+                  <th className="plr-col-num">Bal.</th>
                   <th className="plr-col-num">Dis.</th>
                 </tr>
               </thead>
@@ -695,12 +695,14 @@ export default function PatientsListReport() {
                 {groups.map((g, i) => {
                   const rec = g.rows.reduce((s, v) => s + Number(v.received || 0), 0);
                   const dis = g.rows.reduce((s, v) => s + Number(v.discount || 0), 0);
+                  const bal = g.rows.reduce((s, v) => s + Number(v.balance || 0), 0);
                   return (
                     <tr key={`${g.user}-${g.shift}`} className={i % 2 === 0 ? 'plr-row-even' : ''}>
                       <td className="plr-td-name">{g.user}</td>
                       <td>{g.shift}</td>
                       <td className="plr-td-num">{patientLineCount(g.rows)}</td>
                       <td className="plr-td-num">{fmt(rec)}</td>
+                      <td className="plr-td-num">{fmt(bal)}</td>
                       <td className="plr-td-num">{fmt(dis)}</td>
                     </tr>
                   );
@@ -711,6 +713,7 @@ export default function PatientsListReport() {
                   <td colSpan={2} className="plr-tf-label">Total Patients: {uniqueSlips}</td>
                   <td className="plr-td-num plr-tf-val">{uniqueSlips}</td>
                   <td className="plr-td-num plr-tf-val">{fmt(totalReceived)}</td>
+                  <td className="plr-td-num plr-tf-val">{fmt(totalBalance)}</td>
                   <td className="plr-td-num plr-tf-val">{fmt(totalDiscount)}</td>
                 </tr>
               </tfoot>

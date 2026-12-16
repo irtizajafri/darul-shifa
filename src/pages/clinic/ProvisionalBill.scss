@@ -418,6 +418,19 @@ $border: #bbb;
 .pb-del { color: $red; }
 .pb-edit { color: $blue; margin-right: 6px; }
 
+// Outside Store line made by an Al Shifa Pharmacy GIN / MRN.
+.pb-gin-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 5px;
+  border: 1px solid #b7d3f0;
+  border-radius: 3px;
+  background: #eef5fc;
+  color: #2a5d8f;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
 .pb-row-actions { white-space: nowrap; }
 .pb-row--editing { background: #fff7e0 !important; }
 

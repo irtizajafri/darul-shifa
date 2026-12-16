@@ -100,6 +100,12 @@ router.post('/discharge-bill/:admissionId/items', controller.addDischargeBillIte
 router.patch('/discharge-bill/items/:itemId', controller.updateDischargeBillItem);
 router.delete('/discharge-bill/items/:itemId', controller.deleteDischargeBillItem);
 router.put('/discharge-bill/:admissionId/finalize', controller.finalizeDischarge);
+// File & Month Status (owner, 2026-12-16) — Super Admin only.
+router.get('/month-lock', controller.getMonthLock);
+router.get('/month-lock/file', controller.findMonthLockFile);
+router.put('/month-lock/:module', controller.setMonthLock);
+router.post('/month-lock/open-file', controller.openMonthLockFile);
+router.delete('/month-lock/open-file/:id', controller.removeMonthLockOpen);
 
 // Staff Category
 router.get('/staff-categories', controller.getStaffCategories);

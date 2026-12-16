@@ -112,7 +112,7 @@ async function deleteIncomeCategory(req, res, next) { try { await svc.deleteInco
 
 async function getSupplierGRNs(req, res, next) { try { success(res, await svc.getSupplierGRNs(req.query.supplierId, et(req))); } catch (e) { next(e); } }
 async function getSupplierMaintenance(req, res, next) { try { success(res, await svc.getSupplierMaintenance(req.query.supplierId, et(req))); } catch (e) { next(e); } }
-async function getConsultantVisits(req, res, next) { try { const { doctorName, dateFrom, dateTo } = req.query; success(res, await svc.getConsultantVisits(doctorName, dateFrom, dateTo)); } catch (e) { next(e); } }
+async function getConsultantVisits(req, res, next) { try { const { doctorName, dateFrom, dateTo } = req.query; success(res, await svc.getConsultantVisits(doctorName, dateFrom, dateTo, et(req))); } catch (e) { next(e); } }
 
 async function createBankDeposit(req, res, next) {
   try { success(res, await svc.createBankDeposit({ ...req.body, entityType: et(req) }), 'saved'); } catch (e) { next(e); }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { useAuthStore, SUPER_ADMIN_EMAIL } from '../../store/useAuthStore';
+import { canAdmin } from '../../utils/permissions';
 
 // Super Admin back-dating on the OPD slip and Admission forms (owner,
 // 2026-10-27). The chosen date-time is kept here and attached to the save by
@@ -15,10 +16,15 @@ export const useBackDateStore = create((set) => ({
 export function isSuperAdminUser(user) {
   return Boolean(user?.isSuperAdmin) || user?.email === SUPER_ADMIN_EMAIL;
 }
+// Back Date on Clinic forms: the Super Admin, or Admin → "Back Date — Clinic"
+// (owner, 2026-12-16).
+function canClinicBackDate(user) {
+  return isSuperAdminUser(user) || canAdmin(user, 'back-date');
+}
 
 // The ISO back date to send with a save, or undefined.
 export function getBackDate() {
-  if (!isSuperAdminUser(useAuthStore.getState().user)) return undefined;
+  if (!canClinicBackDate(useAuthStore.getState().user)) return undefined;
   const v = useBackDateStore.getState().value;
   return v ? new Date(v).toISOString() : undefined;
 }
@@ -36,7 +42,7 @@ export default function BackDateField({ style }) {
 
   useEffect(() => () => useBackDateStore.getState().setValue(''), []);
 
-  if (!isSuperAdminUser(user)) return null;
+  if (!canClinicBackDate(user)) return null;
 
   return (
     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, ...style }} title="Sirf Super Admin — khali chhorein to abhi ka waqt">

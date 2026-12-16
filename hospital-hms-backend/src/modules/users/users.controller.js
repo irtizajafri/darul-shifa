@@ -1,9 +1,27 @@
 const service = require('./users.service');
 const { success, fail } = require('../../utils/response');
+const { hasAdminPower } = require('../../middleware/adminPower');
 
-async function list(_req, res, next) {
+// The logged-in user for the Manager rules (users.service assertCanManage);
+// null only when API_AUTH=off and no token was sent.
+const actorOf = (req) => (req.user?.id ? { id: String(req.user.id), name: req.user.name || req.user.email || null, isSuperAdmin: Boolean(req.user.isSuperAdmin) } : null);
+// May open User Management (owner, 2026-12-16): the Super Admin, or a user
+// the Super Admin gave Admin → "User Management".
+const canManageUsers = async (req) => !req.user?.id || hasAdminPower(req, 'user-management');
+
+// Route guard for every change in User Management.
+async function requireUserAdmin(req, res, next) {
   try {
-    const data = await service.list();
+    if (await canManageUsers(req)) return next();
+    return fail(res, 403, 'User Management ki ijazat nahi — Super Admin se kahein');
+  } catch (err) { next(err); }
+}
+
+async function list(req, res, next) {
+  try {
+    // Other screens list users for their names only (Handover "Cash To",
+    // report filters) — permissions go only to those who manage users.
+    const data = await service.list({ withPermissions: await canManageUsers(req) });
     return success(res, data);
   } catch (err) {
     next(err);
@@ -12,7 +30,7 @@ async function list(_req, res, next) {
 
 async function create(req, res, next) {
   try {
-    const user = await service.create(req.body);
+    const user = await service.create(req.body, actorOf(req));
     return success(res, user, 'User created successfully');
   } catch (err) {
     if (err?.status) return fail(res, err.status, err.message);
@@ -23,7 +41,7 @@ async function create(req, res, next) {
 async function update(req, res, next) {
   try {
     const { id } = req.params;
-    const user = await service.update(id, req.body);
+    const user = await service.update(id, req.body, actorOf(req));
     // New permissions take effect on the next request (Accounts book check).
     require('../../middleware/accountsBook.middleware').forgetPermissions(id);
     return success(res, user, 'User updated successfully');
@@ -36,7 +54,7 @@ async function update(req, res, next) {
 async function remove(req, res, next) {
   try {
     const { id } = req.params;
-    await service.remove(id);
+    await service.remove(id, actorOf(req));
     return success(res, null, 'User deleted successfully');
   } catch (err) {
     if (err?.status) return fail(res, err.status, err.message);
@@ -47,7 +65,7 @@ async function remove(req, res, next) {
 async function toggleActive(req, res, next) {
   try {
     const { id } = req.params;
-    const data = await service.toggleActive(id);
+    const data = await service.toggleActive(id, actorOf(req));
     return success(res, data, `User ${data.isActive ? 'activated' : 'deactivated'} successfully`);
   } catch (err) {
     if (err?.status) return fail(res, err.status, err.message);
@@ -59,7 +77,7 @@ async function changePassword(req, res, next) {
   try {
     const { id } = req.params;
     const { password } = req.body;
-    await service.changePassword(id, password);
+    await service.changePassword(id, password, actorOf(req));
     return success(res, null, 'Password changed successfully');
   } catch (err) {
     if (err?.status) return fail(res, err.status, err.message);
@@ -84,4 +102,12 @@ async function pingActivity(req, res, next) {
   }
 }
 
-module.exports = { list, create, update, remove, toggleActive, changePassword, pingActivity };
+// Permission History (migration 104) — the Super Admin only.
+async function history(req, res, next) {
+  try {
+    if (req.user?.id && !req.user.isSuperAdmin) return fail(res, 403, 'Permission History sirf Super Admin dekh sakta hai');
+    return success(res, await service.history({ limit: req.query.limit, userId: req.query.userId }));
+  } catch (err) { next(err); }
+}
+
+module.exports = { list, create, update, remove, toggleActive, changePassword, pingActivity, history, requireUserAdmin };

@@ -375,3 +375,9 @@ $border: #bbb;
   gap: 10px;
   padding: 12px 18px 16px;
 }
+
+// File & Month Status (owner, 2026-12-16): this file's month isn't open.
+.dr-month-lock, .dr-month-open { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 10px; padding: 9px 12px; border-radius: 6px; font-size: 0.82rem; font-weight: 600; line-height: 1.4;
+  svg { flex-shrink: 0; margin-top: 1px; } }
+.dr-month-lock { color: #912018; background: #fef3f2; border: 1px solid #fda29b; }
+.dr-month-open { color: #166534; background: #f0fdf4; border: 1px solid #bbf7d0; }

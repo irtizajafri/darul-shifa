@@ -3,7 +3,7 @@ import { Hash, Lock, RefreshCw, Save, Undo2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { API_BASE_URL } from '../../config';
 import { useAuthStore } from '../../store/useAuthStore';
-import { hasPermission } from '../../utils/permissions';
+import { hasPermission, canAdmin } from '../../utils/permissions';
 import { confirmDialog } from '../../components/ui/ConfirmDialog';
 import { ReserveBox } from '../../components/clinic/AutoNumberField';
 import './ReservedNumbers.scss';
@@ -151,9 +151,12 @@ function AntenatalCounterCard({ info, onSaved }) {
 
 export default function ReservedNumbers() {
   const user = useAuthStore((s) => s.user);
-  const superAdmin = Boolean(user?.isSuperAdmin);
-  // Super Admin, or User Management → Clinic → Transactions "Reserved Numbers — reserve a number".
-  const canReserve = superAdmin || hasPermission(user, 'clinic', 'transactions', 'reserved-numbers');
+  // The counters (where numbers continue from): the Super Admin, or Admin →
+  // "Number Counters" (owner, 2026-12-16).
+  const superAdmin = canAdmin(user, 'number-counters');
+  // Super Admin, User Management → Clinic → Transactions "Reserved Numbers —
+  // reserve a number", or Admin → "Reserved Numbers (page)".
+  const canReserve = canAdmin(user, 'reserved-numbers') || hasPermission(user, 'clinic', 'transactions', 'reserved-numbers');
   const [reserving, setReserving] = useState(null); // 'slip' | 'admission'
   const [counters, setCounters] = useState([]);
   const [antenatal, setAntenatal] = useState(null);

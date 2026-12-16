@@ -80,6 +80,14 @@ export const useUserManagementStore = create((set, get) => ({
     return json.data;
   },
 
+  // Permission History (migration 104) — the Super Admin only.
+  fetchHistory: async () => {
+    const res = await fetch(`${BASE_URL}/history`);
+    const json = await safeJson(res);
+    if (!json.ok) throw new Error(json.message || 'History did not load');
+    return json.data || [];
+  },
+
   changePassword: async (id, password) => {
     const res = await fetch(`${BASE_URL}/${id}/password`, {
       method: 'PATCH',

@@ -6,6 +6,7 @@ import toast from 'react-hot-toast';
 import SearchableSelect from '../../../components/ui/SearchableSelect';
 import { confirmDialog } from '../../../components/ui/ConfirmDialog';
 import { useAuthStore } from '../../../store/useAuthStore';
+import { canAdmin } from '../../../utils/permissions';
 import { API, bankLabel, fmtDay, getJson, itemTypeLabel, money, pktToday, postJson, printA4, useBanks } from './bankReconUtils';
 import './bankRecon.scss';
 
@@ -219,7 +220,7 @@ export default function BankReconciliationStatement() {
                         <td>{s.signedByName || '—'} <span className="muted">{new Date(s.signedAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</span></td>
                         <td>{s.reopenedAt ? <>{s.reopenedByName || '—'} <span className="muted">{new Date(s.reopenedAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</span></> : <span className="brc__tag brc__tag--lock"><Lock size={10} /> In force</span>}</td>
                         <td className="n">
-                          {!s.reopenedAt && user?.isSuperAdmin && (
+                          {!s.reopenedAt && canAdmin(user, 'bank-recon-reopen') && (
                             <button type="button" className="brc__btn brc__btn--sm" onClick={() => reopen(s)} disabled={busy}><LockOpen size={12} /> Reopen</button>
                           )}
                         </td>
@@ -229,7 +230,7 @@ export default function BankReconciliationStatement() {
                 </tbody>
               </table>
             </div>
-            {data.lockDate && !user?.isSuperAdmin && <p className="muted" style={{ fontSize: '0.75rem', margin: '8px 0 0' }}>Only a Super Admin can reopen a sign-off.</p>}
+            {data.lockDate && !canAdmin(user, 'bank-recon-reopen') && <p className="muted" style={{ fontSize: '0.75rem', margin: '8px 0 0' }}>Only a Super Admin (or a user given "Bank Reconciliation — Reopen") can reopen a sign-off.</p>}
           </div>
         </>
       )}

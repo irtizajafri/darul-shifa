@@ -1405,7 +1405,7 @@ function getBusinessDate() {
 async function saveDraftExpenseEntry({ entityType, mode, bankId, mainGlId, mainGlName, subGlId, subGlName, mainAccountId, accountCode, accountName, subAccountId, subAccountName, payeeName, amount, chequeNo, chequeDate, chequeType, particulars, date, createdByUserId, createdByName, grnIds, visitIds, consultantFeeItemIds, salaryEmpCode, salaryMonth, salaryYear, admissionNo, admissionAmounts }) {
   // Same central check as Confirm — no draft for something already paid or
   // already sitting in another pending draft.
-  await assertEntriesPayable([{ amount, grnIds, visitIds, consultantFeeItemIds, salaryEmpCode, salaryMonth, salaryYear }]);
+  await assertEntriesPayable([{ amount, grnIds, visitIds, consultantFeeItemIds, salaryEmpCode, salaryMonth, salaryYear }], { entityType });
   // Clinic "Panel Payment" button: the form's heads are the Cash book's, the
   // draft goes to the Panel book — re-point at the Panel book's same-named
   // head (null when the heads already belong to `entityType`).
@@ -1955,7 +1955,34 @@ async function assertWholeDeliveries(grnIds) {
   }
 }
 
-async function assertEntriesPayable(entries, { ignoreDrafts = false } = {}) {
+// Each book pays its own doctor slips (owner, 2026-12-16): the Corporate
+// book only panel slips, Cash GL (non-corporate) never a panel slip — the
+// same split getConsultantVisits() offers. A Corporate voucher used to take
+// cash slips (paid from the wrong book, then gone from Cash GL's list).
+// No book given (an internal caller) → not checked.
+async function assertVisitsInBook({ opdDoc, oldVisit, antIds }, entityType) {
+  if (entityType !== 'corporate' && entityType !== 'non-corporate') return;
+  if (!opdDoc.length && !oldVisit.length && !antIds.length) return;
+  const panelBook = entityType === 'corporate';
+  const isPanel = (t) => String(t || '').trim().toLowerCase() === 'panel';
+  const [opdRows, pvRows, antRows] = await Promise.all([
+    opdDoc.length ? prisma.clinicOpdVisitDoctor.findMany({ where: { id: { in: opdDoc } }, select: { visit: { select: { serialNo: true, paymentType: true } } } }) : [],
+    oldVisit.length ? prisma.patientVisit.findMany({ where: { id: { in: oldVisit } }, select: { serialNo: true, paymentType: true } }) : [],
+    antIds.length ? prisma.clinicAntenatal.findMany({ where: { id: { in: antIds } }, select: { serialNo: true, antenatalNo: true, paymentType: true } }) : [],
+  ]);
+  const wrong = [...new Set([
+    ...opdRows.filter((r) => isPanel(r.visit?.paymentType) !== panelBook).map((r) => r.visit?.serialNo),
+    ...pvRows.filter((r) => isPanel(r.paymentType) !== panelBook).map((r) => r.serialNo),
+    ...antRows.filter((r) => isPanel(r.paymentType) !== panelBook).map((r) => r.serialNo || r.antenatalNo),
+  ].map((x) => String(x || '-')))];
+  if (!wrong.length) return;
+  const list = `${wrong.slice(0, 10).join(', ')}${wrong.length > 10 ? ` (+${wrong.length - 10} aur)` : ''}`;
+  throw Object.assign(new Error(panelBook
+    ? `Corporate book se sirf panel slips pay hoti hain — yeh slips Cash GL ki hain, wahan se pay karein: ${list}`
+    : `Yeh panel slips hain — Corporate book se pay karein, Cash GL se nahi: ${list}`), { status: 400 });
+}
+
+async function assertEntriesPayable(entries, { ignoreDrafts = false, entityType } = {}) {
   const grnIds = [], oldVisit = [], opdDoc = [], antIds = [], dbi = [], utilIds = [], salary = [], maintIds = [];
   for (const e of entries) {
     const amt = Number(e.amount);
@@ -1981,6 +2008,7 @@ async function assertEntriesPayable(entries, { ignoreDrafts = false } = {}) {
   }
   const dup = (arr) => arr.find((x, i) => arr.indexOf(x) !== i);
   if (dup(grnIds) || dup(oldVisit) || dup(opdDoc) || dup(antIds) || dup(dbi) || dup(utilIds) || dup(maintIds)) throw payErr('Ek hi cheez is voucher mein do dafa daali gayi hai');
+  await assertVisitsInBook({ opdDoc, oldVisit, antIds }, entityType);
 
   const [paidGrns, paidVisits, paidOpd, paidAnt, paidDbi, paidUtil, paidSalary, paidMaint] = await Promise.all([
     grnIds.length ? prisma.inventoryGRN.findMany({ where: { id: { in: grnIds }, isPaid: true }, select: { code: true } }) : [],
@@ -2095,7 +2123,7 @@ const entryCreateData = (e) => ({
 async function appendVoucherExpenseEntry(voucherId, entry) {
   const voucher = await prisma.accVoucherExpense.findUnique({ where: { id: Number(voucherId) } });
   if (!voucher) throw Object.assign(new Error('Voucher nahi mila'), { status: 404 });
-  await assertEntriesPayable([entry]);
+  await assertEntriesPayable([entry], { entityType: voucher.entityType });
   await assertSurgeryPaidOnce([entry]);
   const created = await prisma.accVoucherExpenseEntry.create({ data: { ...entryCreateData(entry), voucherId: voucher.id } });
   try {
@@ -2132,7 +2160,7 @@ async function refreshVoucherTotal(voucherId) {
 async function createVoucherExpense({ entityType, mode, bankId, voucherDate, entries }) {
   const voucherType = mode === 'cash' ? 'CASH' : 'BANK';
   if (!Array.isArray(entries) || !entries.length) throw Object.assign(new Error('Kam az kam ek line zaroori hai'), { status: 400 });
-  await assertEntriesPayable(entries);
+  await assertEntriesPayable(entries, { entityType });
   await assertSurgeryPaidOnce(entries);
   const voucherNo = await generateVoucherNo(entityType, voucherDate);
   const totalAmount = entries.reduce((s, e) => s + Number(e.amount), 0);
@@ -2328,7 +2356,7 @@ async function updateVoucherExpense(id, { mode, bankId, voucherDate, entries }) 
   const added = entries.filter((e) => !isKept(e));
   const keptIds = new Set(kept.map((e) => Number(e.id)));
   const dropped = existing.entries.filter((e) => !keptIds.has(e.id));
-  if (added.length) await assertEntriesPayable(added);
+  if (added.length) await assertEntriesPayable(added, { entityType: existing.entityType });
 
   const voucherType = mode === 'cash' ? 'CASH' : 'BANK';
   const totalAmount = entries.reduce((s, e) => s + Number(e.amount), 0);
@@ -2431,14 +2459,19 @@ function normDoctorRateName(s) {
   return String(s || '').toLowerCase().replace(/[-._]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
-async function getConsultantVisits(doctorName, dateFrom, dateTo) {
-  // Panel patients are billed to the panel/company, not paid in cash by the
-  // patient — the doctor/consultant is not paid out of these visits, so they
-  // must never show up (or count toward the amount) in the voucher expense
-  // payment list.
+async function getConsultantVisits(doctorName, dateFrom, dateTo, entityType) {
+  // Each book pays its own slips (owner, 2026-12-16): Cash GL (non-corporate)
+  // lists every slip except panel — unchanged — and the Corporate book lists
+  // ONLY panel slips (OPD + Antenatal), whose money comes from the panel
+  // company. It used to get the Cash GL list too, so cash slips were paid
+  // from Corporate and panel slips from nowhere. The old software's panel
+  // visits (PatientVisit) are not offered in Corporate: their Received is 0,
+  // so their fee is unknown, and they belong to the old software.
+  // assertEntriesPayable() holds the same rule on save.
   // Items already sitting in a pending (not yet posted) Draft are reserved —
   // offering them again here would let them be paid twice.
   const draftRes = await getPendingDraftReservations();
+  const panelBook = entityType === 'corporate';
   const where = { doctor: doctorName, isPaid: false, paymentType: { not: 'Panel' }, ...(draftRes.visitIds.length ? { id: { notIn: draftRes.visitIds } } : {}) };
   if (dateFrom) where.visitDate = { ...(where.visitDate || {}), gte: new Date(dateFrom) };
   if (dateTo)   where.visitDate = { ...(where.visitDate || {}), lte: new Date(dateTo) };
@@ -2475,7 +2508,7 @@ async function getConsultantVisits(doctorName, dateFrom, dateTo) {
   const antenatalWhere = {
     underTreatmentId: antenatalDoctor?.id ?? -1,
     isPaid: false,
-    paymentType: { not: 'panel' },
+    paymentType: panelBook ? { equals: 'panel', mode: 'insensitive' } : { not: 'panel' },
     status: { not: 'cancelled' },
     amount: { gt: 0 },
     ...(draftRes.antenatalIds.length ? { id: { notIn: draftRes.antenatalIds } } : {}),
@@ -2484,7 +2517,7 @@ async function getConsultantVisits(doctorName, dateFrom, dateTo) {
   if (dateTo)   antenatalWhere.registrationDate = { ...(antenatalWhere.registrationDate || {}), lte: new Date(dateTo) };
 
   const [visits, opdDoctorRows, antenatalRows, rateRows] = await Promise.all([
-    prisma.patientVisit.findMany({
+    panelBook ? [] : prisma.patientVisit.findMany({
       where,
       orderBy: [{ visitDate: 'asc' }, { visitTime: 'asc' }],
       select: { id: true, serialNo: true, visitDate: true, visitTime: true, patientName: true, subDepartment: true, paymentType: true, received: true },
@@ -2493,7 +2526,7 @@ async function getConsultantVisits(doctorName, dateFrom, dateTo) {
       where: opdVisitWhere,
       orderBy: { createdAt: 'asc' },
       select: {
-        id: true, amount: true,
+        id: true, amount: true, panelPercent: true,
         subDept: { select: { name: true } },
         visit: { select: { serialNo: true, patientName: true, paymentType: true, createdAt: true, discount: true, doctors: { select: { amount: true } } } },
       },
@@ -2530,7 +2563,7 @@ async function getConsultantVisits(doctorName, dateFrom, dateTo) {
     return { ...v, received, payableAmount, hasRate, ratePercent: hasRate && rate.paymentType === 'percent' ? rate.normalFees : null };
   });
 
-  const newRows = opdDoctorRows.filter((d) => String(d.visit.paymentType || '').toLowerCase() !== 'panel').map((d) => {
+  const newRows = opdDoctorRows.filter((d) => (String(d.visit.paymentType || '').toLowerCase() === 'panel') === panelBook).map((d) => {
     // d.amount is the test's gross listed rate; the slip's discount comes off
     // the doctors' fees only, not the admin charge in the slip total. A slip
     // with several fee rows shares it in rate ratio, as the Patients List does.
@@ -2538,7 +2571,11 @@ async function getConsultantVisits(doctorName, dateFrom, dateTo) {
     const feeTotal = d.visit.doctors.reduce((s, x) => s + Number(x.amount || 0), 0);
     const received = clinicSvc.opdDoctorFeeReceived(d.amount, feeTotal, d.visit.discount);
     const subDept = d.subDept?.name || '';
-    const rate = bySubDept[normDoctorRateName(subDept)] || firstRate;
+    // A panel slip line saved with the doctor's Panel % (migration 108) is
+    // paid by it; any other line by the Sub Dept Normal Fees rule.
+    const rate = d.panelPercent != null && Number(d.panelPercent) > 0
+      ? { paymentType: 'percent', normalFees: Number(d.panelPercent) }
+      : bySubDept[normDoctorRateName(subDept)] || firstRate;
     const hasRate = !!(rate && rate.normalFees);
     const payableAmount = Math.round(hasRate
       ? (rate.paymentType === 'percent' ? received * rate.normalFees / 100 : rate.normalFees)

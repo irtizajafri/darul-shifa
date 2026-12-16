@@ -510,3 +510,38 @@ export function accountsPermissionFor(rest) {
   if (section === 'reports') return { subModule: 'reports', tab: null };
   return { subModule: null, tab: null };
 }
+
+// ── Admin — the Super Admin's own options (owner, 2026-12-16) ───────────────
+// What only the Super Admin could do is now a tick each, stored as
+// permissions.admin = { '<key>': true }. Only the Super Admin can give them
+// (User Management → "Admin — Super Admin ke options"; the server keeps a
+// Manager's save from changing them). A Manager is an ordinary user holding
+// 'user-management': they may give other users any module permission, but
+// never change their own ID or another Manager. The server checks the same
+// keys (hospital-hms-backend/src/middleware/adminPower.js).
+export const ADMIN_POWERS = [
+  { key: 'user-management',      label: 'User Management',                      hint: 'Users banana / edit / band karna aur unhein module ki ijazat dena (Manager). Apni ID aur doosre Manager ko nahi badal sakta.' },
+  { key: 'connected-pcs',        label: 'Connected PCs + Printer Setup',        hint: 'PCs allow / block, direct printing ke printers.' },
+  { key: 'reserved-numbers',     label: 'Reserved Numbers (page)',              hint: 'Slip # / Admission # reserve karna.' },
+  { key: 'number-counters',      label: 'Number Counters',                      hint: 'Slip # / Admission # / Antenatal # kahan se chalein.' },
+  { key: 'full-slip-edit',       label: 'Full Slip Edit',                       hint: 'Poori slip edit, slip ki date / time bhi.' },
+  { key: 'back-date',            label: 'Back Date — Clinic',                   hint: 'OPD / Admission / Receiving forms pe purani date.' },
+  { key: 'antenatal-number',     label: 'Antenatal # haath se likhna' },
+  { key: 'admission-lookup',     label: 'Admission Lookup (↵) — Admission form' },
+  { key: 'advance-edit',         label: 'Advance Payment edit — Admission Adjustment' },
+  { key: 'cancel-any-date',      label: 'Cancel Slip — har date ki slips',      hint: 'Baaqi staff sirf aaj ki slips cancel karta hai.' },
+  { key: 'reprint-certificates', label: 'Reprint — Birth / Death Certificate' },
+  { key: 'attendance-locked',    label: 'Attendance — locked rows edit' },
+  { key: 'salary-lock',          label: 'Salary Lock — Accounts List Attachments' },
+  { key: 'voucher-quick-add',    label: 'Voucher Expense — Main GL / Sub GL / Account wahin se add' },
+  { key: 'voucher-delete',       label: 'Voucher Expense — Delete' },
+  { key: 'bank-recon-reopen',    label: 'Bank Reconciliation — Reopen' },
+];
+
+/** The Super Admin, or a user the Super Admin gave this Admin option. */
+export function canAdmin(user, key) {
+  if (!user) return false;
+  if (user.isSuperAdmin) return true;
+  const a = user.permissions?.admin;
+  return !!a && typeof a === 'object' && !Array.isArray(a) && a[key] === true;
+}

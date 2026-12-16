@@ -19,41 +19,105 @@ const fmtDate = (s) => {
 const fmtNum = (n) =>
   Number(n || 0).toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-// Returns grouped structure: [ { label, sections: [ { sectionLabel, depts: [ { deptLabel, rows[] } ] } ] } ]
-function buildGroups(visits) {
-  // Group by paymentType category
-  const catMap = new Map();
-  for (const v of visits) {
-    const cat = v.paymentType === 'panel' ? 'Panel' : 'Other then Panel';
-    if (!catMap.has(cat)) catMap.set(cat, []);
-    catMap.get(cat).push(v);
+// The statement in pages (owner, 2026-12-16), each printed on its own sheet:
+//   Admission    — slips with "Admit Patient" ticked; Cash and Panel under
+//                  their own headings; the number column is the Adm #.
+//   OPD — Cash   — every other non-panel slip ("Other then Panel" before).
+//   OPD — Panel  — panel slips.
+// A page with no rows is left out. Inside a page: sub-department → rows.
+const isPanelRow = (v) => String(v.paymentType || '').toLowerCase() === 'panel';
+
+function deptsOf(rows) {
+  const deptMap = new Map();
+  for (const v of rows) {
+    const dk = v.subDepartment || v.department || '—';
+    if (!deptMap.has(dk)) deptMap.set(dk, []);
+    deptMap.get(dk).push(v);
   }
+  return [...deptMap].map(([deptLabel, deptRows]) => ({ deptLabel, rows: deptRows }));
+}
 
-  const result = [];
-  for (const [label, catVisits] of catMap) {
-    const sectionMap = new Map();
-    for (const v of catVisits) {
-      const sec = v.admitPatient ? 'Admission' : 'OPD';
-      if (!sectionMap.has(sec)) sectionMap.set(sec, new Map());
-      const deptMap = sectionMap.get(sec);
-      const dk = v.subDepartment || v.department || '—';
-      if (!deptMap.has(dk)) deptMap.set(dk, []);
-      deptMap.get(dk).push(v);
-    }
+function buildPages(visits) {
+  const admission = visits.filter((v) => v.admitPatient);
+  const opd = visits.filter((v) => !v.admitPatient);
+  const pages = [
+    {
+      key: 'admission', title: 'Admission', numberLabel: 'Adm #', numberOf: (v) => v.admitNo,
+      groups: [
+        { label: 'Cash', depts: deptsOf(admission.filter((v) => !isPanelRow(v))) },
+        { label: 'Panel', depts: deptsOf(admission.filter(isPanelRow)) },
+      ],
+    },
+    { key: 'opd-cash', title: 'OPD — Cash', numberLabel: 'MR #', numberOf: (v) => v.mrNo, groups: [{ label: null, depts: deptsOf(opd.filter((v) => !isPanelRow(v))) }] },
+    { key: 'opd-panel', title: 'OPD — Panel', numberLabel: 'MR #', numberOf: (v) => v.mrNo, groups: [{ label: null, depts: deptsOf(opd.filter(isPanelRow)) }] },
+  ];
+  return pages
+    .map((pg) => ({ ...pg, groups: pg.groups.filter((g) => g.depts.length) }))
+    .filter((pg) => pg.groups.length)
+    .map((pg) => ({ ...pg, rows: pg.groups.flatMap((g) => g.depts.flatMap((d) => d.rows)) }));
+}
 
-    const sections = [];
-    // Admission first, then OPD
-    for (const sec of ['Admission', 'OPD']) {
-      if (!sectionMap.has(sec)) continue;
-      const depts = [];
-      for (const [deptLabel, rows] of sectionMap.get(sec)) {
-        depts.push({ deptLabel, rows });
+const COLS = (
+  <colgroup>
+    <col style={{ width: 90 }} />
+    <col style={{ width: 70 }} />
+    <col style={{ width: 55 }} />
+    <col />
+    <col style={{ width: 95 }} />
+    <col style={{ width: 85 }} />
+  </colgroup>
+);
+
+// A4 pages (owner, 2026-12-16: "pagination wala hisab"). Each section
+// (Admission / OPD — Cash / OPD — Panel) starts a new sheet; a long one runs
+// on to the next sheet, which repeats the header, the column headings, the
+// consultant and the section / sub-department it continues ("(jaari)").
+// Every line on a sheet is one line high (the patient name is cut with "…",
+// never wrapped), so a fixed budget per sheet keeps print and screen alike and
+// "Page x of N" right. 46 lines fit an A4 portrait sheet with room to spare.
+const LINES_PER_SHEET = 46;
+
+function paginate(sections) {
+  const sheets = [];
+  sections.forEach((sec, si) => {
+    let sheet = null;
+    let group = null;
+    let dept = null;
+    const open = (cont) => {
+      sheet = { section: sec, cont, items: [], used: 0 };
+      sheets.push(sheet);
+      if (cont && group?.label) add({ kind: 'group', label: group.label, cont: true });
+      if (cont && dept) add({ kind: 'dept', label: dept.deptLabel, cont: true });
+    };
+    const fits = (n) => sheet.used + n <= LINES_PER_SHEET;
+    function add(item) { sheet.items.push(item); sheet.used += 1; }
+    open(false);
+    for (const g of sec.groups) {
+      group = g; dept = null;
+      if (g.label) {
+        if (!fits(3)) open(true); // the heading never sits alone at a sheet's foot
+        add({ kind: 'group', label: g.label });
       }
-      sections.push({ sectionLabel: sec, depts });
+      for (const d of g.depts) {
+        dept = null;
+        if (!fits(3)) open(true);
+        dept = d;
+        add({ kind: 'dept', label: d.deptLabel });
+        d.rows.forEach((v, i) => {
+          // the last row goes with its department total
+          if (!fits(i === d.rows.length - 1 ? 2 : 1)) open(true);
+          add({ kind: 'row', v });
+        });
+        add({ kind: 'deptTotal', rows: d.rows });
+      }
     }
-    result.push({ label, sections });
-  }
-  return result;
+    group = null; dept = null;
+    const withGrand = si === sections.length - 1 && sections.length > 1;
+    if (!fits(withGrand ? 2 : 1)) open(true);
+    add({ kind: 'secTotal' });
+    if (withGrand) add({ kind: 'grand' });
+  });
+  return sheets;
 }
 
 export default function ConsultantStatementReport() {
@@ -103,7 +167,7 @@ export default function ConsultantStatementReport() {
     win.document.write(`<!DOCTYPE html><html><head><title>Consultant Statement</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;}
-body{font-family:Tahoma,Arial,sans-serif;font-size:10.5px;padding:10px 14px;color:#111;}
+body{font-family:Tahoma,Arial,sans-serif;font-size:10.5px;padding:0;color:#111;}
 .csr-print-header{margin-bottom:6px;}
 .csr-main-title{font-size:13px;font-weight:700;text-align:center;margin-bottom:4px;}
 .csr-info-bar{display:flex;justify-content:space-between;font-size:10px;border-top:1px solid #aaa;border-bottom:1px solid #aaa;padding:2px 0;margin-bottom:4px;}
@@ -121,6 +185,18 @@ th,td{padding:2px 5px;font-size:10px;}
 .csr-grand-row td{background:#e8eef8!important;font-weight:700;border-top:2px solid #333;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
 .td-r{text-align:right;}
 .td-c{text-align:center;}
+@page{size:A4 portrait;margin:10mm;}
+.csr-sheet{break-after:page;page-break-after:always;}
+.csr-sheet:last-child{break-after:auto;page-break-after:auto;}
+.csr-sheet-title{font-size:12px;font-weight:700;padding:3px 5px;background:#dde5f2;border-top:1px solid #8a9bb8;border-bottom:1px solid #8a9bb8;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+.csr-page-total-row td{background:#eef2e4!important;font-weight:700;border-top:1px solid #888;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+.csr-ptable{table-layout:fixed;}
+.csr-ptable thead th{background:#e8c8c8;font-weight:700;text-align:left;border-bottom:1px solid #aaa;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+.csr-ptable thead th.td-r{text-align:right;}
+.csr-ptable td{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.csr-con-tr td{font-weight:700;font-size:11px;padding:3px 5px;border-bottom:1px solid #ddd;}
+.csr-sec-tr td{font-weight:700;padding:2px 8px;background:#f0f0f0;border-bottom:1px solid #ddd;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+.csr-dept-tr td{color:#444;padding:1px 14px;border-bottom:1px solid #eee;}
 </style></head><body>${content}</body></html>`);
     win.document.close();
     win.focus();
@@ -129,7 +205,8 @@ th,td{padding:2px 5px;font-size:10px;}
 
   const visits = data?.visits || [];
   const consultant = data?.consultant;
-  const groups = buildGroups(visits);
+  const pages = buildPages(visits);
+  const sheets = paginate(pages);
 
   const grandAmt  = visits.reduce((s, v) => s + Number(v.amount  || 0), 0);
   const grandCons = visits.reduce((s, v) => s + Number(v.consAmt || 0), 0);
@@ -156,45 +233,6 @@ th,td{padding:2px 5px;font-size:10px;}
       <div className="csr-report-area">
         <div className="csr-report-page" ref={printRef}>
 
-          {/* ─── Header ─── */}
-          <div className="csr-print-header">
-            <div className="csr-main-title">Consultant wise Patients</div>
-            <div className="csr-info-bar">
-              <span>Date &amp; Time: {printedAt}</span>
-              <span>Printed By: {printedBy}</span>
-              <span>Page: 1 of 1</span>
-            </div>
-            <div className="csr-filter-bar">
-              <span>Date: {fmtDate(fromDate)} To {fmtDate(toDate)}</span>
-              {shift !== 'ALL' && <span>Shift: {data?.shiftName || shift}</span>}
-              {fromTime && <span>Time: {fromTime} — {toTime}</span>}
-            </div>
-          </div>
-
-          {/* ─── Column Headers ─── */}
-          <div className="csr-col-hdr">
-            <table>
-              <colgroup>
-                <col style={{ width: 90 }} />
-                <col style={{ width: 70 }} />
-                <col style={{ width: 55 }} />
-                <col />
-                <col style={{ width: 95 }} />
-                <col style={{ width: 85 }} />
-              </colgroup>
-              <thead>
-                <tr>
-                  <th>S. No.</th>
-                  <th>MR #</th>
-                  <th>Time</th>
-                  <th>Patient</th>
-                  <th className="td-r">Amount</th>
-                  <th className="td-r">Cons. Amt.</th>
-                </tr>
-              </thead>
-            </table>
-          </div>
-
           {/* ─── Loading / Error ─── */}
           {loading && <div className="csr-empty">Loading…</div>}
           {error   && <div className="csr-empty csr-empty--err">{error}</div>}
@@ -202,103 +240,97 @@ th,td{padding:2px 5px;font-size:10px;}
             <div className="csr-empty">No records found for the selected filters.</div>
           )}
 
-          {/* ─── Report Body ─── */}
-          {!loading && !error && groups.map(({ label, sections }) => (
-            <div key={label}>
-              {/* Category header: Other then Panel / Panel */}
-              <div className="csr-cat-row">{label}</div>
-
-              {/* Consultant header */}
-              {consultant && (
-                <div className="csr-con-row">
-                  <span><strong>{consultant.code}</strong>&nbsp;&nbsp;<strong>{consultant.name}</strong></span>
-                  <span className="csr-con-spec">{consultant.speciality || ''}</span>
+          {/* ─── A4 sheets (see paginate) ─── */}
+          {!loading && !error && sheets.map((sh, i) => {
+            const sec = sh.section;
+            const sum = (rows, k) => rows.reduce((t, v) => t + Number(v[k] || 0), 0);
+            return (
+              <div key={i} className="csr-sheet">
+                <div className="csr-print-header">
+                  <div className="csr-main-title">Consultant wise Patients</div>
+                  <div className="csr-info-bar">
+                    <span>Date &amp; Time: {printedAt}</span>
+                    <span>Printed By: {printedBy}</span>
+                    <span>Page: {i + 1} of {sheets.length}</span>
+                  </div>
+                  <div className="csr-filter-bar">
+                    <span>Date: {fmtDate(fromDate)} To {fmtDate(toDate)}</span>
+                    {shift !== 'ALL' && <span>Shift: {data?.shiftName || shift}</span>}
+                    {fromTime && <span>Time: {fromTime} — {toTime}</span>}
+                  </div>
                 </div>
-              )}
 
-              {sections.map(({ sectionLabel, depts }) => {
-                const secAmt  = depts.flatMap(d => d.rows).reduce((s, v) => s + Number(v.amount  || 0), 0);
-                const secCons = depts.flatMap(d => d.rows).reduce((s, v) => s + Number(v.consAmt || 0), 0);
-                const secCount = depts.flatMap(d => d.rows).length;
+                <div className="csr-sheet-title">{sec.title}{sh.cont ? ' (jaari)' : ''}</div>
 
-                return (
-                  <div key={sectionLabel}>
-                    {/* Section header: Admission / OPD */}
-                    <div className="csr-sec-row">{sectionLabel}</div>
-
-                    {depts.map(({ deptLabel, rows }) => {
-                      const deptAmt  = rows.reduce((s, v) => s + Number(v.amount  || 0), 0);
-                      const deptCons = rows.reduce((s, v) => s + Number(v.consAmt || 0), 0);
+                <table className="csr-table csr-ptable">
+                  {COLS}
+                  <thead>
+                    <tr>
+                      <th>S. No.</th>
+                      <th>{sec.numberLabel}</th>
+                      <th>Time</th>
+                      <th>Patient</th>
+                      <th className="td-r">Amount</th>
+                      <th className="td-r">Cons. Amt.</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {consultant && (
+                      <tr className="csr-con-tr">
+                        <td colSpan={4}><strong>{consultant.code}</strong>&nbsp;&nbsp;<strong>{consultant.name}</strong></td>
+                        <td colSpan={2} className="td-r csr-con-spec">{consultant.speciality || ''}</td>
+                      </tr>
+                    )}
+                    {sh.items.map((it, k) => {
+                      if (it.kind === 'group') return <tr key={k} className="csr-sec-tr"><td colSpan={6}>{it.label}{it.cont ? ' (jaari)' : ''}</td></tr>;
+                      if (it.kind === 'dept') return <tr key={k} className="csr-dept-tr"><td colSpan={6}>{it.label}{it.cont ? ' (jaari)' : ''}</td></tr>;
+                      if (it.kind === 'row') {
+                        const v = it.v;
+                        return (
+                          <tr key={k} className="csr-data-row">
+                            <td>{v.serialNo}</td>
+                            <td className="td-c">{sec.numberOf(v) || '—'}</td>
+                            <td className="td-c">{v.visitTime}</td>
+                            <td title={v.patientName}>{v.patientName}</td>
+                            <td className="td-r">{fmtNum(v.amount)}</td>
+                            <td className="td-r">{fmtNum(v.consAmt)}</td>
+                          </tr>
+                        );
+                      }
+                      if (it.kind === 'deptTotal') {
+                        return (
+                          <tr key={k} className="csr-total-row">
+                            <td colSpan={3} />
+                            <td className="csr-total-label">Total For This Department &nbsp;&nbsp; {it.rows.length}</td>
+                            <td className="td-r">{fmtNum(sum(it.rows, 'amount'))}</td>
+                            <td className="td-r">{fmtNum(sum(it.rows, 'consAmt'))}</td>
+                          </tr>
+                        );
+                      }
+                      if (it.kind === 'secTotal') {
+                        return (
+                          <tr key={k} className="csr-page-total-row">
+                            <td colSpan={3} />
+                            <td>{sec.title} — Patients: &nbsp;<strong>{sec.rows.length}</strong></td>
+                            <td className="td-r"><strong>{fmtNum(sum(sec.rows, 'amount'))}</strong></td>
+                            <td className="td-r"><strong>{fmtNum(sum(sec.rows, 'consAmt'))}</strong></td>
+                          </tr>
+                        );
+                      }
                       return (
-                        <div key={deptLabel}>
-                          {/* Dept/Sub-dept header */}
-                          <div className="csr-dept-row">{deptLabel}</div>
-
-                          <table className="csr-table">
-                            <colgroup>
-                              <col style={{ width: 90 }} />
-                              <col style={{ width: 70 }} />
-                              <col style={{ width: 55 }} />
-                              <col />
-                              <col style={{ width: 95 }} />
-                              <col style={{ width: 85 }} />
-                            </colgroup>
-                            <tbody>
-                              {rows.map((v) => (
-                                <tr key={v.id} className="csr-data-row">
-                                  <td>{v.serialNo}</td>
-                                  <td className="td-c">{v.mrNo || '—'}</td>
-                                  <td className="td-c">{v.visitTime}</td>
-                                  <td>{v.patientName}</td>
-                                  <td className="td-r">{fmtNum(v.amount)}</td>
-                                  <td className="td-r">{fmtNum(v.consAmt)}</td>
-                                </tr>
-                              ))}
-                            </tbody>
-                            <tfoot>
-                              <tr className="csr-total-row">
-                                <td colSpan={3} />
-                                <td className="csr-total-label">
-                                  Total For This Department &nbsp;&nbsp; {rows.length}
-                                </td>
-                                <td className="td-r">{fmtNum(deptAmt)}</td>
-                                <td className="td-r">{fmtNum(deptCons)}</td>
-                              </tr>
-                            </tfoot>
-                          </table>
-                        </div>
+                        <tr key={k} className="csr-grand-row">
+                          <td colSpan={3} />
+                          <td>Total Patients: &nbsp;<strong>{visits.length}</strong>&nbsp;&nbsp;&nbsp; Total Amount:</td>
+                          <td className="td-r"><strong>{fmtNum(grandAmt)}</strong></td>
+                          <td className="td-r"><strong>{fmtNum(grandCons)}</strong></td>
+                        </tr>
                       );
                     })}
-                  </div>
-                );
-              })}
-            </div>
-          ))}
-
-          {/* ─── Grand Total ─── */}
-          {!loading && !error && visits.length > 0 && (
-            <table className="csr-table csr-grand-table">
-              <colgroup>
-                <col style={{ width: 90 }} />
-                <col style={{ width: 70 }} />
-                <col style={{ width: 55 }} />
-                <col />
-                <col style={{ width: 95 }} />
-                <col style={{ width: 85 }} />
-              </colgroup>
-              <tfoot>
-                <tr className="csr-grand-row">
-                  <td colSpan={3} />
-                  <td>
-                    Total Patients: &nbsp;<strong>{visits.length}</strong>
-                    &nbsp;&nbsp;&nbsp; Total Amount:
-                  </td>
-                  <td className="td-r"><strong>{fmtNum(grandAmt)}</strong></td>
-                  <td className="td-r"><strong>{fmtNum(grandCons)}</strong></td>
-                </tr>
-              </tfoot>
-            </table>
-          )}
+                  </tbody>
+                </table>
+              </div>
+            );
+          })}
 
         </div>
       </div>

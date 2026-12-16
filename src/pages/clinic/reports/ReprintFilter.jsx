@@ -7,6 +7,7 @@ import { buildReceiptHtml } from '../receiptUtils';
 import { buildConsultantReceiptHtml } from '../consultantReceiptUtils';
 import { buildEmergencyReceiptHtml } from '../emergencyReceiptUtils';
 import { useAuthStore, SUPER_ADMIN_EMAIL } from '../../../store/useAuthStore';
+import { canAdmin } from '../../../utils/permissions';
 import { buildReprint, REPRINT_POPUP_FEATURES } from './reprintPrinters';
 import { buildSequentialPrintHtml } from '../clinicalRecordPrintUtils';
 import ClinicMenuBar from '../../../components/clinic/ClinicMenuBar';
@@ -82,7 +83,8 @@ function fmtWhen(value) {
 export default function ReprintFilter() {
   const navigate = useNavigate();
   const { user } = useAuthStore();
-  const isMaster = Boolean(user?.isSuperAdmin) || user?.email === SUPER_ADMIN_EMAIL;
+  // The Super Admin, or Admin → this option (owner, 2026-12-16).
+  const isMaster = Boolean(user?.isSuperAdmin) || user?.email === SUPER_ADMIN_EMAIL || canAdmin(user, 'reprint-certificates');
   const DOC_TYPES = ALL_DOC_TYPES.filter((t) => !t.superAdminOnly || isMaster);
 
   const [slipNo, setSlipNo] = useState('');

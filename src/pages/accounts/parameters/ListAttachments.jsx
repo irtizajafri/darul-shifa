@@ -5,6 +5,7 @@ import { ArrowLeft, Plus, ChevronDown, ChevronUp, Pencil, Trash2, Link2, CheckCi
 import { useAccountsStore } from '../../../store/useAccountsStore';
 import { useClinicStore } from '../../../store/useClinicStore';
 import { useAuthStore, SUPER_ADMIN_EMAIL } from '../../../store/useAuthStore';
+import { canAdmin } from '../../../utils/permissions';
 import SearchableSelect from '../../../components/ui/SearchableSelect';
 import { confirmDialog } from '../../../components/ui/ConfirmDialog';
 import useModalKeys from '../../../hooks/useModalKeys';
@@ -70,7 +71,8 @@ export default function ListAttachments() {
   } = useAccountsStore();
   const { staffCategories, fetchStaffCategories } = useClinicStore(useShallow((s) => ({ staffCategories: s.staffCategories, fetchStaffCategories: s.fetchStaffCategories })));
   const { user } = useAuthStore();
-  const isMaster = Boolean(user?.isSuperAdmin) || user?.email === SUPER_ADMIN_EMAIL;
+  // The Super Admin, or Admin → this option (owner, 2026-12-16).
+  const isMaster = Boolean(user?.isSuperAdmin) || user?.email === SUPER_ADMIN_EMAIL || canAdmin(user, 'salary-lock');
 
   const [loading, setLoading] = useState(true);
   // Global salary-month lock status/toggle — superadmin only (see

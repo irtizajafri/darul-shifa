@@ -3,24 +3,36 @@ const refundVoucherSvc = require('./refundVoucher.service');
 const reprintSearchSvc = require('./reprintSearch.service');
 const patientSearchSvc = require('./patientSearch.service');
 const pendingTxSvc = require('./pendingTx.service');
+// File & Month Status (owner, 2026-12-16; migration 105).
+const monthLock = require('./monthLock.service');
 const { success, fail } = require('../../utils/response');
 // The logged-in user, for the auto Slip # / Admission #. Reserved numbers
 // (owner, 2026-11-26): the Super Admin, and users given Clinic → Transactions
 // "Reserved Numbers — reserve" (canReserve) / "— use" (canUseReserved) in
 // User Management.
 const { permissionsOf } = require('../../middleware/accountsBook.middleware');
+const { hasAdminPower } = require('../../middleware/adminPower');
 async function actorOf(req) {
   const isSuperAdmin = Boolean(req.user?.isSuperAdmin);
   const name = req.user?.name || req.user?.email || null;
   // Who is taking money — saved on each receipt (migration 091) so the
   // Cashier Handover can count it on that cashier.
   const userId = req.user?.id != null ? String(req.user.id) : null;
-  if (isSuperAdmin || !req.user?.id) return { isSuperAdmin, name, userId, canReserve: isSuperAdmin, canUseReserved: isSuperAdmin };
+  if (isSuperAdmin || !req.user?.id) return { isSuperAdmin, name, userId, canReserve: isSuperAdmin, canUseReserved: isSuperAdmin, canTypeAntenatal: isSuperAdmin };
   const perms = await permissionsOf(req.user.id);
   const c = perms?.clinic;
   const tabs = Array.isArray(c) ? (c.includes('transactions') ? true : []) : c?.transactions;
   const has = (tab) => tabs === true || (Array.isArray(tabs) && tabs.includes(tab));
-  return { isSuperAdmin, name, userId, canReserve: has('reserved-numbers'), canUseReserved: has('reserved-numbers-use') };
+  // Admin options the Super Admin gave (owner, 2026-12-16): the Reserved
+  // Numbers page lets its holder reserve; "Antenatal # haath se" lets them
+  // type an Antenatal #.
+  const admin = perms?.admin && typeof perms.admin === 'object' && !Array.isArray(perms.admin) ? perms.admin : {};
+  return {
+    isSuperAdmin, name, userId,
+    canReserve: has('reserved-numbers') || admin['reserved-numbers'] === true,
+    canUseReserved: has('reserved-numbers-use'),
+    canTypeAntenatal: admin['antenatal-number'] === true,
+  };
 }
 // The logged-in user's id for a cancel / refund Pending Draft, so the
 // Cashier Handover deducts the refund from that cashier (owner, 2026-12-13).
@@ -622,7 +634,10 @@ async function searchAdmissionsForDischargeRefund(req, res, next) {
 
 async function getDischargeBillDetail(req, res, next) {
   try {
-    success(res, await service.getDischargeBillDetail(req.params.admissionId));
+    const data = await service.getDischargeBillDetail(req.params.admissionId);
+    // Whether this file's month is open for Discharge and Refund / Distribution.
+    data.monthLock = await monthLock.lockStateOf(data.admission);
+    success(res, data);
   } catch (err) {
     if (err.status === 404) return fail(res, 404, err.message);
     next(err);
@@ -641,6 +656,7 @@ async function getDoctorSubDeptsForDepartment(req, res, next) {
 async function addDischargeBillItem(req, res, next) {
   try {
     const { billHeadId, doctorId, subDeptId, amount } = req.body;
+    await monthLock.assertOpen({ admissionId: req.params.admissionId });
     const data = await service.addDischargeBillItem(req.params.admissionId, { billHeadId, doctorId, subDeptId, amount });
     success(res, data, 'Row added');
   } catch (err) {
@@ -652,6 +668,7 @@ async function addDischargeBillItem(req, res, next) {
 async function updateDischargeBillItem(req, res, next) {
   try {
     const { amount } = req.body;
+    await monthLock.assertOpen({ itemId: req.params.itemId });
     const data = await service.updateDischargeBillItem(req.params.itemId, { amount });
     success(res, data, 'Row updated');
   } catch (err) {
@@ -662,10 +679,12 @@ async function updateDischargeBillItem(req, res, next) {
 
 async function deleteDischargeBillItem(req, res, next) {
   try {
+    await monthLock.assertOpen({ itemId: req.params.itemId });
     await service.deleteDischargeBillItem(req.params.itemId);
     success(res, null, 'Row deleted');
   } catch (err) {
     if (err.code === 'P2025') return fail(res, 404, 'Row not found');
+    if (err.status) return fail(res, err.status, err.message);
     next(err);
   }
 }
@@ -673,11 +692,15 @@ async function deleteDischargeBillItem(req, res, next) {
 async function finalizeDischarge(req, res, next) {
   try {
     const { discountAmount, otherIncome, cashPending, changedBy, closingDate } = req.body;
+    // Discharge and Refund / Distribution / Panel Billing's file close: only
+    // a file of its module's open month (File & Month Status).
+    await monthLock.assertOpen({ admissionId: req.params.admissionId });
     const data = await service.finalizeDischarge(req.params.admissionId, { discountAmount, otherIncome: !!otherIncome, cashPending: !!cashPending, changedBy, closingDate });
     success(res, data, 'File closed');
   } catch (err) {
     if (err.status === 404) return fail(res, 404, err.message);
     if (err.status === 400) return fail(res, 400, err.message);
+    if (err.status === 403) return fail(res, 403, err.message);
     next(err);
   }
 }
@@ -2112,7 +2135,8 @@ async function getAdmissionForAdjustment(req, res, next) {
 
 async function updateAdmissionAdjustment(req, res, next) {
   try {
-    const data = await service.updateAdmissionAdjustment(req.params.id, req.body, { isSuperAdmin: Boolean(req.user?.isSuperAdmin) });
+    // Advance Payment: the Super Admin, or Admin → "Advance Payment edit".
+    const data = await service.updateAdmissionAdjustment(req.params.id, req.body, { isSuperAdmin: await hasAdminPower(req, 'advance-edit') });
     success(res, data, 'Admission updated');
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
@@ -2277,7 +2301,7 @@ async function getOpdVisitForCancel(req, res, next) {
 async function cancelOpdVisit(req, res, next) {
   try {
     const { reason, note, cancelledBy, voucherDate } = req.body;
-    const data = await service.cancelOpdVisit(req.params.id, { reason, note, cancelledBy });
+    const data = await service.cancelOpdVisit(req.params.id, { reason, note, cancelledBy, cancelledByUserId: draftUserIdOf(req) });
     // Zero-amount Pending Draft for the audit record (Day Close joins the
     // day's cancels into one voucher line) — never blocks the cancel above.
     const entityType = refundVoucherSvc.entityTypeFromPaymentType(data.paymentType);
@@ -2309,7 +2333,7 @@ async function getAntenatalForCancel(req, res, next) {
 async function cancelAntenatal(req, res, next) {
   try {
     const { reason, note, cancelledBy, voucherDate } = req.body;
-    const data = await service.cancelAntenatal(req.params.id, { reason, note, cancelledBy });
+    const data = await service.cancelAntenatal(req.params.id, { reason, note, cancelledBy, cancelledByUserId: draftUserIdOf(req) });
     const entityType = refundVoucherSvc.entityTypeFromPaymentType(data.paymentType);
     const result = await refundVoucherSvc.tryCreateRefundDraft({
       entityType, kind: 'slip', ref: data.serialNo,
@@ -2390,7 +2414,8 @@ async function searchForReprint(req, res, next) {
   catch (err) { next(err); }
 }
 async function updateOpdVisitFull(req, res, next) {
-  try { success(res, await service.updateOpdVisitFull(req.params.id, req.body || {}, { isSuperAdmin: Boolean(req.user?.isSuperAdmin) }), 'Slip update ho gayi'); }
+  // The slip's date / time: the Super Admin, or Admin → "Full Slip Edit".
+  try { success(res, await service.updateOpdVisitFull(req.params.id, req.body || {}, { isSuperAdmin: await hasAdminPower(req, 'full-slip-edit') }), 'Slip update ho gayi'); }
   catch (err) { if (err.status) return fail(res, err.status, err.message); next(err); }
 }
 async function getOpdVisitEditLogs(req, res, next) {
@@ -2844,11 +2869,11 @@ async function getHandoverStatusToday(req, res, next) {
 }
 async function createHandover(req, res, next) {
   try {
-    const { assetToUserId, assetToUserName, cashToUserId, cashToUserName, pettyCash, assets, totalCash, cashBreakdown, draftPaymentsTotal, drafts, otherExpense, otherExpenses, denominations, slipCount, firstSlipSerial, firstSlipTime, lastSlipSerial, lastSlipTime, netCash, notes, temporarySlips } = req.body;
+    const { assetToUserId, assetToUserName, cashToUserId, cashToUserName, pettyCash, assets, totalCash, cashBreakdown, draftPaymentsTotal, drafts, cancelledTotal, otherExpense, otherExpenses, denominations, slipCount, firstSlipSerial, firstSlipTime, lastSlipSerial, lastSlipTime, netCash, notes, temporarySlips } = req.body;
     const me = handoverUser(req, req.body.fromUserId);
     const fromUserId = me.id;
     const fromUserName = req.body.fromUserName || me.name;
-    const data = await service.createHandover({ fromUserId, fromUserName, assetToUserId, assetToUserName, cashToUserId, cashToUserName, pettyCash, assets, totalCash, cashBreakdown, draftPaymentsTotal, drafts, otherExpense, otherExpenses, denominations, slipCount, firstSlipSerial, firstSlipTime, lastSlipSerial, lastSlipTime, netCash, notes, temporarySlips });
+    const data = await service.createHandover({ fromUserId, fromUserName, assetToUserId, assetToUserName, cashToUserId, cashToUserName, pettyCash, assets, totalCash, cashBreakdown, draftPaymentsTotal, drafts, cancelledTotal, otherExpense, otherExpenses, denominations, slipCount, firstSlipSerial, firstSlipTime, lastSlipSerial, lastSlipTime, netCash, notes, temporarySlips });
     success(res, data, 'Handover save ho gaya');
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
@@ -2884,7 +2909,9 @@ async function receiveBalancePayment(req, res, next) {
 
 // ─── Auto Slip # / Admission # (numbering.service.js, migration 083) ─────────
 const numbering = require('./numbering.service');
-const superAdminOnly = (req, res) => (req.user?.isSuperAdmin ? true : (fail(res, 403, 'Sirf Super Admin'), false));
+// Where the numbers continue from: the Super Admin, or Admin → "Number
+// Counters" (owner, 2026-12-16).
+const superAdminOnly = async (req, res) => ((await hasAdminPower(req, 'number-counters')) ? true : (fail(res, 403, 'Number Counters ki ijazat nahi — Super Admin se kahein'), false));
 // Reserved Numbers: who may look / reserve (Super Admin, or the User
 // Management permission).
 async function reservedAccess(req, res, need) {
@@ -2908,7 +2935,7 @@ async function getNextAntenatalNumber(req, res, next) {
   }
 }
 async function updateAntenatalCounter(req, res, next) {
-  if (!superAdminOnly(req, res)) return;
+  if (!(await superAdminOnly(req, res))) return;
   try { success(res, await numbering.updateAntenatalCounter(req.body || {}, await actorOf(req)), 'Saved'); } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
     next(err);
@@ -2929,7 +2956,7 @@ async function getNumberCounters(req, res, next) {
   }
 }
 async function updateNumberCounter(req, res, next) {
-  if (!superAdminOnly(req, res)) return;
+  if (!(await superAdminOnly(req, res))) return;
   try { success(res, await numbering.updateCounter(req.params.kind, req.body || {}, await actorOf(req)), 'Saved'); } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
     next(err);
@@ -2952,7 +2979,22 @@ async function releaseReservedNumber(req, res, next) {
   }
 }
 
+// ── File & Month Status (Super Admin only; monthLock.service.js) ──────────
+const monthLockActor = (req) => ({ isSuperAdmin: Boolean(req.user?.isSuperAdmin), name: req.user?.name || null, email: req.user?.email || null });
+const monthLockWrap = (fn) => async (req, res, next) => {
+  try { success(res, await fn(req)); } catch (err) { if (err.status) return fail(res, err.status, err.message); next(err); }
+};
+const getMonthLock = monthLockWrap((req) => monthLock.overview(monthLockActor(req)));
+const setMonthLock = monthLockWrap((req) => monthLock.setMonth(req.params.module, req.body?.month ?? null, monthLockActor(req)));
+const findMonthLockFile = monthLockWrap(async (req) => {
+  if (!req.user?.isSuperAdmin) throw Object.assign(new Error('File & Month Status sirf Super Admin ke liye hai'), { status: 403 });
+  return monthLock.findFile(req.query.admissionNo);
+});
+const openMonthLockFile = monthLockWrap((req) => monthLock.openFile(req.body?.admissionNo, req.body?.note, monthLockActor(req)));
+const removeMonthLockOpen = monthLockWrap((req) => monthLock.removeOpen(req.params.id, monthLockActor(req)));
+
 module.exports = {
+  getMonthLock, setMonthLock, findMonthLockFile, openMonthLockFile, removeMonthLockOpen,
   getNextNumber, listReservedNumbers, getNumberCounters, updateNumberCounter, reserveNumbers, releaseReservedNumber,
   searchForReprint,
   getGeneralPaymentReport,

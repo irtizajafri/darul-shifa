@@ -1,5 +1,4 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
-import { useAuthStore } from '../store/useAuthStore';
 import PermissionGuard from '../components/auth/PermissionGuard';
 import MainDashboard from '../pages/dashboard/MainDashboard';
 import EmployeeModuleDashboard from '../pages/dashboard/EmployeeModuleDashboard';
@@ -45,10 +44,11 @@ import ConnectedDevices from '../pages/admin/ConnectedDevices';
 import ReservedNumbers from '../pages/admin/ReservedNumbers';
 import LeaveEncashment from '../pages/leave-encashment/LeaveEncashment';
 
-function SuperAdminRoute({ children }) {
-  const { user } = useAuthStore();
-  if (user?.isSuperAdmin) return children;
-  return <PermissionGuard module="__superadmin__">{children}</PermissionGuard>;
+// The Super Admin's own pages — open to the Super Admin, or to a user given
+// that Admin option in User Management (owner, 2026-12-16; ADMIN_POWERS in
+// utils/permissions.js). hasPermission reads permissions.admin[power].
+function AdminRoute({ power, children }) {
+  return <PermissionGuard module="admin" subModule={power}>{children}</PermissionGuard>;
 }
 
 export default function PageRoutes() {
@@ -57,11 +57,11 @@ export default function PageRoutes() {
       <Route index element={<Navigate to="/dashboard" replace />} />
       <Route path="dashboard" element={<MainDashboard />} />
 
-      <Route path="admin/users" element={<SuperAdminRoute><UserManagement /></SuperAdminRoute>} />
+      <Route path="admin/users" element={<AdminRoute power="user-management"><UserManagement /></AdminRoute>} />
 
 
-      <Route path="admin/devices" element={<SuperAdminRoute><ConnectedDevices /></SuperAdminRoute>} />
-      <Route path="admin/reserved-numbers" element={<SuperAdminRoute><ReservedNumbers /></SuperAdminRoute>} />
+      <Route path="admin/devices" element={<AdminRoute power="connected-pcs"><ConnectedDevices /></AdminRoute>} />
+      <Route path="admin/reserved-numbers" element={<AdminRoute power="reserved-numbers"><ReservedNumbers /></AdminRoute>} />
 
       <Route path="employee-module" element={<PermissionGuard module="employee"><EmployeeModuleDashboard /></PermissionGuard>} />
       <Route path="employees" element={<PermissionGuard module="employee" subModule="employee-database"><EmployeeList /></PermissionGuard>} />

@@ -85,7 +85,7 @@ export function openHandoverPrint(title, html, targetWindow = null) {
 // There is no separate Asset slip any more (owner, 2026-12-10): Petty Cash
 // sits in the summary box, and only items marked Damaged or Maintenance are
 // listed here; with every item working, no asset part is printed.
-function cashHandoverSlipHtml({ fromUserName, cashToUserName, assetToUserName, pettyCash, temporarySlips = null, assets, businessDate, slipCount, firstSlipSerial, firstSlipTime, lastSlipSerial, lastSlipTime, totalCash, cashBreakdown, draftPaymentsTotal, drafts, otherExpense, otherExpenses, netCash, denominations, notes, openingCash, openingParchiyan, closingParchiyan, expectedCash, nonCash, printBy, part = null }) {
+function cashHandoverSlipHtml({ fromUserName, cashToUserName, assetToUserName, pettyCash, temporarySlips = null, assets, businessDate, slipCount, firstSlipSerial, firstSlipTime, lastSlipSerial, lastSlipTime, totalCash, cashBreakdown, draftPaymentsTotal, drafts, cancelled = null, otherExpense, otherExpenses, netCash, denominations, notes, openingCash, openingParchiyan, closingParchiyan, expectedCash, nonCash, printBy, part = null }) {
   // Note-wise, smallest note first like the screen (owner, 2026-12-10).
   const denomRows = [...denominations]
     .sort((a, b) => Number(a.denomination) - Number(b.denomination))
@@ -124,6 +124,15 @@ function cashHandoverSlipHtml({ fromUserName, cashToUserName, assetToUserName, p
       <td class="hop-r">${fmt2(e.amount)}</td>
     </tr>
   `).join('');
+
+  // Slips this cashier cancelled — paid back from the drawer, taken off Net
+  // Cash (owner, 2026-12-16). Printed only when there are some.
+  const cancelledHtml = cancelled?.count ? `
+      <div class="hop-expense-title">CANCELLED SLIPS — PAISA WAPAS DIYA</div>
+      <table class="hop-expense-tbl">
+        <thead><tr><th>#</th><th>Slip #</th><th>Patient</th><th class="hop-r">Amount</th></tr></thead>
+        <tbody>${(cancelled.rows || []).map((r, i) => `<tr><td>${i + 1}</td><td>${r.source === 'antenatal' ? 'Antenatal ' : ''}${escHtml(r.serialNo)}</td><td>${escHtml(r.patientName || '—')}</td><td class="hop-r">${fmt2(r.amount)}</td></tr>`).join('')}</tbody>
+      </table>` : '';
 
   const flagged = (assets || []).filter((a) => FLAG_CONDITIONS.includes(String(a?.condition || '').toLowerCase()));
   const assetsHtml = flagged.length ? `
@@ -177,6 +186,7 @@ function cashHandoverSlipHtml({ fromUserName, cashToUserName, assetToUserName, p
               // Older handovers: the one line they were printed with.
               : `<tr><td>Amount</td><td class="hop-r">${fmt2(totalCash)}</td></tr>`}
             <tr><td>Exp</td><td class="hop-r">${fmt2(draftPaymentsTotal)}</td></tr>
+            ${cancelled?.count ? `<tr><td>Cancelled Slips (${cancelled.count})</td><td class="hop-r">${fmt2(cancelled.amount)}</td></tr>` : ''}
             <tr><td>Other Exp</td><td class="hop-r">${fmt2(otherExpense)}</td></tr>
             <tr class="hop-net"><td>Total</td><td class="hop-r">${fmt2(netCash)}</td></tr>
             ${part?.no === 2 ? `
@@ -198,6 +208,7 @@ function cashHandoverSlipHtml({ fromUserName, cashToUserName, assetToUserName, p
         <thead><tr><th>#</th><th>Payee</th><th>Particulars</th><th class="hop-r">Amount</th></tr></thead>
         <tbody>${expenseRows || '<tr><td colspan="4" style="text-align:center;color:#888;">No expense drafts</td></tr>'}</tbody>
       </table>
+${cancelledHtml}
 ${assetsHtml}
       ${notes ? `<div class="hop-notes"><strong>Notes:</strong> ${String(notes).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))}</div>` : ''}
 
@@ -228,7 +239,7 @@ export function handoverSlipsHtml({ parts, ...args }) {
     slipCount: p1.slipCount, firstSlipSerial: args.firstSlipSerial || p1.firstSlipSerial, firstSlipTime: p1.firstSlipTime,
     lastSlipSerial: p1.lastSlipSerial, lastSlipTime: p1.lastSlipTime,
     totalCash: p1.totalCash, cashBreakdown: p1.cashBreakdown,
-    draftPaymentsTotal: p1.draftPaymentsTotal, drafts: p1.drafts,
+    draftPaymentsTotal: p1.draftPaymentsTotal, drafts: p1.drafts, cancelled: p1.cancelled || null,
     otherExpense: 0, otherExpenses: [], netCash: p1.netCash, nonCash: p1.nonCash,
     pettyCash: null, temporarySlips: null, assets: [], notes: null,
     part: { no: 1, label: `${shift}Raat — ${fmtDateLong(p1.businessDate)} ka din, subah 7:59:59 AM tak` },
@@ -239,7 +250,7 @@ export function handoverSlipsHtml({ parts, ...args }) {
     slipCount: p2.slipCount, firstSlipSerial: p2.firstSlipSerial, firstSlipTime: p2.firstSlipTime,
     lastSlipSerial: args.lastSlipSerial || p2.lastSlipSerial, lastSlipTime: p2.lastSlipTime,
     totalCash: p2.totalCash, cashBreakdown: p2.cashBreakdown,
-    draftPaymentsTotal: p2.draftPaymentsTotal, drafts: p2.drafts,
+    draftPaymentsTotal: p2.draftPaymentsTotal, drafts: p2.drafts, cancelled: p2.cancelled || null,
     netCash: round2(Number(args.netCash) - Number(p1.netCash)), nonCash: p2.nonCash,
     part: { no: 2, label: `${shift}Subah — ${fmtDateLong(p2.businessDate)} ka din, 8:00 AM se`, prevNet: p1.netCash, countTarget: args.netCash },
   });
@@ -271,6 +282,7 @@ export function handoverSlipArgs(h, printBy) {
     parts: h.cashBreakdownJson?.parts || null,
     draftPaymentsTotal: h.draftPaymentsTotal ?? 0,
     drafts: h.draftsJson || [],
+    cancelled: h.cashBreakdownJson?.cancelled || null,
     otherExpense: h.otherExpense ?? 0,
     otherExpenses: h.otherExpensesJson || [],
     netCash: h.netCash ?? 0,

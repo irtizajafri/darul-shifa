@@ -4,6 +4,7 @@ import { Search, DoorOpen } from 'lucide-react';
 import toast from 'react-hot-toast';
 import ClinicMenuBar from '../../components/clinic/ClinicMenuBar';
 import { useAuthStore, SUPER_ADMIN_EMAIL } from '../../store/useAuthStore';
+import { canAdmin } from '../../utils/permissions';
 import './CancelSlip.scss';
 import { API_BASE_URL } from '../../config';
 
@@ -38,7 +39,8 @@ const cancelUrl = (row) => `${API}/opd/cancel/${row.source === 'antenatal' ? 'an
 export default function CancelSlip() {
   const navigate = useNavigate();
   const { user } = useAuthStore();
-  const isMaster = Boolean(user?.isSuperAdmin) || user?.email === SUPER_ADMIN_EMAIL;
+  // The Super Admin, or Admin → this option (owner, 2026-12-16).
+  const isMaster = Boolean(user?.isSuperAdmin) || user?.email === SUPER_ADMIN_EMAIL || canAdmin(user, 'cancel-any-date');
 
   // Search (nothing loads until the user actually searches)
   const [searchTerm, setSearchTerm] = useState('');

@@ -349,7 +349,35 @@ function mapSubDept(s) {
     consultantDays: s.consultantDays || [],
     priceEditable: Boolean(s.priceEditable),
     quantityEditable: Boolean(s.quantityEditable),
+    panelRate: Math.max(0, Number(s.panelRate) || 0),
+    panelPercent: Math.min(100, Math.max(0, Number(s.panelPercent) || 0)),
   };
+}
+
+// ─── Panel rate + share (owner, 2026-12-16; migration 108) ──────────────────
+// Doctor Parameters → Sub Dept Info → Panel: Rate and Percentage. A panel
+// slip's line is priced at the Panel Rate (screens: slipCharges.js) and
+// saves the Panel Percentage it was made with; the doctor's share of that
+// line is then that % (300 at 60% → 180 doctor, 120 hospital). 0 = not set →
+// the old Normal Fees rule. Other slips are untouched.
+const isPanelPayment = (paymentType) => String(paymentType || '').trim().toLowerCase() === 'panel';
+const panelPercentOf = (link) => (link && Number(link.panelPercent) > 0 ? Number(link.panelPercent) : null);
+const linkKey = (doctorId, subDeptId) => `${Number(doctorId)}-${Number(subDeptId)}`;
+// doctorId-subDeptId → the Panel % set for it (only those that have one).
+async function panelPercentMap(client, lines) {
+  const pairs = (lines || []).filter((l) => Number(l.doctorId) && Number(l.subDeptId));
+  if (!pairs.length) return new Map();
+  const links = await client.clinicDoctorSubDept.findMany({
+    where: { OR: pairs.map((l) => ({ doctorId: Number(l.doctorId), subDeptId: Number(l.subDeptId) })) },
+    select: { doctorId: true, subDeptId: true, panelPercent: true },
+  });
+  return new Map(links.filter((k) => panelPercentOf(k) != null).map((k) => [linkKey(k.doctorId, k.subDeptId), panelPercentOf(k)]));
+}
+// A doctor row's split on Distribution / Distribution OPD: the Panel % when
+// the row is panel money and one is set, else the Normal Fees rule.
+function feeSplitFor(amount, link, { panel = false } = {}) {
+  const pct = panel ? panelPercentOf(link) : null;
+  return pct != null ? calcFeeSplit(amount, 'percent', pct) : calcFeeSplit(amount, link.paymentType, link.normalFees);
 }
 
 // Administrative Expense by department (owner, 2026-12-04; migration 094):
@@ -689,6 +717,8 @@ async function createOpdVisit({
   await assertPanelPrimarySlip({ paymentType, department, panelCompanyId, panelEmployeeId, panelDependentId, patientName, at: back });
   const now = back || new Date();
   const shift = await resolveShiftForTime(now);
+  // A panel slip's lines keep the doctor's Panel % (migration 108).
+  const panelPct = isPanelPayment(paymentType) ? await panelPercentMap(prisma, doctors) : new Map();
   // Blank Slip # (every screen except the Super Admin's typed one) — the next
   // number from the locked counter, taken in the same save.
   return numbering.withNumbers([{ kind: 'slip', typed: serialNo }], {
@@ -742,6 +772,7 @@ async function createOpdVisit({
           amount: Number(d.amount) || 0,
           extAmount: Number(d.extAmount) || 0,
           quantity: Number(d.quantity) || 1,
+          panelPercent: panelPct.get(linkKey(d.doctorId, d.subDeptId)) ?? null,
         })),
       },
     },
@@ -1441,8 +1472,9 @@ async function createAntenatal({
   let saved = serialNo?.trim() || '';
   // Antenatal # is given on save (owner, 2026-12-04; numbering.service.js,
   // migration 092): year / that year's number / overall number. Only the
-  // Super Admin may type one — it must not be on another antenatal already.
-  const typedAntenatalNo = actor?.isSuperAdmin ? String(antenatalNo || '').trim() : '';
+  // Super Admin may type one, or a user given Admin → "Antenatal # haath se"
+  // (owner, 2026-12-16) — it must not be on another antenatal already.
+  const typedAntenatalNo = actor?.isSuperAdmin || actor?.canTypeAntenatal ? String(antenatalNo || '').trim() : '';
   if (typedAntenatalNo) {
     const taken = await prisma.clinicAntenatal.findFirst({
       where: { antenatalNo: { equals: typedAntenatalNo, mode: 'insensitive' } },
@@ -1706,7 +1738,9 @@ async function getOpdVisitForCancel(id) {
   return visit;
 }
 
-async function cancelOpdVisit(id, { reason, note, cancelledBy }) {
+// cancelledByUserId = the logged-in user (migration 102): the handover takes
+// the slip's cash off THEIR handover at cancelledAt (owner, 2026-12-16).
+async function cancelOpdVisit(id, { reason, note, cancelledBy, cancelledByUserId }) {
   if (!reason) throw Object.assign(new Error('Cancel reason zaroori hai'), { status: 400 });
   const visit = await prisma.clinicOpdVisit.findUnique({ where: { id: Number(id) } });
   if (!visit) throw Object.assign(new Error('Slip not found'), { status: 404 });
@@ -1720,6 +1754,7 @@ async function cancelOpdVisit(id, { reason, note, cancelledBy }) {
       cancelNote: note || null,
       cancelledAt: new Date(),
       cancelledBy: cancelledBy || null,
+      cancelledByUserId: cancelledByUserId || null,
     },
   });
 }
@@ -1747,14 +1782,14 @@ async function getAntenatalForCancel(id) {
   };
 }
 
-async function cancelAntenatal(id, { reason, note, cancelledBy }) {
+async function cancelAntenatal(id, { reason, note, cancelledBy, cancelledByUserId }) {
   if (!reason) throw Object.assign(new Error('Cancel reason zaroori hai'), { status: 400 });
   const a = await prisma.clinicAntenatal.findUnique({ where: { id: Number(id) } });
   if (!a) throw Object.assign(new Error('Slip not found'), { status: 404 });
   if (a.status === 'cancelled') throw Object.assign(new Error('Ye slip pehle se cancelled hai'), { status: 400 });
   const updated = await prisma.clinicAntenatal.update({
     where: { id: a.id },
-    data: { status: 'cancelled', cancelReason: reason, cancelNote: note || null, cancelledAt: new Date(), cancelledBy: cancelledBy || null },
+    data: { status: 'cancelled', cancelReason: reason, cancelNote: note || null, cancelledAt: new Date(), cancelledBy: cancelledBy || null, cancelledByUserId: cancelledByUserId || null },
   });
   return { ...updated, serialNo: updated.serialNo || updated.antenatalNo };
 }
@@ -1996,11 +2031,15 @@ async function updateVisitDoctor(source, id, doctorRowId, doctorId) {
     if (!row) throw Object.assign(new Error('Row not found'), { status: 404 });
     const doctor = await prisma.clinicDoctor.findUnique({ where: { id: Number(doctorId) } });
     if (!doctor) throw Object.assign(new Error('Doctor not found'), { status: 404 });
+    // A panel line saved with a Panel % takes the new doctor's (migration 108).
+    const panelPercent = row.panelPercent != null
+      ? panelPercentOf(await prisma.clinicDoctorSubDept.findFirst({ where: { doctorId: doctor.id, subDeptId: row.subDeptId }, select: { panelPercent: true } }))
+      : null;
 
     const [updated] = await prisma.$transaction([
       prisma.clinicOpdVisitDoctor.update({
         where: { id: row.id },
-        data: { doctorId: doctor.id },
+        data: { doctorId: doctor.id, ...(row.panelPercent != null ? { panelPercent } : {}) },
         include: { doctor: { select: { code: true, name: true } } },
       }),
       prisma.clinicOpdVisit.update({ where: { id: row.visitId }, data: { adjustedAt: new Date() } }),
@@ -7433,7 +7472,7 @@ async function updateAdmissionAdjustment(id, data, { isSuperAdmin = false } = {}
     if (!Number.isFinite(amt) || amt < 0) throw Object.assign(new Error('Advance Payment sahi likhein'), { status: 400 });
     const newAmt = Math.round(amt * 100) / 100;
     if (Math.abs(newAmt - (Number(admission.advancePayment) || 0)) > 0.004) {
-      if (!isSuperAdmin) throw Object.assign(new Error('Advance Payment sirf Super Admin badal sakta hai'), { status: 403 });
+      if (!isSuperAdmin) throw Object.assign(new Error('Advance Payment badalne ki ijazat nahi — Super Admin se "Advance Payment edit" ki ijazat lein'), { status: 403 });
       advanceChange = { advancePayment: newAmt };
     }
   }
@@ -8143,6 +8182,9 @@ async function getProvisionalBillDetail(admissionId) {
       rate: pi.rate,
       amount: pi.amount,
       remarks: pi.remarks,
+      // Made by an Al Shifa Pharmacy GIN / MRN (migration 106) — otherwise
+      // the same line as one typed by hand.
+      fromPharmacy: pi.sourceGinItemId ? 'gin' : pi.sourceMrnItemId ? 'mrn' : null,
     })),
   ];
 
@@ -9576,6 +9618,7 @@ async function getDoctorSubDeptsForDepartment(doctorId, departmentId) {
     subDeptCode: r.subDept?.code || '',
     paymentType: r.paymentType,
     normalFees: r.normalFees,
+    panelPercent: r.panelPercent,
   }));
 }
 
@@ -9624,7 +9667,8 @@ async function addDischargeBillItem(admissionId, { billHeadId, doctorId, subDept
       where: { doctorId: Number(doctorId), subDeptId: Number(subDeptId) },
     });
     if (!link) throw Object.assign(new Error('Is doctor ki is Sub-Department ke liye fees set nahi hai'), { status: 400 });
-    const split = calcFeeSplit(amt, link.paymentType, link.normalFees);
+    // A panel file's Distribution shares by the Panel % when set (migration 108).
+    const split = feeSplitFor(amt, link, { panel: admission.patientCategory === 'panel' });
     doctorFee = split.doctorFee;
     hospitalShare = split.hospitalShare;
     // The row itself only carries the doctor's cut from here on — every
@@ -10107,7 +10151,8 @@ async function addPanelOpdDistItem(billId, { billHeadId, doctorId, subDeptId, am
     if (!doctorId || !subDeptId) throw Object.assign(new Error(`${billHead.description || 'Ye head'} ke liye Doctor aur Sub-Department dono select karna zaroori hai`), { status: 400 });
     const link = await prisma.clinicDoctorSubDept.findFirst({ where: { doctorId: Number(doctorId), subDeptId: Number(subDeptId) } });
     if (!link) throw Object.assign(new Error('Is doctor ki is Sub-Department ke liye fees set nahi hai'), { status: 400 });
-    ({ doctorFee, hospitalShare } = calcFeeSplit(amt, link.paymentType, link.normalFees));
+    // Distribution OPD is panel money — Panel % when set (migration 108).
+    ({ doctorFee, hospitalShare } = feeSplitFor(amt, link, { panel: true }));
     rowAmount = doctorFee;
   }
   return prisma.clinicPanelOpdDistItem.create({
@@ -11146,6 +11191,9 @@ async function getPatientVisits({ fromDate, toDate, fromTime, toTime, paymentTyp
           received:      recvParts[idx] + (idx === 0 ? adminRecv : 0),
           balance:       balParts[idx] + (idx === 0 ? adminBal : 0),
           discount:      discParts[idx],
+          // Doctor's Panel % this panel line was saved with (migration 108;
+          // Consultant Wise Report shares by it).
+          panelPercent:  d.panelPercent ?? null,
           ...(idx === 0 ? adminFields : {}),
         });
       });
@@ -11573,6 +11621,7 @@ async function getConsultantStatement({ consultantId, fromDate, toDate, fromTime
       amount,
       consAmt:       calcCons(amount, false, rateInfo),
       admitPatient:  false,
+      admitNo:       null,
       department:    v.department,
       subDepartment: v.subDepartment,
     });
@@ -11605,7 +11654,10 @@ async function getConsultantStatement({ consultantId, fromDate, toDate, fromTime
     // lines of this doctor gives two rows, each under its own sub-department
     // and rate.
     for (const d of mine) {
-      const rateInfo = rateBySubDeptId[d.subDeptId] || null;
+      // A panel line saved with a Panel % (migration 108) shares by it.
+      const rateInfo = d.panelPercent != null
+        ? { paymentType: 'percent', normalFees: Number(d.panelPercent) }
+        : rateBySubDeptId[d.subDeptId] || null;
       const amount = opdDoctorFeeReceived(d.amount, feeTotal, v.discount);
       result.push({
         id:            mine.length > 1 ? `new_${v.id}_${d.id}` : `new_${v.id}`,
@@ -11617,6 +11669,8 @@ async function getConsultantStatement({ consultantId, fromDate, toDate, fromTime
         amount,
         consAmt:       calcCons(amount, v.admitPatient, rateInfo),
         admitPatient:  v.admitPatient,
+        // The file the slip was admitted into — the Admission page's Adm #.
+        admitNo:       v.admitPatient ? (v.admitNo || null) : null,
         department:    v.department,
         subDepartment: d.subDept?.name || null,
       });
@@ -13932,7 +13986,7 @@ async function getHandoverSummary(userId) {
 
   // Every cash this cashier took in the window (owner, 2026-12-03,
   // migration 091) — not only OPD cash slips:
-  //   opd                OPD cash slips (cancelled out) — unchanged
+  //   opd                OPD cash slips
   //   admissionAdvance   cash (private) admission advance
   //   admissionReceiving cash Receiving against Admission, Cash Pending too
   //   antenatal          cash (private) Antenatal registration
@@ -13947,15 +14001,21 @@ async function getHandoverSummary(userId) {
   // counts once, on its own row: its own cashier, mode and time. Before, a
   // balance was counted twice, a CC / JazzCash balance showed as cash, and
   // another cashier's balance also landed on the slip's cashier.
+  // A cancelled slip still counts for its maker — the cash came in — and
+  // comes off the handover of whoever CANCELLED it, when they cancelled it
+  // (cancelledSql below; owner, 2026-12-16). Only cancels from before
+  // migration 102 (no cancelledByUserId) keep the old rule: left out of the
+  // maker's cash, deducted nowhere else.
   // $1/$2 = the window; `who` narrows to one cashier ($3) or to rows that
   // never recorded who took them.
+  const OLD_CANCEL = (t) => `LOWER(COALESCE(${t}status, '')) IN ('cancelled', 'canceled') AND ${t}"cancelledByUserId" IS NULL`;
   const cashSourcesSql = (who, { skipExcel = false } = {}) => `
     SELECT 'opd' AS src, v."serialNo" AS no, v."createdAt" AS at,
            GREATEST(COALESCE(v.receive, 0)
              - COALESCE((SELECT SUM(b.amount) FROM "ClinicOpdBalancePayment" b WHERE b."visitId" = v.id), 0), 0)::numeric AS amt
       FROM "ClinicOpdVisit" v
      WHERE ${who} AND LOWER(v."paymentType") = 'cash'
-       AND LOWER(COALESCE(v.status, '')) NOT IN ('cancelled', 'canceled')
+       AND NOT (${OLD_CANCEL('v.')})
        AND v."createdAt" BETWEEN $1::timestamp AND $2::timestamp
     UNION ALL
     SELECT 'admissionAdvance', "serialNo", "createdAt", COALESCE("advancePayment", 0)::numeric
@@ -13975,7 +14035,7 @@ async function getHandoverSummary(userId) {
     SELECT 'antenatal', "serialNo", "createdAt", COALESCE(amount, 0)::numeric
       FROM "ClinicAntenatal"
      WHERE ${who} AND LOWER(COALESCE("paymentType", 'private')) = 'private'
-       AND LOWER(COALESCE(status, '')) NOT IN ('cancelled', 'canceled')
+       AND NOT (${OLD_CANCEL('')})
        AND "createdAt" BETWEEN $1::timestamp AND $2::timestamp
     UNION ALL
     SELECT 'balance', "serialNo", "receivedAt", COALESCE(amount, 0)::numeric
@@ -13983,6 +14043,34 @@ async function getHandoverSummary(userId) {
      WHERE ${who} AND LOWER(COALESCE("paymentType", 'cash')) = 'cash'
        AND "receivedAt" BETWEEN $1::timestamp AND $2::timestamp`;
   const mine = cashSourcesSql('"createdByUserId" = $3');
+  // Cancelled Slips (owner, 2026-12-16; migration 102): cash slips THIS
+  // cashier cancelled in the window — the money they paid back from the
+  // drawer. OPD = the cash the slip took (as in its maker's OPD line) plus
+  // its cash Receive Balance receipts, less any Slip Refund already paid
+  // (that refund came off as its own draft). Antenatal = its fee (private).
+  // Credit Card / JazzCash / Panel slips never put cash in the drawer.
+  const cancelledSql = `
+    SELECT * FROM (
+      SELECT 'opd' AS src, v."serialNo" AS no, v."patientName" AS name, v."cancelledAt" AS at,
+             GREATEST(
+               CASE WHEN LOWER(v."paymentType") = 'cash'
+                    THEN GREATEST(COALESCE(v.receive, 0)
+                      - COALESCE((SELECT SUM(b.amount) FROM "ClinicOpdBalancePayment" b WHERE b."visitId" = v.id), 0), 0)
+                    ELSE 0 END
+               + COALESCE((SELECT SUM(b.amount) FROM "ClinicOpdBalancePayment" b
+                            WHERE b."visitId" = v.id AND LOWER(COALESCE(b."paymentType", 'cash')) = 'cash'), 0)
+               - COALESCE(v.refund, 0), 0)::numeric AS amt
+        FROM "ClinicOpdVisit" v
+       WHERE v."cancelledByUserId" = $3
+         AND LOWER(COALESCE(v.status, '')) IN ('cancelled', 'canceled')
+         AND v."cancelledAt" BETWEEN $1::timestamp AND $2::timestamp
+      UNION ALL
+      SELECT 'antenatal', COALESCE("serialNo", "antenatalNo"), "patientName", "cancelledAt", COALESCE(amount, 0)::numeric
+        FROM "ClinicAntenatal"
+       WHERE "cancelledByUserId" = $3 AND LOWER(COALESCE("paymentType", 'private')) = 'private'
+         AND LOWER(COALESCE(status, '')) IN ('cancelled', 'canceled')
+         AND "cancelledAt" BETWEEN $1::timestamp AND $2::timestamp
+    ) c WHERE amt > 0 ORDER BY at`;
   // Cash in the window that never recorded who took it (rows from before
   // migration 091) — on no cashier, but shown, never hidden.
   const noName = await prisma.$queryRawUnsafe(`SELECT COUNT(*)::int AS count, COALESCE(SUM(amt), 0) AS total FROM (${cashSourcesSql('"createdByUserId" IS NULL', { skipExcel: true })}) s WHERE amt > 0`, fromDateTime, toDateTime);
@@ -14005,11 +14093,18 @@ async function getHandoverSummary(userId) {
   // expense drafts and the non-cash. `from` / `to` are UTC timestamp strings.
   const figuresFor = async (from, to) => {
     const CASH_SOURCES = ['opd', 'admissionAdvance', 'admissionReceiving', 'antenatal', 'balance'];
-    const [bySource, firstRow, lastRow] = await Promise.all([
+    const [bySource, firstRow, lastRow, cancelledRows] = await Promise.all([
       prisma.$queryRawUnsafe(`SELECT src, COUNT(*)::int AS count, COALESCE(SUM(amt), 0) AS total FROM (${mine}) s GROUP BY src`, from, to, uid),
       prisma.$queryRawUnsafe(`SELECT no, at FROM (${mine}) s ORDER BY at ASC LIMIT 1`, from, to, uid),
       prisma.$queryRawUnsafe(`SELECT no, at FROM (${mine}) s ORDER BY at DESC LIMIT 1`, from, to, uid),
+      prisma.$queryRawUnsafe(cancelledSql, from, to, uid),
     ]);
+    const cancelledList = cancelledRows.map((r) => ({ source: r.src, serialNo: r.no, patientName: r.name, at: r.at, amount: Number(r.amt) }));
+    const cancelled = {
+      amount: Math.round(cancelledList.reduce((sum, r) => sum + r.amount, 0) * 100) / 100,
+      count: cancelledList.length,
+      rows: cancelledList,
+    };
     const cashBreakdown = Object.fromEntries(CASH_SOURCES.map((k) => {
       const r = bySource.find((x) => x.src === k);
       return [k, { amount: Number(r?.total || 0), count: Number(r?.count || 0) }];
@@ -14026,7 +14121,9 @@ async function getHandoverSummary(userId) {
       SELECT id FROM "AccVoucherExpenseDraft" WHERE "createdAt" BETWEEN $1::timestamp AND $2::timestamp
     `, from, to);
     const draftIdSet = new Set(preciseDraftIds.map((r) => r.id));
-    const drafts = draftsBroad.filter((d) => draftIdSet.has(d.id));
+    // A Cancel Slip's own draft is Rs 0 (an Accounts audit line only) — not
+    // listed here; the cancel's money is the Cancelled Slips line above.
+    const drafts = draftsBroad.filter((d) => draftIdSet.has(d.id) && !(d.clinicRefundKind && Number(d.amount) === 0));
     const draftPaymentsTotal = drafts.reduce((sum, d) => sum + Number(d.amount), 0);
 
     // CC / JazzCash / Online this cashier took in the same window (owner,
@@ -14081,10 +14178,11 @@ async function getHandoverSummary(userId) {
         clinicRefundKind: d.clinicRefundKind, clinicRefundRef: d.clinicRefundRef,
       })),
       nonCash,
-      netCash: totalCash - draftPaymentsTotal,
+      cancelled,
+      netCash: Math.round((totalCash - draftPaymentsTotal - cancelled.amount) * 100) / 100,
     };
   };
-  const hasActivity = (f) => f.slipCount > 0 || f.drafts.length > 0 || Object.values(f.nonCash).some((x) => x.count > 0);
+  const hasActivity = (f) => f.slipCount > 0 || f.drafts.length > 0 || f.cancelled.count > 0 || Object.values(f.nonCash).some((x) => x.count > 0);
 
   const all = await figuresFor(fromDateTime, toDateTime);
 
@@ -14131,6 +14229,7 @@ async function getHandoverSummary(userId) {
     firstSlipSerial: all.firstSlipSerial, firstSlipTime: all.firstSlipTime, lastSlipSerial: all.lastSlipSerial, lastSlipTime: all.lastSlipTime,
     draftPaymentsTotal: all.draftPaymentsTotal,
     drafts: all.drafts,
+    cancelled: all.cancelled,
     netCash: all.netCash,
     parts,
   };
@@ -14149,7 +14248,7 @@ async function getHandoverStatusToday(userId) {
   return { businessDate, done: !!existing, handover: existing || null };
 }
 
-async function createHandover({ fromUserId, fromUserName, assetToUserId, assetToUserName, cashToUserId, cashToUserName, pettyCash, assets, totalCash, cashBreakdown, draftPaymentsTotal, drafts, otherExpense, otherExpenses, denominations, slipCount, firstSlipSerial, firstSlipTime, lastSlipSerial, lastSlipTime, netCash, notes, temporarySlips }) {
+async function createHandover({ fromUserId, fromUserName, assetToUserId, assetToUserName, cashToUserId, cashToUserName, pettyCash, assets, totalCash, cashBreakdown, draftPaymentsTotal, drafts, cancelledTotal, otherExpense, otherExpenses, denominations, slipCount, firstSlipSerial, firstSlipTime, lastSlipSerial, lastSlipTime, netCash, notes, temporarySlips }) {
   // Other expenses one by one (owner, 2026-12-04): each needs a name and an
   // amount; the saved Other Expense is their total.
   let otherList = null;
@@ -14179,11 +14278,14 @@ async function createHandover({ fromUserId, fromUserName, assetToUserId, assetTo
   // window starts exactly there.
   const now = await getHandoverSummary(fromUserId);
   const differs = (a, b) => Math.abs((Number(a) || 0) - (Number(b) || 0)) > 0.005;
-  if (differs(now.totalCash, totalCash) || Number(now.slipCount) !== (Number(slipCount) || 0) || differs(now.draftPaymentsTotal, draftPaymentsTotal)) {
+  // Cancelled Slips (migration 102) — checked when the screen sends it.
+  const cancelChanged = cancelledTotal !== undefined && differs(now.cancelled.amount, cancelledTotal);
+  if (differs(now.totalCash, totalCash) || Number(now.slipCount) !== (Number(slipCount) || 0) || differs(now.draftPaymentsTotal, draftPaymentsTotal) || cancelChanged) {
     const rs = (n) => `Rs ${Number(n || 0).toLocaleString('en-PK', { maximumFractionDigits: 2 })}`;
     throw Object.assign(new Error(
       `Screen khulne ke baad hisaab badla hai: Total Cash ${rs(totalCash)} se ${rs(now.totalCash)} (${now.slipCount} receipts)`
-      + `${differs(now.draftPaymentsTotal, draftPaymentsTotal) ? `, Draft Payments ${rs(now.draftPaymentsTotal)}` : ''}.`
+      + `${differs(now.draftPaymentsTotal, draftPaymentsTotal) ? `, Draft Payments ${rs(now.draftPaymentsTotal)}` : ''}`
+      + `${cancelChanged ? `, Cancelled Slips ${rs(now.cancelled.amount)}` : ''}.`
       + ' Naye number dekh kar cash dobara ginein, phir Save karein.',
     ), { status: 409 });
   }
@@ -14251,8 +14353,11 @@ async function createHandover({ fromUserId, fromUserName, assetToUserId, assetTo
       totalCash: totalCash != null ? Number(totalCash) : null,
       // The five parts of totalCash (migration 091); null on old handovers.
       // Shift C's two parts ride along as `parts` (owner, 2026-12-10), so a
-      // reprint gives the same two pages.
-      cashBreakdownJson: cashBreakdown && typeof cashBreakdown === 'object' ? (now.parts ? { ...cashBreakdown, parts: now.parts } : cashBreakdown) : undefined,
+      // reprint gives the same two pages; the Cancelled Slips taken off Net
+      // Cash as `cancelled` (owner, 2026-12-16).
+      cashBreakdownJson: cashBreakdown && typeof cashBreakdown === 'object'
+        ? { ...cashBreakdown, ...(now.cancelled.count ? { cancelled: now.cancelled } : {}), ...(now.parts ? { parts: now.parts } : {}) }
+        : undefined,
       draftPaymentsTotal: draftPaymentsTotal != null ? Number(draftPaymentsTotal) : null,
       draftsJson: Array.isArray(drafts) ? drafts : undefined,
       otherExpense: (otherExpense != null && otherExpense !== '') ? Number(otherExpense) : null,
@@ -14470,7 +14575,7 @@ async function updateOpdVisitFull(id, payload = {}, { isSuperAdmin = false } = {
     const at = m ? new Date(`${m[1]}T${m[2]}:${m[3]}:00+05:00`) : null;
     if (!at || Number.isNaN(at.getTime())) throw Object.assign(new Error('Slip ki date / time sahi nahi'), { status: 400 });
     if (`${m[1]}T${m[2]}:${m[3]}` !== pktMinuteOf(before.createdAt)) {
-      if (!isSuperAdmin) throw Object.assign(new Error('Slip ki date / time sirf Super Admin badal sakta hai'), { status: 403 });
+      if (!isSuperAdmin) throw Object.assign(new Error('Slip ki date / time badalne ki ijazat nahi — Super Admin se "Full Slip Edit" ki ijazat lein'), { status: 403 });
       if (at.getTime() > Date.now() + 60 * 1000) throw Object.assign(new Error('Aage ki date / time nahi di ja sakti'), { status: 400 });
       createdAt = at;
     }
@@ -14511,12 +14616,25 @@ async function updateOpdVisitFull(id, payload = {}, { isSuperAdmin = false } = {
   const admitNo = payload.admitNo ? String(payload.admitNo).trim() : null;
   const warnings = await buildFullEditWarnings(before);
 
+  // Panel % (migration 108): a kept line with the same doctor and test keeps
+  // the % it was saved with; a new or changed line takes today's; a slip
+  // that is no longer panel has none.
+  const panelSlip = isPanelPayment(paymentType);
+  const panelPct = panelSlip ? await panelPercentMap(prisma, rows) : new Map();
+  const panelPercentFor = (r) => {
+    if (!panelSlip) return null;
+    const old = before.doctors.find((d) => d.id === Number(r.id));
+    if (old && old.doctorId === Number(r.doctorId) && old.subDeptId === Number(r.subDeptId) && isPanelPayment(before.paymentType)) return old.panelPercent ?? null;
+    return panelPct.get(linkKey(r.doctorId, r.subDeptId)) ?? null;
+  };
+
   await prisma.$transaction(async (tx) => {
     for (const d of removed) await tx.clinicOpdVisitDoctor.delete({ where: { id: d.id } });
     for (const r of rows) {
       const data = {
         doctorId: Number(r.doctorId), subDeptId: Number(r.subDeptId),
         amount: Number(r.amount) || 0, quantity: Math.max(1, Number(r.quantity) || 1),
+        panelPercent: panelPercentFor(r),
       };
       if (Number(r.id) && before.doctors.some((d) => d.id === Number(r.id))) {
         await tx.clinicOpdVisitDoctor.update({ where: { id: Number(r.id) }, data });
@@ -15134,6 +15252,10 @@ module.exports = {
   getHandoverStatusToday,
   createHandover,
   listHandovers,
+  // Excel-copy rules, shared with Credit Pending (pendingTx.service).
+  idsMatching,
+  ADMISSION_IS_EXCEL_ROW,
+  PAYMENT_IS_EXCEL_ROW,
 };
 
 // ─── Panel Billing Detail (bill-head wise) ───────────────────────────────────

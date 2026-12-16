@@ -76,12 +76,27 @@ const EMPTY_FORM = {
   adminExpenseDepartments: [],
 };
 
+// Panel part's live split under the inputs: 300 at 60% → Doctor 180 ·
+// Hospital 120.
+const fmtSplit = (n) => (Math.round(n * 100) / 100).toLocaleString('en-PK');
+function panelSplitText(f) {
+  const rate = Number(f.panelRate) || 0;
+  const pct = Number(f.panelPercent) || 0;
+  if (rate > 0 && pct > 0 && pct <= 100) return `Doctor ${fmtSplit(rate * pct / 100)} · Hospital ${fmtSplit(rate - rate * pct / 100)}`;
+  if (pct > 0 && pct <= 100) return `Normal Charges ka ${pct}% doctor ka`;
+  if (rate > 0) return 'Percentage khaali: Normal Fees ka qaida';
+  return 'Khaali: panel slip Normal Charges / Normal Fees pe';
+}
+
 const EMPTY_SUBDEPT = {
   departmentId: '', subDeptId: '', consultantDays: [], fromTime: '', toTime: '',
   normalCharges: '', oddCharges: '',
   paymentType: 'amount', normalFees: '', oddFees: '',
   onCall: false,
   priceEditable: false, quantityEditable: false,
+  // Panel (owner, 2026-12-16; migration 108): a panel slip's rate and the
+  // doctor's share of it in %.
+  panelRate: '', panelPercent: '',
 };
 
 export default function ClinicDoctorPage() {
@@ -177,6 +192,8 @@ export default function ClinicDoctorPage() {
         onCall: s.onCall,
         priceEditable: s.priceEditable || false,
         quantityEditable: s.quantityEditable || false,
+        panelRate: Number(s.panelRate) ? String(s.panelRate) : '',
+        panelPercent: Number(s.panelPercent) ? String(s.panelPercent) : '',
       }))
     );
     setSubDeptForm(EMPTY_SUBDEPT);
@@ -205,6 +222,7 @@ export default function ClinicDoctorPage() {
 
   function addSubDeptRow() {
     if (!subDeptForm.subDeptId) return toast.error('Select a sub department');
+    if (Number(subDeptForm.panelPercent) > 100 || Number(subDeptForm.panelPercent) < 0) return toast.error('Panel Percentage 0 se 100 ke beech honi chahiye');
     const subDept = subDepartments.find((s) => String(s.id) === String(subDeptForm.subDeptId));
     const dept = departments.find((d) => String(d.id) === String(subDeptForm.departmentId));
 
@@ -255,6 +273,8 @@ export default function ClinicDoctorPage() {
       onCall: row.onCall || false,
       priceEditable: row.priceEditable || false,
       quantityEditable: row.quantityEditable || false,
+      panelRate: row.panelRate || '',
+      panelPercent: row.panelPercent || '',
     });
     setEditingRowIdx(idx);
   }
@@ -338,6 +358,8 @@ export default function ClinicDoctorPage() {
         onCall: r.onCall,
         priceEditable: r.priceEditable || false,
         quantityEditable: r.quantityEditable || false,
+        panelRate: parseFloat(r.panelRate) || 0,
+        panelPercent: parseFloat(r.panelPercent) || 0,
       })),
     };
     try {
@@ -855,15 +877,37 @@ export default function ClinicDoctorPage() {
                   <input type="checkbox" className="cdp-checkbox" checked={subDeptForm.onCall}
                     onChange={(e) => setSubDeptForm((f) => ({ ...f, onCall: e.target.checked }))} />
                 </div>
-                <div className="cdp-field cdp-field--bottom" style={{ display: 'flex', gap: 8 }}>
-                  <button type="button" className="cdp-add-row-btn" onClick={addSubDeptRow}>
-                    <PlusCircle className="w-4 h-4" /> {editingRowIdx !== null ? 'Update' : 'Add to List'}
-                  </button>
-                  {editingRowIdx !== null && (
-                    <button type="button" className="cdp-add-row-btn" style={{ background: '#e2e8f0', color: '#334155' }} onClick={cancelEditSubDeptRow}>
-                      Cancel
+              </div>
+
+              {/* Panel (owner, 2026-12-16; migration 108): a panel slip takes this
+                  Rate (empty = Normal Charges) and the doctor gets this % of it,
+                  the hospital the rest. Other slips don't use it. */}
+              <div className="cdp-panel-box mt-3">
+                <div className="cdp-panel-head">Panel</div>
+                <div className="cdp-grid-4">
+                  <div className="cdp-field">
+                    <label className="cdp-label">Rate</label>
+                    <input type="number" className="cdp-input" min="0" placeholder="0"
+                      value={subDeptForm.panelRate}
+                      onChange={(e) => setSubDeptForm((f) => ({ ...f, panelRate: e.target.value }))} />
+                  </div>
+                  <div className="cdp-field">
+                    <label className="cdp-label">Percentage (Doctor %)</label>
+                    <input type="number" className="cdp-input" min="0" max="100" placeholder="0"
+                      value={subDeptForm.panelPercent}
+                      onChange={(e) => setSubDeptForm((f) => ({ ...f, panelPercent: e.target.value }))} />
+                  </div>
+                  <div className="cdp-field cdp-field--bottom cdp-panel-split">{panelSplitText(subDeptForm)}</div>
+                  <div className="cdp-field cdp-field--bottom" style={{ display: 'flex', gap: 8 }}>
+                    <button type="button" className="cdp-add-row-btn" onClick={addSubDeptRow}>
+                      <PlusCircle className="w-4 h-4" /> {editingRowIdx !== null ? 'Update' : 'Add to List'}
                     </button>
-                  )}
+                    {editingRowIdx !== null && (
+                      <button type="button" className="cdp-add-row-btn" style={{ background: '#e2e8f0', color: '#334155' }} onClick={cancelEditSubDeptRow}>
+                        Cancel
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
               {editingRowIdx !== null && (
@@ -913,6 +957,7 @@ export default function ClinicDoctorPage() {
                       <th>Pay Type</th>
                       <th>Nor. Fees</th>
                       <th>Odd Fees</th>
+                      <th>Panel</th>
                       <th>On Call</th>
                       <th>Qty/Price</th>
                       <th></th>
@@ -952,6 +997,7 @@ export default function ClinicDoctorPage() {
                             ? `${row.oddFees || 0}%`
                             : `${row.oddFees || 0}`}
                         </td>
+                        <td className="text-xs">{Number(row.panelRate) || Number(row.panelPercent) ? `${Number(row.panelRate) || 'Normal'} / ${Number(row.panelPercent) || 0}%` : '—'}</td>
                         <td>{row.onCall ? '✓' : '—'}</td>
                         <td className="text-xs">
                           {[row.quantityEditable && 'Qty', row.priceEditable && 'Price'].filter(Boolean).join(' + ') || '—'}

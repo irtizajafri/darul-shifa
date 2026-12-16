@@ -9,18 +9,22 @@ import './DepartmentDoctorPerformanceReport.scss';
 import './PendingReports.scss';
 
 // Clinic → Reports → Credit Pending Report — the result (owner, 2026-11-18).
-// One row per CC (credit card) OPD slip: its amount, any part taken at the
-// counter (Receive Balance against Slip), what the bank credited, the bank's
-// charges and what is still pending; optionally each bank receipt below it.
+// One row per card (CC) payment — OPD slip, admission advance, Receiving
+// against Admission or Receive Balance (migration 103, 2026-12-16): its
+// amount, any part taken at the counter (Receive Balance against Slip), what
+// the bank credited, the bank's charges and what is still pending; optionally
+// each bank receipt below it.
 // A4 portrait, Arial 9pt.
 
 const API = `${API_BASE_URL}/api/clinic`;
 const SHOW_LABEL = { pending: 'Pending', settled: 'Received', all: 'All' };
 // Column widths in mm (194 in all).
 const COLS = [
-  ['#', 7], ['Slip #', 16], ['Date', 17], ['Patient Name', 36], ['Department', 26],
-  ['Amount', 18, true], ['At Counter', 17, true], ['Bank Recv.', 19, true], ['Charges', 17, true], ['Pending', 21, true],
+  ['#', 7], ['Slip #', 16], ['Type', 16], ['Date', 17], ['Patient Name', 28], ['Department / Adm #', 20],
+  ['Amount', 18, true], ['At Counter', 15, true], ['Bank Recv.', 19, true], ['Charges', 17, true], ['Pending', 21, true],
 ];
+// Department for a slip; the admission # / slip # for the other card rows.
+const whereFrom = (r) => (r.admissionNo ? `Adm # ${r.admissionNo}` : r.source === 'opdBalance' ? `Balance of Slip # ${r.slipNo || ''}` : r.department);
 
 export default function CreditPendingReport() {
   const [params] = useSearchParams();
@@ -49,7 +53,7 @@ export default function CreditPendingReport() {
   const title = 'Credit Pending Report';
   const f = data?.filters;
   const criteria = f ? [
-    f.from || f.to ? `Slip Date: ${fmtIso(f.from) || '…'} to ${fmtIso(f.to) || '…'}` : 'Slip Date: all dates',
+    f.from || f.to ? `Date: ${fmtIso(f.from) || '…'} to ${fmtIso(f.to) || '…'}` : 'Date: all dates',
     `Show: ${SHOW_LABEL[f.show] || f.show}`,
     f.q && `Search: ${f.q}`,
   ].filter(Boolean).join('  ·  ') : '';
@@ -60,14 +64,14 @@ export default function CreditPendingReport() {
   const handleExportExcel = () => {
     if (!rows.length) { toast.error('No data to export'); return; }
     const aoa = [[title], [criteria], [],
-      ['#', 'Slip #', 'Date', 'Patient Name', 'Department', 'Amount', 'At Counter', 'Bank Received', 'Bank Charges', 'Pending']];
+      ['#', 'Slip #', 'Type', 'Date', 'Patient Name', 'Department / Adm #', 'Amount', 'At Counter', 'Bank Received', 'Bank Charges', 'Pending']];
     rows.forEach((r, i) => {
-      aoa.push([i + 1, r.serialNo, `${fmtDay(r.createdAt)} ${fmtTime(r.createdAt)}`, r.patientName, r.department, r.amount, r.balancePaid, r.received, r.bankCharges, r.pending]);
-      if (withReceipts) r.settlements.forEach((x) => aoa.push(['', '', '', `  Bank paid ${receiptText(x)}`, '', '', '', x.receivedAmount, x.bankCharges]));
+      aoa.push([i + 1, r.serialNo, r.typeLabel, `${fmtDay(r.createdAt)} ${fmtTime(r.createdAt)}`, r.patientName, whereFrom(r), r.amount, r.balancePaid, r.received, r.bankCharges, r.pending]);
+      if (withReceipts) r.settlements.forEach((x) => aoa.push(['', '', '', '', `  Bank paid ${receiptText(x)}`, '', '', '', x.receivedAmount, x.bankCharges]));
     });
-    aoa.push(['', `Total: ${t.slips} slip(s)`, '', '', '', t.amount, t.balancePaid, t.received, t.bankCharges, t.pending]);
+    aoa.push(['', `Total: ${t.slips} row(s)`, '', '', '', '', t.amount, t.balancePaid, t.received, t.bankCharges, t.pending]);
     const ws = XLSX.utils.aoa_to_sheet(aoa);
-    ws['!cols'] = [{ wch: 5 }, { wch: 11 }, { wch: 17 }, { wch: 28 }, { wch: 20 }, { wch: 12 }, { wch: 12 }, { wch: 13 }, { wch: 12 }, { wch: 12 }];
+    ws['!cols'] = [{ wch: 5 }, { wch: 11 }, { wch: 14 }, { wch: 17 }, { wch: 28 }, { wch: 22 }, { wch: 12 }, { wch: 12 }, { wch: 13 }, { wch: 12 }, { wch: 12 }];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Credit Pending');
     XLSX.writeFile(wb, `credit_pending_${f?.show || ''}_${f?.from || 'all'}_${f?.to || ''}.xlsx`);
@@ -85,7 +89,7 @@ export default function CreditPendingReport() {
           </div>
 
           {loading && <div className="ddp-empty">Loading data…</div>}
-          {!loading && !rows.length && <div className="ddp-empty">No CC slip for the selected criteria.</div>}
+          {!loading && !rows.length && <div className="ddp-empty">No card payment for the selected criteria.</div>}
 
           {!loading && rows.length > 0 && (
             <table className="ddp-table pdr-table">
@@ -97,13 +101,14 @@ export default function CreditPendingReport() {
                 {rows.map((r, i) => {
                   const sub = withReceipts && r.settlements.length > 0;
                   return (
-                    <Fragment key={r.visitId}>
+                    <Fragment key={r.key}>
                       <tr className={sub ? 'pdr-has-sub' : undefined}>
                         <td className="pdr-nowrap">{i + 1}</td>
                         <td className="pdr-nowrap">{r.serialNo}</td>
+                        <td>{r.typeLabel}</td>
                         <td className="pdr-nowrap">{fmtDay(r.createdAt)}<br />{fmtTime(r.createdAt)}</td>
                         <td>{r.patientName}</td>
-                        <td>{r.department}</td>
+                        <td>{whereFrom(r)}</td>
                         <td className="td-num pdr-nowrap">{amt(r.amount)}</td>
                         <td className="td-num pdr-nowrap">{amt(r.balancePaid)}</td>
                         <td className="td-num pdr-nowrap">{amt(r.received)}</td>
@@ -113,7 +118,7 @@ export default function CreditPendingReport() {
                       {sub && (
                         <tr className="pdr-sub">
                           <td />
-                          <td colSpan={9}>Bank paid: {r.settlements.map(receiptText).join(';  ')}</td>
+                          <td colSpan={10}>Bank paid: {r.settlements.map(receiptText).join(';  ')}</td>
                         </tr>
                       )}
                     </Fragment>
@@ -122,7 +127,7 @@ export default function CreditPendingReport() {
               </tbody>
               <tfoot>
                 <tr className="pdr-total-row">
-                  <td colSpan={5}>TOTAL ({t.slips} Slip{t.slips === 1 ? '' : 's'})</td>
+                  <td colSpan={6}>TOTAL ({t.slips} Row{t.slips === 1 ? '' : 's'})</td>
                   <td className="td-num pdr-nowrap">{fmt2(t.amount)}</td>
                   <td className="td-num pdr-nowrap">{fmt2(t.balancePaid)}</td>
                   <td className="td-num pdr-nowrap">{fmt2(t.received)}</td>

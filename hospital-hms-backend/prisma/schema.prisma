@@ -917,6 +917,12 @@ model ClinicProvisionalPharmacyItem {
   createdByName String?
   createdAt   DateTime             @default(now())
   updatedAt   DateTime             @updatedAt
+  // Made by an Al Shifa Pharmacy GIN / accepted MRN (migration 106);
+  // both NULL = typed by hand.
+  sourceGinItemId Int?             @unique
+  sourceGinItem   PharmacyGINItem? @relation(fields: [sourceGinItemId], references: [id], onDelete: SetNull)
+  sourceMrnItemId Int?             @unique
+  sourceMrnItem   PharmacyMRNItem? @relation(fields: [sourceMrnItemId], references: [id], onDelete: SetNull)
 
   @@index([admissionId])
 }
@@ -997,6 +1003,10 @@ model ClinicDoctorSubDept {
   // time instead of using a fixed normalCharges value.
   priceEditable    Boolean           @default(false)
   quantityEditable Boolean           @default(false)
+  // Panel (migration 108): a panel slip's rate (0 = Normal Charges) and the
+  // doctor's share of it in % (0 = Normal Fees rule, as before).
+  panelRate        Float             @default(0)
+  panelPercent     Float             @default(0)
   createdAt      DateTime            @default(now())
   updatedAt      DateTime            @updatedAt
 
@@ -1069,6 +1079,9 @@ model ClinicOpdVisit {
   cancelNote      String?
   cancelledAt     DateTime?
   cancelledBy     String?
+  // Login id of who cancelled (migration 102) — the handover deducts the
+  // slip's cash from THIS cashier at cancelledAt; NULL on older cancels.
+  cancelledByUserId String?
   refundReason    String?
   refundNote      String?
   refundedAt      DateTime?
@@ -1126,6 +1139,7 @@ model ClinicOpdBalancePayment {
   // Who took this money (migration 091) — Cashier Handover counts it on them.
   createdByUserId String?
   createdByName   String?
+  ccSettlements   ClinicCcSettlement[]
 
   @@index([visitId])
 }
@@ -1142,6 +1156,9 @@ model ClinicOpdVisitDoctor {
   extAmount   Float               @default(0)
   quantity    Int                 @default(1)
   createdAt   DateTime            @default(now())
+  // Doctor's share in % this panel slip line was saved with (migration 108);
+  // NULL = not a panel line, or one from before.
+  panelPercent Float?
   // Once this row's fee is picked into a Voucher Expense (IPD Consultant Fee
   // payee type, alongside Discharge Bill Const Fee rows), this flips true so
   // it stops showing as pending — same idea as ClinicDischargeBillItem.isPaid.
@@ -1279,6 +1296,8 @@ model ClinicAdmission {
   birthCertificates  ClinicBirthCertificate[]
   panelBillingItems  ClinicPanelBillingItem[]
   panelBillingHeader ClinicPanelBillingHeader?
+  ccSettlements      ClinicCcSettlement[]
+  monthLockOpen      ClinicMonthLockFileOpen?
 }
 
 // Panels > Transaction > Billing — a per-admission, independently-editable
@@ -2067,6 +2086,7 @@ model ClinicAdmissionPayment {
   // Who took this money (migration 091) — Cashier Handover counts it on them.
   createdByUserId String?
   createdByName   String?
+  ccSettlements   ClinicCcSettlement[]
 
   @@index([admissionId])
 }
@@ -2326,6 +2346,8 @@ model ClinicAntenatal {
   cancelNote       String?
   cancelledAt      DateTime?
   cancelledBy      String?
+  // Login id of who cancelled (migration 102), as on ClinicOpdVisit.
+  cancelledByUserId String?
   createdAt        DateTime  @default(now())
   // Who took this money (migration 091) — Cashier Handover counts it on them.
   createdByUserId  String?
@@ -3812,6 +3834,9 @@ model PharmacyGIN {
   totalAmount     Decimal           @default(0) @db.Decimal(14, 2)
   createdByName   String?
   createdAt       DateTime          @default(now())
+  // When its lines went onto the Provisional Bill (migration 106 at save,
+  // 107 for older GINs); set = never again.
+  billedAt        DateTime?
   items           PharmacyGINItem[]
   mrnItems        PharmacyMRNItem[]
 
@@ -3833,6 +3858,7 @@ model PharmacyGINItem {
   rate         Decimal        @default(0) @db.Decimal(12, 2)
   amount       Decimal        @default(0) @db.Decimal(14, 2)
   mrnItems     PharmacyMRNItem[]
+  provisionalItem ClinicProvisionalPharmacyItem?
 
   @@index([ginId])
   @@index([gdItemId])
@@ -3878,6 +3904,7 @@ model PharmacyMRNItem {
   quantity     Float
   rate         Decimal         @default(0) @db.Decimal(12, 2)
   amount       Decimal         @default(0) @db.Decimal(14, 2)
+  provisionalItem ClinicProvisionalPharmacyItem?
 
   @@index([mrnId], map: "PharmacyMRNItem_mrnId_idx")
   @@index([ginItemId], map: "PharmacyMRNItem_ginItemId_idx")
@@ -3887,8 +3914,17 @@ model PharmacyMRNItem {
 // (credit card) OPD slip, with its charges. Tracking only.
 model ClinicCcSettlement {
   id             Int            @id @default(autoincrement())
-  visitId        Int
-  visit          ClinicOpdVisit @relation(fields: [visitId], references: [id], onDelete: Cascade)
+  // Exactly one of these four (migration 103, CHECK constraint): the CC OPD
+  // slip, the admission's card advance, a card Receiving against Admission,
+  // or a card Receive Balance against a slip.
+  visitId        Int?
+  visit          ClinicOpdVisit? @relation(fields: [visitId], references: [id], onDelete: Cascade)
+  admissionId    Int?
+  admission      ClinicAdmission? @relation(fields: [admissionId], references: [id], onDelete: Cascade)
+  admissionPaymentId Int?
+  admissionPayment   ClinicAdmissionPayment? @relation(fields: [admissionPaymentId], references: [id], onDelete: Cascade)
+  opdBalancePaymentId Int?
+  opdBalancePayment   ClinicOpdBalancePayment? @relation(fields: [opdBalancePaymentId], references: [id], onDelete: Cascade)
   receivedDate   DateTime       @db.Date
   receivedAmount Decimal        @db.Decimal(12, 2)
   bankCharges    Decimal        @default(0) @db.Decimal(12, 2)
@@ -3899,7 +3935,66 @@ model ClinicCcSettlement {
   createdAt      DateTime       @default(now())
 
   @@index([visitId])
+  @@index([admissionId])
+  @@index([admissionPaymentId])
+  @@index([opdBalancePaymentId])
   @@index([receivedDate])
+}
+
+// ─── File & Month Status (migration 105) ─────────────────────────────────────
+// Discharge and Refund (cash) / Distribution (panel) work only on files of the
+// module's open month (a file's month = its admission's business month). NULL
+// month = the current month. Set only by the Super Admin; one file can be let
+// through (ClinicMonthLockFileOpen).
+model ClinicMonthLock {
+  module    String   @id // cash | panel
+  month     String? // YYYY-MM
+  setByName String?
+  setAt     DateTime @default(now())
+}
+
+model ClinicMonthLockFileOpen {
+  id           Int             @id @default(autoincrement())
+  admissionId  Int             @unique
+  admission    ClinicAdmission @relation(fields: [admissionId], references: [id], onDelete: Cascade)
+  module       String
+  fileMonth    String
+  note         String?
+  openedByName String?
+  openedAt     DateTime        @default(now())
+}
+
+model ClinicMonthLockLog {
+  id          Int      @id @default(autoincrement())
+  module      String
+  action      String // set-month | auto | open-file | remove-open
+  fromMonth   String?
+  toMonth     String?
+  admissionNo String?
+  note        String?
+  byName      String?
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+// ─── Permission History (migration 104) ──────────────────────────────────────
+// Every change made in User Management (by the Super Admin or a Manager):
+// who changed which user, when, and the user before / after (no password).
+model UserPermissionLog {
+  id           Int      @id @default(autoincrement())
+  action       String   // create | update | delete | activate | deactivate | password
+  targetUserId String?
+  targetName   String?
+  targetEmail  String?
+  byUserId     String?
+  byName       String?
+  before       Json?
+  after        Json?
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([targetUserId])
 }
 
 // ─── Connected PCs (migration 080) ───────────────────────────────────────────

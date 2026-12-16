@@ -36,7 +36,7 @@ import clsx from 'clsx';
 import { useModuleStore } from '../../store/useModuleStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useTabStore } from '../../store/useTabStore';
-import { hasPermission, hasAccounts } from '../../utils/permissions';
+import { hasPermission, hasAccounts, canAdmin } from '../../utils/permissions';
 
 const inventoryNavItems = [
   { path: '/dashboard',              label: 'Main Dashboard',     Icon: ArrowLeft,      toDashboard: true },
@@ -364,7 +364,7 @@ export default function Sidebar({ isOpen, onClose, collapsed }) {
           </div>
         ))}
 
-        {user?.isSuperAdmin && (
+        {canAdmin(user, 'user-management') && (
           <div
             className={navClass('/admin/users')}
             onClick={() => go('/admin/users', null)}
@@ -373,7 +373,7 @@ export default function Sidebar({ isOpen, onClose, collapsed }) {
             {!collapsed && <span>User Management</span>}
           </div>
         )}
-        {user?.isSuperAdmin && (
+        {canAdmin(user, 'connected-pcs') && (
           <div
             className={navClass('/admin/devices')}
             onClick={() => go('/admin/devices', null)}
@@ -382,7 +382,7 @@ export default function Sidebar({ isOpen, onClose, collapsed }) {
             {!collapsed && <span>Connected PCs</span>}
           </div>
         )}
-        {user?.isSuperAdmin && (
+        {canAdmin(user, 'reserved-numbers') && (
           <div
             className={navClass('/admin/reserved-numbers')}
             onClick={() => go('/admin/reserved-numbers', null)}

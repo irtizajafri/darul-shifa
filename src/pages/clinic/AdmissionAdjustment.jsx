@@ -14,6 +14,7 @@ import './AdmissionAdjustment.scss';
 import { useShallow } from 'zustand/react/shallow';
 import { useAuthStore } from '../../store/useAuthStore';
 import { isSuperAdminUser } from '../../components/clinic/BackDateField';
+import { canAdmin } from '../../utils/permissions';
 
 function fullName(emp) {
   return [emp.firstName, emp.middleName, emp.lastName].filter(Boolean).join(' ');
@@ -371,7 +372,9 @@ function normCat(s) { return String(s || '').toLowerCase().replace(/[^a-z]/g, ''
 
 // ── Main Component ─────────────────────────────────────────────────────────────
 export default function AdmissionAdjustment() {
-  const superAdmin = isSuperAdminUser(useAuthStore((st) => st.user));
+  // Advance Payment edit: the Super Admin, or Admin → "Advance Payment edit".
+  const adjUser = useAuthStore((st) => st.user);
+  const superAdmin = isSuperAdminUser(adjUser) || canAdmin(adjUser, 'advance-edit');
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const {

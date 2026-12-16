@@ -17,7 +17,9 @@ const signToken = (payload) => jwt.sign(payload, JWT_SECRET(), { expiresIn: TOKE
 // without them the existing account keeps working (only its bcrypt hash is
 // kept here, never the password itself).
 const SUPER_ADMIN_EMAIL = () => String(process.env.SUPER_ADMIN_EMAIL || 'ceo@darulshifa.com').trim().toLowerCase();
-const SUPER_ADMIN_HASH = '$2a$10$rYg1bMqX8bAYDbx61wxETOU5Tul/RldIyB.Nw9Ff0zzGZ1A0nFTK6';
+// Password changed by the owner on 2026-12-16 (bcrypt hash only — the
+// password itself is never kept in the code).
+const SUPER_ADMIN_HASH = '$2a$10$fvFkPPGLuif9Ti8LbVY.1OBJmRcqlGOFQJOxjWvPXXcur/OGbEyLK';
 const SUPER_ADMIN_USER = {
   id: 'super-admin',
   name: 'Dr. Nadeem Abbas',

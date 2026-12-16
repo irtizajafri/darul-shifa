@@ -1,0 +1,26 @@
+// Clinic → Transactions → File & Month Status (owner, 2026-12-16). Builds on
+// PendingTx.scss (ptx-*), same look as Cash / Credit Pending.
+.mst-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin-bottom: 12px; }
+.mst-card { padding: 14px 16px; margin-bottom: 12px; display: flex; flex-direction: column; gap: 10px;
+  .mst-grid & { margin-bottom: 0; } }
+.mst-card__head { display: flex; align-items: center; gap: 10px;
+  h2 { margin: 0; font-size: 0.95rem; font-weight: 800; color: #1e3a5f; } }
+.mst-pill { margin-left: auto; padding: 2px 9px; border-radius: 999px; font-size: 0.7rem; font-weight: 700; border: 1px solid;
+  &--auto { color: #166534; background: #f0fdf4; border-color: #bbf7d0; }
+  &--set { color: #92400e; background: #fffbeb; border-color: #fde68a; } }
+.mst-open { display: flex; flex-direction: column; gap: 2px;
+  span { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: #64748b; }
+  b { font-size: 1.35rem; color: #0f172a; font-variant-numeric: tabular-nums; }
+  small { font-size: 0.75rem; color: #92400e; } }
+.mst-set { display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  input[type='month'], .mst-note { padding: 6px 10px; font-size: 0.85rem; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; color: #0f172a;
+    &:focus { outline: none; border-color: #3b82f6; box-shadow: 0 0 0 2px #bfdbfe; } }
+  .mst-note { flex: 1; min-width: 180px; }
+  .ptx-search { min-width: 180px; input { border: 0; outline: none; padding: 7px 0; font-size: 0.85rem; background: transparent; color: #0f172a; } } }
+.mst-stopped { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; font-size: 0.78rem; font-weight: 700; color: #b42318; background: #fef3f2; border: 1px solid #fecdca; border-radius: 6px; cursor: pointer;
+  &:disabled { color: #166534; background: #f0fdf4; border-color: #bbf7d0; cursor: default; } }
+.mst-list { max-height: 280px; overflow: auto; border: 1px solid #e2e8f0; border-radius: 8px; }
+.mst-hint { margin: -4px 0 0; font-size: 0.8rem; }
+.mst-found { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;
+  p { margin: 0; font-size: 0.8rem; } }
+.mst-ok { display: inline-flex; align-items: center; gap: 6px; color: #166534; font-weight: 600; }

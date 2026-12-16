@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Edit2, Trash2, ToggleLeft, ToggleRight, ShieldCheck, AlertTriangle, Search } from 'lucide-react';
+import { Edit2, Trash2, ToggleLeft, ToggleRight, ShieldCheck, AlertTriangle, Search, Lock, History, RefreshCw } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useUserManagementStore } from '../../store/useUserManagementStore';
-import { PERMISSIONS_MAP, normalizePermissions } from '../../utils/permissions';
+import { useAuthStore } from '../../store/useAuthStore';
+import { PERMISSIONS_MAP, normalizePermissions, ADMIN_POWERS } from '../../utils/permissions';
 import PageHeader from '../../components/shared/PageHeader';
 import Button from '../../components/ui/Button';
 import Modal from '../../components/ui/Modal';
@@ -186,8 +187,112 @@ function PermissionTree({ permissions, onChange }) {
   );
 }
 
+// ─── Manager / Admin options (owner, 2026-12-16) ─────────────────────────────
+// A Manager is a user the Super Admin gave Admin → "User Management". A
+// Manager can't change their own ID or another Manager (the server refuses
+// too), and only the Super Admin can tick the Admin options.
+const adminOf = (perms) => (perms && typeof perms.admin === 'object' && !Array.isArray(perms.admin) ? perms.admin : {});
+// Admin / Manager role (owner, 2026-12-16): only the Super Admin gives it,
+// only it can hold the Admin options, and a Manager can't touch such a user.
+// Same rule on the server (users.service).
+const ADMIN_ROLES = ['Admin', 'Manager'];
+const isAdminRole = (role) => ADMIN_ROLES.some((r) => r.toLowerCase() === String(role || '').trim().toLowerCase());
+const isManagerUser = (u) => isAdminRole(u?.role) || adminOf(u?.permissions)['user-management'] === true;
+const ADMIN_LABEL = Object.fromEntries(ADMIN_POWERS.map((a) => [a.key, a.label]));
+
+// Every permission a user holds, as readable lines — for the History diff.
+function permissionLines(perms) {
+  const out = [];
+  if (!perms || typeof perms !== 'object') return out;
+  if (perms.allowBackDating === true) out.push('Allow Back Dating');
+  if (perms.requiresHandover === true) out.push('Requires Handover');
+  for (const [k, v] of Object.entries(adminOf(perms))) if (v === true) out.push(`Admin › ${ADMIN_LABEL[k] || k}`);
+  for (const [modKey, modPerms] of Object.entries(perms)) {
+    const mod = PERMISSIONS_MAP[modKey];
+    if (!mod) continue;
+    const subLabel = (k) => mod.subModules.find((x) => x.key === k)?.label || k;
+    if (Array.isArray(modPerms)) { modPerms.forEach((k) => out.push(`${mod.label} › ${subLabel(k)}`)); continue; }
+    for (const [subKey, val] of Object.entries(modPerms || {})) {
+      const sub = mod.subModules.find((x) => x.key === subKey);
+      if (val === true || !Array.isArray(val) || !val.length) { if (val) out.push(`${mod.label} › ${subLabel(subKey)}`); continue; }
+      val.forEach((t) => out.push(`${mod.label} › ${subLabel(subKey)} › ${sub?.tabs?.find((x) => x.key === t)?.label || t}`));
+    }
+  }
+  return out;
+}
+
+const FIELD_LABEL = { name: 'Name', email: 'Email', role: 'Role', department: 'Department', employeeCode: 'Employee Code', isActive: 'Active', expiresAt: 'Expiry' };
+const ACTION_LABEL = { create: 'Banaya', update: 'Badla', delete: 'Delete kiya', activate: 'Active kiya', deactivate: 'Band kiya', password: 'Password badla' };
+function historyChanges(h) {
+  const b = h.before || {}, a = h.after || {};
+  const fields = Object.keys(FIELD_LABEL)
+    .filter((k) => h.action === 'update' && JSON.stringify(b[k] ?? null) !== JSON.stringify(a[k] ?? null))
+    .map((k) => `${FIELD_LABEL[k]}: ${b[k] ?? '—'} → ${a[k] ?? '—'}`);
+  const before = new Set(permissionLines(b.permissions)), after = new Set(permissionLines(a.permissions));
+  const added = h.action === 'delete' ? [] : [...after].filter((x) => !before.has(x));
+  const removed = h.action === 'delete' ? [] : [...before].filter((x) => !after.has(x));
+  return { fields, added, removed, password: a.passwordChanged === true };
+}
+
+function PermissionHistory() {
+  const { fetchHistory } = useUserManagementStore();
+  const [rows, setRows] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const load = async () => {
+    setLoading(true);
+    try { setRows(await fetchHistory()); } catch (e) { toast.error(e.message); setRows([]); } finally { setLoading(false); }
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { load(); }, []);
+  return (
+    <div className="mt-6">
+      <div className="flex items-center gap-3 mb-3">
+        <p className="text-sm text-gray-500">User Management mein har tabdeeli — kis ne, kab, kis user ki, kya badla (password kabhi nahi dikhaya jata).</p>
+        <button type="button" onClick={load} disabled={loading} className="ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50">
+          <RefreshCw className="w-3.5 h-3.5" /> Refresh
+        </button>
+      </div>
+      <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="bg-gray-50 border-b border-gray-200">
+              <th className="text-left px-4 py-3 font-semibold text-gray-600">Kab</th>
+              <th className="text-left px-4 py-3 font-semibold text-gray-600">Kis ne</th>
+              <th className="text-left px-4 py-3 font-semibold text-gray-600">Kya</th>
+              <th className="text-left px-4 py-3 font-semibold text-gray-600">User</th>
+              <th className="text-left px-4 py-3 font-semibold text-gray-600">Tabdeeli</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100">
+            {loading && rows === null && <tr><td colSpan={5} className="px-4 py-8 text-center text-gray-400">Loading…</td></tr>}
+            {rows && !rows.length && <tr><td colSpan={5} className="px-4 py-8 text-center text-gray-400">Abhi koi tabdeeli darj nahi.</td></tr>}
+            {(rows || []).map((h) => {
+              const c = historyChanges(h);
+              return (
+                <tr key={h.id} className="align-top">
+                  <td className="px-4 py-2.5 text-xs text-gray-500 whitespace-nowrap">{formatDateTime(h.createdAt)}</td>
+                  <td className="px-4 py-2.5 text-gray-700 whitespace-nowrap">{h.byName || (h.byUserId === 'super-admin' ? 'Super Admin' : '—')}</td>
+                  <td className="px-4 py-2.5 whitespace-nowrap"><span className="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-700">{ACTION_LABEL[h.action] || h.action}</span></td>
+                  <td className="px-4 py-2.5 text-gray-700">{h.targetName || '—'}<div className="text-xs text-gray-400">{h.targetEmail || ''}</div></td>
+                  <td className="px-4 py-2.5 text-xs leading-relaxed">
+                    {c.fields.map((f) => <div key={f} className="text-gray-600">{f}</div>)}
+                    {c.added.map((x) => <div key={`+${x}`} className="text-green-700">+ {x}</div>)}
+                    {c.removed.map((x) => <div key={`-${x}`} className="text-red-600">− {x}</div>)}
+                    {c.password && <div className="text-amber-700">Password badla</div>}
+                    {!c.fields.length && !c.added.length && !c.removed.length && !c.password && <span className="text-gray-400">—</span>}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 // ─── User Form Modal ──────────────────────────────────────────────────────────
-function UserFormModal({ isOpen, onClose, editUser, onSave }) {
+function UserFormModal({ isOpen, onClose, editUser, onSave, isSA }) {
   const isEdit = !!editUser;
   const [saving, setSaving] = useState(false);
 
@@ -238,6 +343,7 @@ function UserFormModal({ isOpen, onClose, editUser, onSave }) {
     allowBackDating: false,
     requiresHandover: false,
     permissions: {},
+    admin: {},
   });
 
   // Populate form when editing — normalize old-format permissions to new format
@@ -256,11 +362,12 @@ function UserFormModal({ isOpen, onClose, editUser, onSave }) {
         allowBackDating: editUser.permissions?.allowBackDating === true,
         requiresHandover: editUser.permissions?.requiresHandover === true,
         permissions: normalizePermissions(editUser.permissions || {}),
+        admin: { ...adminOf(editUser.permissions) },
       });
       setNameSearch(editUser.name || '');
       setDeptSearch(editUser.department || '');
     } else {
-      setForm({ name: '', email: '', password: '', confirmPassword: '', role: '', department: '', employeeCode: '', hasExpiry: false, expiresAt: '', allowBackDating: false, requiresHandover: false, permissions: {} });
+      setForm({ name: '', email: '', password: '', confirmPassword: '', role: '', department: '', employeeCode: '', hasExpiry: false, expiresAt: '', allowBackDating: false, requiresHandover: false, permissions: {}, admin: {} });
       setNameSearch('');
       setDeptSearch('');
     }
@@ -270,6 +377,10 @@ function UserFormModal({ isOpen, onClose, editUser, onSave }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!isSA && isAdminRole(form.role)) {
+      toast.error('Admin / Manager role sirf Super Admin de sakta hai');
+      return;
+    }
     if (!form.name.trim() || !form.email.trim() || !form.role.trim()) {
       toast.error('Name, email and role are required');
       return;
@@ -293,7 +404,17 @@ function UserFormModal({ isOpen, onClose, editUser, onSave }) {
       role: form.role.trim(),
       department: form.department.trim() || null,
       employeeCode: form.employeeCode || null,
-      permissions: { ...form.permissions, allowBackDating: form.allowBackDating, requiresHandover: form.requiresHandover },
+      permissions: {
+        ...form.permissions, allowBackDating: form.allowBackDating, requiresHandover: form.requiresHandover,
+        // Admin options: only the Super Admin sets them (a Manager's save
+        // keeps what the user already had — the server does the same).
+        ...(() => {
+          // Only an Admin / Manager role keeps them.
+          const src = !isAdminRole(form.role) ? {} : isSA ? form.admin : adminOf(editUser?.permissions);
+          const admin = Object.fromEntries(Object.entries(src).filter(([, v]) => v === true));
+          return Object.keys(admin).length ? { admin } : {};
+        })(),
+      },
       expiresAt: form.hasExpiry && form.expiresAt ? form.expiresAt : null,
     };
     if (!isEdit || form.password) payload.password = form.password;
@@ -359,12 +480,32 @@ function UserFormModal({ isOpen, onClose, editUser, onSave }) {
             </p>
           </div>
 
-          <Input
-            label="Role / Designation *"
-            placeholder="Receptionist"
-            value={form.role}
-            onChange={(e) => set('role', e.target.value)}
-          />
+          <div>
+            <Input
+              label="Role / Designation *"
+              placeholder="Receptionist"
+              value={form.role}
+              onChange={(e) => set('role', e.target.value)}
+            />
+            {/* Admin / Manager — given by the Super Admin only. */}
+            {isSA ? (
+              <div className="flex items-center gap-2 mt-1.5">
+                {ADMIN_ROLES.map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => set('role', r)}
+                    className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border transition-colors ${form.role.trim().toLowerCase() === r.toLowerCase() ? 'bg-amber-500 border-amber-500 text-white' : 'bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100'}`}
+                  >
+                    {r}
+                  </button>
+                ))}
+                <span className="text-xs text-gray-400">— Admin options sirf in roles pe</span>
+              </div>
+            ) : isAdminRole(form.role) ? (
+              <p className="text-xs text-red-600 mt-1">Admin / Manager role sirf Super Admin de sakta hai</p>
+            ) : null}
+          </div>
         </div>
 
         <div className="grid grid-cols-2 gap-4">
@@ -502,6 +643,34 @@ function UserFormModal({ isOpen, onClose, editUser, onSave }) {
           </label>
         </div>
 
+        {/* Admin — the Super Admin's own options (owner, 2026-12-16) */}
+        <div className="border border-amber-200 rounded-lg overflow-hidden">
+          <div className="flex items-center gap-2 px-4 py-3 bg-amber-50">
+            <ShieldCheck className="w-4 h-4 text-amber-700" />
+            <span className="font-semibold text-gray-800 text-sm">Admin — Super Admin ke options</span>
+            {!isSA
+              ? <span className="ml-auto inline-flex items-center gap-1 text-xs text-amber-800"><Lock className="w-3.5 h-3.5" /> Sirf Super Admin badal sakta hai</span>
+              : !isAdminRole(form.role) && <span className="ml-auto inline-flex items-center gap-1 text-xs text-amber-800"><Lock className="w-3.5 h-3.5" /> Role &quot;Admin&quot; ya &quot;Manager&quot; rakhein to yeh options khulenge</span>}
+          </div>
+          <div className="px-4 py-3 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1">
+            {ADMIN_POWERS.map((a) => (
+              <label key={a.key} className={`flex items-start gap-2 py-1 ${isSA && isAdminRole(form.role) ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'}`} title={a.hint || ''}>
+                <input
+                  type="checkbox"
+                  checked={isAdminRole(form.role) && form.admin[a.key] === true}
+                  disabled={!isSA || !isAdminRole(form.role)}
+                  onChange={(e) => set('admin', { ...form.admin, [a.key]: e.target.checked })}
+                  className="w-4 h-4 mt-0.5 accent-amber-600 cursor-pointer disabled:cursor-not-allowed"
+                />
+                <span>
+                  <span className="text-sm text-gray-700">{a.label}</span>
+                  {a.hint && <span className="block text-xs text-gray-400">{a.hint}</span>}
+                </span>
+              </label>
+            ))}
+          </div>
+        </div>
+
         {/* Permissions */}
         <div>
           <p className="text-sm font-semibold text-gray-700 mb-1">Module Permissions</p>
@@ -524,6 +693,16 @@ function UserFormModal({ isOpen, onClose, editUser, onSave }) {
 // ─── Main Page ────────────────────────────────────────────────────────────────
 export default function UserManagement() {
   const { users, loading, error, fetchUsers, createUser, updateUser, deleteUser, toggleActive } = useUserManagementStore();
+  const me = useAuthStore((s) => s.user);
+  const isSA = Boolean(me?.isSuperAdmin);
+  const [tab, setTab] = useState('users');
+  // A Manager can't change their own ID or another Manager (owner, 2026-12-16).
+  const lockedReason = (u) => {
+    if (isSA) return null;
+    if (String(u.id) === String(me?.id)) return 'Aap ki apni ID — Super Admin hi badal sakta hai';
+    if (isManagerUser(u)) return 'Admin / Manager — sirf Super Admin badal sakta hai';
+    return null;
+  };
   const [modalOpen, setModalOpen] = useState(false);
   const [editUser, setEditUser] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
@@ -605,7 +784,14 @@ export default function UserManagement() {
         }
       />
 
-      {loading ? (
+      {isSA && (
+        <div className="mt-4 inline-flex rounded-lg border border-gray-200 overflow-hidden text-sm">
+          <button type="button" onClick={() => setTab('users')} className={`px-4 py-1.5 font-medium ${tab === 'users' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}>Users</button>
+          <button type="button" onClick={() => setTab('history')} className={`px-4 py-1.5 font-medium inline-flex items-center gap-1.5 ${tab === 'history' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}><History className="w-3.5 h-3.5" /> Permission History</button>
+        </div>
+      )}
+
+      {tab === 'history' && isSA ? <PermissionHistory /> : loading ? (
         <div className="flex items-center justify-center py-16">
           <div className="w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full animate-spin" />
         </div>
@@ -693,7 +879,10 @@ export default function UserManagement() {
                 const expired = isExpired(user.expiresAt);
                 return (
                   <tr key={user.id} className={`hover:bg-gray-50 transition-colors ${expired ? 'opacity-70' : ''}`}>
-                    <td className="px-5 py-3.5 font-medium text-gray-800">{user.name}</td>
+                    <td className="px-5 py-3.5 font-medium text-gray-800">
+                      {user.name}
+                      {isManagerUser(user) && <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-100 text-amber-800 border border-amber-200 align-middle">{isAdminRole(user.role) ? String(user.role).trim().toUpperCase() : 'MANAGER'}</span>}
+                    </td>
                     <td className="px-5 py-3.5 text-gray-500">{user.email}</td>
                     <td className="px-5 py-3.5">
                       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700 border border-blue-100">
@@ -727,8 +916,9 @@ export default function UserManagement() {
                     <td className="px-5 py-3.5">
                       <button
                         onClick={() => handleToggle(user)}
-                        className="flex items-center gap-1.5 text-xs font-medium transition-colors"
-                        title={user.isActive ? 'Click to deactivate' : 'Click to activate'}
+                        disabled={!!lockedReason(user)}
+                        className="flex items-center gap-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed"
+                        title={lockedReason(user) || (user.isActive ? 'Click to deactivate' : 'Click to activate')}
                       >
                         {user.isActive ? (
                           <>
@@ -744,6 +934,11 @@ export default function UserManagement() {
                       </button>
                     </td>
                     <td className="px-5 py-3.5">
+                      {lockedReason(user) ? (
+                        <div className="flex items-center justify-end" title={lockedReason(user)}>
+                          <Lock className="w-4 h-4 text-gray-300" aria-label={lockedReason(user)} />
+                        </div>
+                      ) : (
                       <div className="flex items-center justify-end gap-2">
                         <button
                           onClick={() => openEdit(user)}
@@ -761,6 +956,7 @@ export default function UserManagement() {
                           <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
+                      )}
                     </td>
                   </tr>
                 );
@@ -776,6 +972,7 @@ export default function UserManagement() {
         onClose={closeModal}
         editUser={editUser}
         onSave={handleSave}
+        isSA={isSA}
       />
     </div>
   );

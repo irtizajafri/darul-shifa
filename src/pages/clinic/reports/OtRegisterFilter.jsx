@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useId } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import ClinicMenuBar from '../../../components/clinic/ClinicMenuBar';
@@ -14,6 +14,27 @@ const firstOfMonthStr = () => { const d = new Date(); d.setDate(1); return d.toI
 const PATIENT_TYPES = [
   ['ALL', 'All'], ['private', 'Cash'], ['panel', 'Panel'], ['staff', 'Staff'], ['cc', 'CC'], ['complementary', 'Complementary'],
 ];
+const ANAESTHESIA_TYPES = [['ALL', 'All'], ['General', 'General'], ['Spinal', 'Spinal'], ['Local', 'Local']];
+
+// Radio group in a box (owner, 2026-12-16: radio buttons instead of dropdowns).
+// The name is per screen (useId) so the same filter open in two tabs keeps
+// its own selection.
+function RadioBox({ legend, options, value, onChange }) {
+  const name = useId();
+  return (
+    <fieldset className="cwf-fieldset otrf-radio-box">
+      <legend className="cwf-legend">{legend}</legend>
+      <div className="otrf-radio-grid">
+        {options.map(([v, l]) => (
+          <label key={v} className="cwf-radio-label">
+            <input type="radio" name={name} value={v} checked={value === v} onChange={() => onChange(v)} />
+            {l}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
 
 // A doctor "is" a given OT role purely by which Staff Category was assigned
 // to them in Doctor parameters — matched by keyword (same logic as the OT
@@ -166,14 +187,8 @@ export default function OtRegisterFilter() {
               </div>
 
               <div className="otrf-col-right">
-                <label className="cwf-sub-lbl">Report Type:</label>
-                <select className="cwf-input" value={patientType} onChange={e => setPatientType(e.target.value)}>
-                  {PATIENT_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                </select>
-                <label className="cwf-sub-lbl">Anaesthesia Type:</label>
-                <select className="cwf-input" value={anaesthesiaType} onChange={e => setAnaesthesiaType(e.target.value)}>
-                  {[['ALL', 'All'], ['General', 'General'], ['Spinal', 'Spinal'], ['Local', 'Local']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                </select>
+                <RadioBox legend="Report Type" options={PATIENT_TYPES} value={patientType} onChange={setPatientType} />
+                <RadioBox legend="Anaesthesia Type" options={ANAESTHESIA_TYPES} value={anaesthesiaType} onChange={setAnaesthesiaType} />
               </div>
             </div>
 

@@ -4,7 +4,7 @@ import { useModuleStore } from '../../store/useModuleStore';
 import { useAttendanceStore } from '../../store/useAttendanceStore';
 import { useEmployeeStore } from '../../store/useEmployeeStore';
 import { useAuthStore, SUPER_ADMIN_EMAIL } from '../../store/useAuthStore';
-import { hasPermission } from '../../utils/permissions';
+import { hasPermission, canAdmin } from '../../utils/permissions';
 import NoTabAccess from '../../components/auth/NoTabAccess';
 import PageLoader from '../../components/ui/PageLoader';
 import PageHeader from '../../components/shared/PageHeader';
@@ -160,7 +160,8 @@ export default function AttendanceList() {
   const { attendanceRecords, fetchAttendance } = useAttendanceStore();
   const { employees, fetchEmployees } = useEmployeeStore();
   const { user } = useAuthStore();
-  const isMaster = Boolean(user?.isSuperAdmin) || user?.email === SUPER_ADMIN_EMAIL;
+  // The Super Admin, or Admin → this option (owner, 2026-12-16).
+  const isMaster = Boolean(user?.isSuperAdmin) || user?.email === SUPER_ADMIN_EMAIL || canAdmin(user, 'attendance-locked');
   // Saved with every All Records save — shown as "Edited By" + in History.
   const editedBy = user?.name || user?.username || user?.email || null;
   const [historyFor, setHistoryFor] = useState(null); // { empCode, name, date }

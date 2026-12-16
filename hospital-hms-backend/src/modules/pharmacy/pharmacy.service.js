@@ -11,7 +11,12 @@ const prisma = require('../../config/db');
 //   Patient     — an Admission # or a Panel Slip # (optional, not both),
 //                 checked the way Inventory checks them.
 //   Issued To   — an HR employee.
-// Nothing reaches patient bills yet (owner: later).
+// Patient bill (owner, 2026-12-16; migration 106): a GIN on an Admission #
+// makes, in the same save, the same Outside Store line on the Provisional
+// Bill that staff type by hand (store "AL SHIFA HOSPITAL PHARMACY"); from
+// there it is the hand-typed flow, nothing new. An accepted MRN adds a minus
+// "Return:" line for each GIN line still on the bill. Panel Slip # GINs
+// don't reach any bill yet.
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const text = (v) => {
@@ -87,6 +92,21 @@ async function assertPatient({ admissionNumber, opdSlipNo }, verb = 'issued') {
   }
   return { admissionNumber: null, opdSlipNo: null, patientName: null };
 }
+
+// ─── Provisional Bill (owner, 2026-12-16) ────────────────────────────────────
+// The Outside Store this module's medicine is billed under, found by name
+// (its id differs between databases). Missing → the GIN isn't saved, so no
+// medicine is issued without its bill line.
+const AL_SHIFA_STORE_NAME = 'AL SHIFA HOSPITAL PHARMACY';
+const storeKey = (s) => String(s || '').trim().replace(/\s+/g, ' ').toUpperCase();
+async function alShifaStore(client) {
+  const hits = (await client.clinicPharmacyStore.findMany({ select: { id: true, name: true, status: true }, orderBy: { id: 'asc' } }))
+    .filter((s) => storeKey(s.name) === AL_SHIFA_STORE_NAME);
+  const store = hits.find((s) => s.status === 'active') || hits[0];
+  if (!store) throw fail(400, `Medical Store "${AL_SHIFA_STORE_NAME}" not found — add it on the Provisional Bill (Pharmacy → Outside Store), then save the GIN again`);
+  return store;
+}
+const isClosedFile = (status) => status === 'closed' || status === 'wipeout';
 
 // ─── Goods Demand (GD) ───────────────────────────────────────────────────────
 
@@ -230,6 +250,10 @@ async function createGIN({ gdId, issueDate, issuedToId, items, createdByName } =
     select: { id: true, retailPrice: true },
   });
   const priceOf = new Map(meds.map((m) => [m.id, Number(m.retailPrice) || 0]));
+  // An Admission # GIN also goes on the Provisional Bill — check the store
+  // before anything is saved.
+  const billAdmissionNo = text(gd.admissionNumber);
+  const billStore = billAdmissionNo ? await alShifaStore(prisma) : null;
 
   return withCodeRetry(() => prisma.$transaction(async (tx) => {
     const code = await nextCode(tx, 'pharmacyGIN', 'gin', day);
@@ -250,6 +274,8 @@ async function createGIN({ gdId, issueDate, issuedToId, items, createdByName } =
         admissionNumber: gd.admissionNumber, opdSlipNo: gd.opdSlipNo, patientName: gd.patientName,
         totalAmount: round2(ginLines.reduce((s, l) => s + l.amount, 0)),
         createdByName: text(createdByName),
+        // Its lines go onto the Provisional Bill below, in this transaction.
+        billedAt: billAdmissionNo ? new Date() : null,
         items: { create: ginLines },
       },
       include: GIN_INCLUDE,
@@ -263,6 +289,27 @@ async function createGIN({ gdId, issueDate, issuedToId, items, createdByName } =
     const after = await tx.pharmacyGDItem.findMany({ where: { gdId: gd.id }, select: { status: true } });
     const status = after.every((x) => x.status === 'issued') ? 'closed' : after.some((x) => x.status !== 'pending') ? 'partial' : 'open';
     await tx.pharmacyGD.update({ where: { id: gd.id }, data: { status } });
+    // The same line staff type by hand on the Provisional Bill → Pharmacy →
+    // Outside Store, one per medicine. All or nothing with the GIN.
+    if (billAdmissionNo) {
+      const adm = await tx.clinicAdmission.findUnique({ where: { admissionNo: billAdmissionNo }, select: { id: true, status: true } });
+      if (!adm) throw fail(400, `Admission # ${billAdmissionNo} not found`);
+      if (isClosedFile(adm.status)) throw fail(400, `Admission # ${billAdmissionNo} file is ${adm.status === 'closed' ? 'closed' : 'wiped out'} — no more medicine can be issued on it`);
+      await tx.clinicProvisionalPharmacyItem.createMany({
+        data: gin.items.map((it) => ({
+          admissionId: adm.id,
+          storeId: billStore.id,
+          medicine: it.medicineName,
+          qty: it.quantity,
+          rate: Number(it.rate),
+          amount: Number(it.amount),
+          medDate: gin.issueDate,
+          remarks: `GIN ${gin.code}`,
+          createdByName: gin.createdByName,
+          sourceGinItemId: it.id,
+        })),
+      });
+    }
     return gin;
   }));
 }
@@ -412,12 +459,47 @@ const pendingMRNs = () => prisma.pharmacyMRN.findMany({ where: { status: 'pendin
 async function verifyMRN(id, { action, note, verifiedByName } = {}) {
   if (!['accept', 'reject'].includes(action)) throw fail(400, 'Choose Accept or Reject');
   if (action === 'reject' && !text(note)) throw fail(400, 'Enter the reason for rejecting');
-  const { count } = await prisma.pharmacyMRN.updateMany({
-    where: { id: Number(id) || 0, status: 'pending' },
-    data: { status: action === 'accept' ? 'accepted' : 'rejected', verifiedByName: text(verifiedByName), verifiedAt: new Date(), verifyNote: text(note) },
+  const mrnId = Number(id) || 0;
+  const accept = action === 'accept';
+  return prisma.$transaction(async (tx) => {
+    const mrn = await tx.pharmacyMRN.findUnique({
+      where: { id: mrnId },
+      include: { items: { orderBy: { id: 'asc' }, include: { ginItem: { select: { provisionalItem: { select: { admissionId: true, storeId: true } } } } } } },
+    });
+    if (!mrn || mrn.status !== 'pending') throw fail(409, 'This MRN was already verified or not found');
+    // A closed / wiped-out file's bill can't change (owner, 2026-12-16).
+    if (accept && mrn.admissionNumber) {
+      const adm = await tx.clinicAdmission.findUnique({ where: { admissionNo: mrn.admissionNumber }, select: { status: true } });
+      if (adm && isClosedFile(adm.status)) throw fail(400, `Admission # ${mrn.admissionNumber} file is ${adm.status === 'closed' ? 'closed' : 'wiped out'} — this return can't be accepted; reject it with a note instead`);
+    }
+    const { count } = await tx.pharmacyMRN.updateMany({
+      where: { id: mrnId, status: 'pending' },
+      data: { status: accept ? 'accepted' : 'rejected', verifiedByName: text(verifiedByName), verifiedAt: new Date(), verifyNote: text(note) },
+    });
+    if (!count) throw fail(409, 'This MRN was already verified or not found');
+    // Minus line on the Provisional Bill, dated the accept day, for each
+    // returned GIN line still on the bill — a GIN from before the bill link,
+    // or whose line staff deleted, is left to them, as by hand.
+    const onBill = accept ? mrn.items.filter((i) => i.ginItem?.provisionalItem) : [];
+    if (onBill.length) {
+      const medDate = new Date(`${pktToday()}T00:00:00Z`);
+      await tx.clinicProvisionalPharmacyItem.createMany({
+        data: onBill.map((i) => ({
+          admissionId: i.ginItem.provisionalItem.admissionId,
+          storeId: i.ginItem.provisionalItem.storeId,
+          medicine: `Return: ${i.medicineName}`,
+          qty: -i.quantity,
+          rate: Number(i.rate),
+          amount: -Number(i.amount),
+          medDate,
+          remarks: `MRN ${mrn.code}`,
+          createdByName: text(verifiedByName),
+          sourceMrnItemId: i.id,
+        })),
+      });
+    }
+    return tx.pharmacyMRN.findUnique({ where: { id: mrnId }, include: MRN_INCLUDE });
   });
-  if (!count) throw fail(409, 'This MRN was already verified or not found');
-  return prisma.pharmacyMRN.findUnique({ where: { id: Number(id) }, include: MRN_INCLUDE });
 }
 
 // ─── Summary reports (owner, 2026-11-27) ─────────────────────────────────────

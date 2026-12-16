@@ -100,7 +100,7 @@ export default function HandoverReport() {
       [`Period: ${fmtDay(from)} 08:00 to ${fmtDay(to)} (next morning 08:00)`],
       [`User: ${userName} · Shift: ${shift === 'ALL' ? 'All' : shift}`],
       [],
-      ['#', 'Business Date', 'Time', 'Shift', 'Handed By', 'Cash To', 'Total Cash', 'Expenses', 'Other Exp', 'Net Cash',
+      ['#', 'Business Date', 'Time', 'Shift', 'Handed By', 'Cash To', 'Total Cash', 'Expenses', 'Cancelled Slips', 'Other Exp', 'Net Cash',
         'Counted', 'Short (-) / Excess (+)', 'Petty Cash', 'Temporary Slips', 'Part 1 (night) Net', 'Part 2 (morning) Net', 'Slips', 'From Slip #', 'To Slip #', 'Notes'],
     ];
     const rows = handovers.map((h) => {
@@ -112,7 +112,7 @@ export default function HandoverReport() {
       const p1 = Array.isArray(parts) && parts.length === 2 ? num(parts[0].netCash) : null;
       return [
         h.id, h.businessDate, fmtDT(h.createdAt), h.shift || '', h.fromUserName, h.cashToUserName || '',
-        num(h.totalCash), num(h.draftPaymentsTotal), num(h.otherExpense), num(h.netCash),
+        num(h.totalCash), num(h.draftPaymentsTotal), num(h.cashBreakdownJson?.cancelled?.amount || 0), num(h.otherExpense), num(h.netCash),
         hasCount ? counted : '', hasCount ? num(counted - target) : '',
         h.pettyCash != null ? num(h.pettyCash) : '', h.temporarySlips != null ? num(h.temporarySlips) : '', p1 ?? '', p1 != null ? num(num(h.netCash) - p1) : '',
         h.slipCount ?? 0, h.firstSlipSerial || '', h.lastSlipSerial || '', h.notes || '',

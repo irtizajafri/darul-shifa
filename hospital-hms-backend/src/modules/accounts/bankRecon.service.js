@@ -73,6 +73,15 @@ async function bookDebits(bank) {
   });
 }
 
+// What a CC settlement was for, as "Slip # …" / "Adm # … / Slip # …".
+function ccSettlementRef(s) {
+  if (s.visit) return `Slip # ${s.visit.serialNo}`;
+  if (s.admission) return [`Adm # ${s.admission.admissionNo}`, s.admission.serialNo ? `Slip # ${s.admission.serialNo}` : null].filter(Boolean).join(' / ');
+  if (s.admissionPayment) return [s.admissionPayment.admission?.admissionNo ? `Adm # ${s.admissionPayment.admission.admissionNo}` : null, `Slip # ${s.admissionPayment.serialNo}`].filter(Boolean).join(' / ');
+  if (s.opdBalancePayment) return [s.opdBalancePayment.serialNo ? `Slip # ${s.opdBalancePayment.serialNo}` : null, s.opdBalancePayment.visit?.serialNo ? `balance of Slip # ${s.opdBalancePayment.visit.serialNo}` : null].filter(Boolean).join(' / ');
+  return '';
+}
+
 // Money in: deposits, bank-mode income, panel cheques and CC settlements put
 // into this bank.
 async function bookCredits(bank) {
@@ -80,7 +89,18 @@ async function bookCredits(bank) {
     prisma.accBankDeposit.findMany({ where: { bankAccountId: bank.id }, select: { id: true, depositOf: true, depositDate: true, depositSlipNo: true, amount: true } }),
     prisma.accVoucherIncome.findMany({ where: { bankId: bank.id, mode: 'bank', status: 'posted' }, select: { id: true, voucherNo: true, voucherDate: true, totalAmount: true, entityType: true, entries: { select: { particulars: true, incomeCategoryName: true } } } }),
     prisma.clinicPanelChequeReceipt.findMany({ where: { bankAccountId: bank.id }, select: { id: true, chequeNo: true, chequeDate: true, depositDate: true, receivedAmount: true, panelCompanyId: true } }),
-    prisma.clinicCcSettlement.findMany({ where: { bankAccountId: bank.id }, select: { id: true, receivedDate: true, receivedAmount: true, visit: { select: { serialNo: true } } } }),
+    prisma.clinicCcSettlement.findMany({
+      where: { bankAccountId: bank.id },
+      select: {
+        id: true, receivedDate: true, receivedAmount: true,
+        // One of four (migration 103): OPD slip, admission advance, Receiving
+        // against Admission, or Receive Balance — for the reference shown.
+        visit: { select: { serialNo: true } },
+        admission: { select: { admissionNo: true, serialNo: true } },
+        admissionPayment: { select: { serialNo: true, admission: { select: { admissionNo: true } } } },
+        opdBalancePayment: { select: { serialNo: true, visit: { select: { serialNo: true } } } },
+      },
+    }),
     prisma.accBankReconLink.findMany({ where: { bankAccountId: bank.id }, select: { bookType: true, bookId: true, statementLineId: true, statementLine: { select: { date: true } } } }),
   ]);
   const companyIds = [...new Set(cheques.map((c) => c.panelCompanyId))];
@@ -95,7 +115,7 @@ async function bookCredits(bank) {
     ...deposits.map((d) => withLink({ key: `deposit-${d.id}`, type: 'deposit', id: d.id, side: 'in', date: dayOf(d.depositDate), amount: round2(d.amount), ref: d.depositSlipNo || '', depositOf: dayOf(d.depositOf), description: `Bank Deposit (of ${dayOf(d.depositOf)})` })),
     ...incomes.map((v) => withLink({ key: `income-${v.id}`, type: 'income', id: v.id, side: 'in', date: dayOf(v.voucherDate), amount: round2(v.totalAmount), ref: v.voucherNo, voucherNo: v.voucherNo, book: v.entityType, description: v.entries.map((e) => e.particulars || e.incomeCategoryName).filter(Boolean).join(', ') || 'Voucher Income (bank)' })),
     ...cheques.map((c) => withLink({ key: `panel-cheque-${c.id}`, type: 'panel-cheque', id: c.id, side: 'in', date: dayOf(c.depositDate || c.chequeDate), amount: round2(c.receivedAmount), ref: c.chequeNo, description: `Panel cheque — ${coName.get(c.panelCompanyId) || ''}`.trim() })),
-    ...ccs.map((s) => withLink({ key: `cc-${s.id}`, type: 'cc', id: s.id, side: 'in', date: dayOf(s.receivedDate), amount: round2(s.receivedAmount), ref: s.visit?.serialNo ? `Slip # ${s.visit.serialNo}` : '', description: 'CC settlement' })),
+    ...ccs.map((s) => withLink({ key: `cc-${s.id}`, type: 'cc', id: s.id, side: 'in', date: dayOf(s.receivedDate), amount: round2(s.receivedAmount), ref: ccSettlementRef(s), description: 'CC settlement' })),
   ];
 }
 

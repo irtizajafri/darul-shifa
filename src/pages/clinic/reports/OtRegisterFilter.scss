@@ -23,9 +23,18 @@ $border: #7a7a7a;
 .otrf-col-right {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   padding-top: 2px;
   min-width: 170px;
+}
+
+// Report Type / Anaesthesia Type radio boxes — two columns of choices.
+.otrf-radio-box { margin: 0; }
+.otrf-radio-grid {
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  gap: 4px 18px;
+  padding: 2px 0;
 }
 
 .otrf-lbl {

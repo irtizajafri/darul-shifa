@@ -19,6 +19,7 @@ import './Antenatal.scss';
 import { openPrintWindow } from '../../utils/printRelay';
 import { useShallow } from 'zustand/react/shallow';
 import BackDateField, { isSuperAdminUser } from '../../components/clinic/BackDateField';
+import { canAdmin } from '../../utils/permissions';
 import AutoNumberField from '../../components/clinic/AutoNumberField';
 import { API_BASE_URL } from '../../config';
 
@@ -869,7 +870,7 @@ export default function Admission() {
                       refreshKey={numKey}
                       inputProps={{ type: 'text', onKeyDown: e => e.key === 'Enter' && handleAdmissionLookup() }}
                     />
-                    {isSuperAdminUser(user) && <button className="adm-lookup-btn" onClick={handleAdmissionLookup} title="Lookup">↵</button>}
+                    {(isSuperAdminUser(user) || canAdmin(user, 'admission-lookup')) && <button className="adm-lookup-btn" onClick={handleAdmissionLookup} title="Lookup">↵</button>}
                   </div>
                   {admissionNoDup && (
                     <span className="adm-dup-warning">

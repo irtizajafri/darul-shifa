@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
 import { useAuthStore } from '../../store/useAuthStore';
-import { hasPermission } from '../../utils/permissions';
+import { hasPermission, canAdmin } from '../../utils/permissions';
 import './ClinicMenuBar.scss';
 
 // perm: { sub, tab } — sub = subModule key, tab = optional tab key
@@ -46,13 +46,15 @@ const menuItems = [
       { label: 'Cancel Slip',                           path: '/clinic/transactions/cancel-slip',              perm: { sub: 'transactions', tab: 'cancel-slip' } },
       { label: 'Slip Refund',                           path: '/clinic/transactions/slip-refund',              perm: { sub: 'transactions', tab: 'slip-refund' } },
       { label: 'Slip Adjustment',                       path: '/clinic/transactions/slip-adjustment',          perm: { sub: 'transactions', tab: 'slip-adjustment' } },
-      // Superadmin only — '__superadmin__' is never a grantable permission key.
-      { label: 'Full Slip Edit',                        path: '/clinic/transactions/full-slip-edit',           perm: { sub: '__superadmin__' } },
+      // Super Admin, or Admin → "Full Slip Edit" (owner, 2026-12-16).
+      { label: 'Full Slip Edit',                        path: '/clinic/transactions/full-slip-edit',           perm: { admin: 'full-slip-edit' } },
       { label: 'Slip Transfer',                         path: '/clinic/transactions/slip-transfer',            perm: { sub: 'transactions', tab: 'slip-transfer' } },
       { label: 'Receiving against Admission',           path: '/clinic/transactions/receiving-against-admission', perm: { sub: 'transactions', tab: 'receiving-against-admission' } },
       { label: 'Discount & Refund Against Admission',   path: '/clinic/transactions/discount-refund-admission', perm: { sub: 'transactions', tab: 'discount-refund-admission' } },
       { label: 'Cash Pending Transaction',              path: '/clinic/transactions/cash-pending',             perm: { sub: 'transactions', tab: 'cash-pending' } },
       { label: 'Credit Pending Transaction',            path: '/clinic/transactions/credit-pending',           perm: { sub: 'transactions', tab: 'credit-pending' } },
+      // Super Admin only (owner, 2026-12-16).
+      { label: 'File & Month Status',                   path: '/clinic/transactions/month-status',             perm: { superAdmin: true } },
       { label: 'Appointment',                           path: '/clinic/transactions/appointment',              perm: { sub: 'transactions', tab: 'appointment' } },
       { label: 'OT Register',                           path: '/clinic/transactions/ot-register',              perm: { sub: 'transactions', tab: 'ot-register' } },
       { label: 'Death Certificate',                      path: '/clinic/parameters/death-certificate',          perm: { sub: 'death-certificate' } },
@@ -169,6 +171,8 @@ function buildCanSee(user) {
     if (!perm) return true;
     if (!user) return false;
     if (user.isSuperAdmin) return true;
+    if (perm.superAdmin) return false;
+    if (perm.admin) return canAdmin(user, perm.admin);
     return hasPermission(user, 'clinic', perm.sub, perm.tab || null);
   };
 }

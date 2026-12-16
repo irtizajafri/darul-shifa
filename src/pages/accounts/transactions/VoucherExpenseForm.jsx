@@ -12,7 +12,7 @@ import VoucherSearch from '../../../components/accounts/VoucherSearch';
 import { fetchExpenseVoucher } from '../../../components/accounts/voucherSearchApi';
 import './VoucherExpenseForm.scss';
 import { API_BASE_URL } from '../../../config';
-import { canPanelPayment } from '../../../utils/permissions';
+import { canPanelPayment, canAdmin } from '../../../utils/permissions';
 
 
 // IPD / Surgery file picker — oldest file at the top, today's at the bottom
@@ -1227,6 +1227,8 @@ function VoucherExpenseFormInner() {
     setConsultantLoading(true);
     try {
       const q = new URLSearchParams({ doctorName: payee.name });
+      // Each book lists its own slips: Corporate = panel only (owner, 2026-12-16).
+      if (entityType) q.set('entityType', entityType);
       if (cvDateFrom) q.set('dateFrom', cvDateFrom);
       if (cvDateTo)   q.set('dateTo',   cvDateTo);
       const r = await fetch(`${API}/consultant-visits?${q}`);
@@ -1244,6 +1246,7 @@ function VoucherExpenseFormInner() {
     setConsultantLoading(true);
     try {
       const q = new URLSearchParams({ doctorName: consultantModal.doctorName });
+      if (entityType) q.set('entityType', entityType);
       if (cvDateFrom) q.set('dateFrom', cvDateFrom);
       if (cvDateTo)   q.set('dateTo',   cvDateTo);
       const r = await fetch(`${API}/consultant-visits?${q}`);
@@ -1792,7 +1795,7 @@ function VoucherExpenseFormInner() {
               size="sm"
               style={{ flex: 1, minWidth: 0 }}
             />
-            {user?.isSuperAdmin && (
+            {canAdmin(user, 'voucher-quick-add') && (
               <button type="button" className="ve-form__qa-btn" title="Add Main GL" onClick={() => openQa('mainGl')}>
                 <Plus className="w-3.5 h-3.5" />
               </button>
@@ -1812,7 +1815,7 @@ function VoucherExpenseFormInner() {
               size="sm"
               style={{ flex: 1, minWidth: 0 }}
             />
-            {user?.isSuperAdmin && (
+            {canAdmin(user, 'voucher-quick-add') && (
               <button type="button" className="ve-form__qa-btn" title="Add Sub GL" disabled={!entry.mainGlId} onClick={() => openQa('subGl')}>
                 <Plus className="w-3.5 h-3.5" />
               </button>
@@ -1832,7 +1835,7 @@ function VoucherExpenseFormInner() {
               size="sm"
               style={{ flex: 1, minWidth: 0 }}
             />
-            {user?.isSuperAdmin && (
+            {canAdmin(user, 'voucher-quick-add') && (
               <button type="button" className="ve-form__qa-btn" title="Add Main Account" disabled={!entry.subGlId} onClick={() => openQa('mainAcc')}>
                 <Plus className="w-3.5 h-3.5" />
               </button>
@@ -1904,7 +1907,7 @@ function VoucherExpenseFormInner() {
                 style={{ flex: 1, minWidth: 0 }}
               />
             )}
-            {user?.isSuperAdmin && !isIpdConsultantAcc && !isSurgeryAcc && (
+            {canAdmin(user, 'voucher-quick-add') && !isIpdConsultantAcc && !isSurgeryAcc && (
               <button type="button" className="ve-form__qa-btn" title="Add Sub Account" disabled={!entry.mainAccountId} onClick={() => openQa('subAcc')}>
                 <Plus className="w-3.5 h-3.5" />
               </button>
@@ -2162,7 +2165,7 @@ function VoucherExpenseFormInner() {
                 {savingDraft ? 'Saving…' : '🖨️ Panel Payment — Save Draft & Print'}
               </button>
             )}
-            {isEditMode && user?.isSuperAdmin && (
+            {isEditMode && canAdmin(user, 'voucher-delete') && (
               <button
                 className="ve-form__delete-btn"
                 onClick={() => setDeleteConfirmOpen(true)}
@@ -2590,7 +2593,7 @@ function VoucherExpenseFormInner() {
           <div className="ve-grn-modal" style={{ maxWidth: 720 }} onClick={(e) => e.stopPropagation()}>
             <div className="ve-sal-modal__header">
               <div>
-                <div className="ve-sal-modal__title">Patient Visits</div>
+                <div className="ve-sal-modal__title">Patient Visits — {entityType === 'corporate' ? 'Panel slips' : 'Cash GL slips'}</div>
                 <div className="ve-sal-modal__sub">{consultantModal.doctorName}</div>
               </div>
               <button className="ve-sal-modal__close" onClick={() => setConsultantModal(null)}>✕</button>

@@ -3,9 +3,12 @@ const svc = require('./print.service');
 const { success, fail } = require('../../utils/response');
 
 // Direct printing (print.service.js): any logged-in PC asks what it can print
-// and sends slips; the Super Admin lists the server's printers.
+// and sends slips; the Super Admin lists the server's printers — or a user
+// given Admin → "Connected PCs" (the printer setup sits on that page; owner,
+// 2026-12-16).
 const router = express.Router();
-const superAdminOnly = (req, res, next) => (req.user?.isSuperAdmin ? next() : fail(res, 403, 'Sirf Super Admin'));
+const { requireAdminPower } = require('../../middleware/adminPower');
+const superAdminOnly = requireAdminPower('connected-pcs', 'Connected PCs');
 const wrap = (fn) => async (req, res, next) => {
   try { success(res, await fn(req)); } catch (e) { if (e.status) return fail(res, e.status, e.message); next(e); }
 };

@@ -227,20 +227,35 @@ export default function EmergencyOPD() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Panel slip → Panel Rate (Doctor Parameters → Sub Dept Info → Panel;
+  // migration 108). Kept in a ref too, so a doctor list still loading takes
+  // the slip's category at the moment it arrives.
+  const panelSlip = form.patientCategory === 'panel';
+  const panelSlipRef = useRef(panelSlip);
+
   useEffect(() => {
     loadDoctors(form.onCall);
     setCheckedLeft([]);
     // On Call slip → Odd Charges; lines already picked take the new rate too.
-    setRightDoctors(prev => prev.map(l => repriceLine(l, form.onCall)));
+    setRightDoctors(prev => prev.map(l => repriceLine(l, form.onCall, panelSlipRef.current)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form.onCall]);
+
+  // Turning the slip panel / not panel reprices the list and the lines picked.
+  useEffect(() => {
+    if (panelSlipRef.current === panelSlip) return;
+    panelSlipRef.current = panelSlip;
+    setLeftDoctors(prev => prev.map(r => withSlipRate(r, form.onCall, panelSlip)));
+    setRightDoctors(prev => prev.map(l => repriceLine(l, form.onCall, panelSlip)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panelSlip]);
 
   async function loadDoctors(onCall) {
     setLoadingDoctors(true);
     setLeftSearch('');
     try {
       const rows = await fetchAvailableDoctors({ day: todayDay(), time: currentTime(), onCall, departmentName: 'Emergency' });
-      setLeftDoctors((rows || []).map(r => withSlipRate(r, onCall)));
+      setLeftDoctors((rows || []).map(r => withSlipRate(r, onCall, panelSlipRef.current)));
     } catch { setLeftDoctors([]); }
     finally { setLoadingDoctors(false); }
   }

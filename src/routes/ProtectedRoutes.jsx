@@ -1,5 +1,4 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
-import { useAuthStore } from '../store/useAuthStore';
 import PermissionGuard from '../components/auth/PermissionGuard';
 import MainDashboard from '../pages/dashboard/MainDashboard';
 import EmployeeModuleDashboard from '../pages/dashboard/EmployeeModuleDashboard';
@@ -219,14 +218,16 @@ import AssetShifting from '../pages/inventory/AssetShifting';
 import FuelManagement from '../pages/fuel/FuelManagement';
 import UtilitiesBillDashboard from '../pages/utilities/UtilitiesBillDashboard';
 import UserManagement from '../pages/admin/UserManagement';
+import MonthStatus from '../pages/clinic/MonthStatus';
 import ConnectedDevices from '../pages/admin/ConnectedDevices';
 import ReservedNumbers from '../pages/admin/ReservedNumbers';
 import LeaveEncashment from '../pages/leave-encashment/LeaveEncashment';
 
-function SuperAdminRoute({ children }) {
-  const { user } = useAuthStore();
-  if (user?.isSuperAdmin) return children;
-  return <PermissionGuard module="__superadmin__">{children}</PermissionGuard>;
+// The Super Admin's own pages — open to the Super Admin, or to a user given
+// that Admin option in User Management (owner, 2026-12-16; ADMIN_POWERS in
+// utils/permissions.js). hasPermission reads permissions.admin[power].
+function AdminRoute({ power, children }) {
+  return <PermissionGuard module="admin" subModule={power}>{children}</PermissionGuard>;
 }
 
 // This is the app's real page-route table — moved out of AppRoutes.jsx so it
@@ -241,9 +242,9 @@ export default function ProtectedRoutes() {
       <Route index element={<Navigate to="/dashboard" replace />} />
       <Route path="dashboard" element={<MainDashboard />} />
 
-      <Route path="admin/users" element={<SuperAdminRoute><UserManagement /></SuperAdminRoute>} />
-      <Route path="admin/devices" element={<SuperAdminRoute><ConnectedDevices /></SuperAdminRoute>} />
-      <Route path="admin/reserved-numbers" element={<SuperAdminRoute><ReservedNumbers /></SuperAdminRoute>} />
+      <Route path="admin/users" element={<AdminRoute power="user-management"><UserManagement /></AdminRoute>} />
+      <Route path="admin/devices" element={<AdminRoute power="connected-pcs"><ConnectedDevices /></AdminRoute>} />
+      <Route path="admin/reserved-numbers" element={<AdminRoute power="reserved-numbers"><ReservedNumbers /></AdminRoute>} />
 
       <Route path="employee-module" element={<PermissionGuard module="employee"><EmployeeModuleDashboard /></PermissionGuard>} />
       <Route path="employees" element={<PermissionGuard module="employee" subModule="employee-database"><EmployeeList /></PermissionGuard>} />
@@ -419,7 +420,7 @@ export default function ProtectedRoutes() {
       <Route path="clinic/parameters/bed" element={<PermissionGuard module="clinic" subModule="bed"><ClinicBedPage /></PermissionGuard>} />
       <Route path="clinic/parameters/bill-heads" element={<PermissionGuard module="clinic" subModule="bill-heads"><ClinicBillHeadListPage /></PermissionGuard>} />
       <Route path="clinic/parameters/death-certificate" element={<PermissionGuard module="clinic" subModule="death-certificate"><DeathCertificatePage /></PermissionGuard>} />
-      <Route path="clinic/transactions/full-slip-edit" element={<SuperAdminRoute><FullSlipEdit /></SuperAdminRoute>} />
+      <Route path="clinic/transactions/full-slip-edit" element={<AdminRoute power="full-slip-edit"><FullSlipEdit /></AdminRoute>} />
       <Route path="clinic/parameters/bill-heads/new" element={<PermissionGuard module="clinic" subModule="bill-heads"><ClinicBillHeadFormPage /></PermissionGuard>} />
       <Route path="clinic/parameters/bill-heads/:id" element={<PermissionGuard module="clinic" subModule="bill-heads"><ClinicBillHeadFormPage /></PermissionGuard>} />
 
@@ -535,6 +536,8 @@ export default function ProtectedRoutes() {
       <Route path="clinic/transactions/slip-transfer"               element={<PermissionGuard module="clinic" subModule="transactions" tab="slip-transfer"><SlipTransfer /></PermissionGuard>} />
       <Route path="clinic/transactions/receiving-against-admission" element={<PermissionGuard module="clinic" subModule="transactions" tab="receiving-against-admission"><ReceivingAgainstAdmission /></PermissionGuard>} />
       <Route path="clinic/transactions/cash-pending" element={<PermissionGuard module="clinic" subModule="transactions" tab="cash-pending"><CashPendingTransaction /></PermissionGuard>} />
+      {/* File & Month Status (owner, 2026-12-16) — Super Admin only: '__superadmin__' is never a grantable key. */}
+      <Route path="clinic/transactions/month-status" element={<PermissionGuard module="__superadmin__"><MonthStatus /></PermissionGuard>} />
       <Route path="clinic/transactions/credit-pending" element={<PermissionGuard module="clinic" subModule="transactions" tab="credit-pending"><CreditPendingTransaction /></PermissionGuard>} />
       <Route path="clinic/transactions/discount-refund-admission"   element={<PermissionGuard module="clinic" subModule="transactions" tab="discount-refund-admission"><DiscountRefundAdmission /></PermissionGuard>} />
       <Route path="clinic/transactions/ot-register"                 element={<PermissionGuard module="clinic" subModule="transactions" tab="ot-register"><OtRegister /></PermissionGuard>} />

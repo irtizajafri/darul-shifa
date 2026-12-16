@@ -1552,7 +1552,7 @@ export default function ProvisionalBill({ panel = false, opd = false }) {
                         <tr key={r.id}>
                           <td>{fmtDate(r.date)}</td>
                           <td>{r.storeName || '—'}</td>
-                          <td>{r.medicine}</td>
+                          <td>{r.medicine}{r.fromPharmacy && r.remarks && <span className="pb-gin-tag" title="Pharmacy module se khud aayi">{r.remarks}</span>}</td>
                           <td>{r.dosage || ''}</td>
                           <td className="r">{r.qty}{r.unit ? ` ${r.unit}` : ''}</td>
                           <td className="r">{fmt2(r.rate)}</td>

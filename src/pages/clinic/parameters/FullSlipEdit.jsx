@@ -7,6 +7,7 @@ import ClinicMenuBar from '../../../components/clinic/ClinicMenuBar';
 import SearchableSelect from '../../../components/ui/SearchableSelect';
 import { confirmDialog } from '../../../components/ui/ConfirmDialog';
 import { useAuthStore } from '../../../store/useAuthStore';
+import { canAdmin } from '../../../utils/permissions';
 import { buildReceiptHtml } from '../receiptUtils';
 import { buildEmergencyReceiptHtml } from '../emergencyReceiptUtils';
 import { buildConsultantReceiptHtml } from '../consultantReceiptUtils';
@@ -48,8 +49,9 @@ const fmtPktInput = (v) => (v ? `${v.slice(8, 10)}-${v.slice(5, 7)}-${v.slice(0,
 export default function FullSlipEdit() {
   const { user } = useAuthStore();
   const editedBy = user?.name || user?.username || user?.email || 'Super Admin';
-  // Slip date & time is changed by the Super Admin only (owner, 2026-11-21); the server checks it too.
-  const isSuperAdmin = Boolean(user?.isSuperAdmin);
+  // Slip date & time: the Super Admin, or Admin → "Full Slip Edit" (owner,
+  // 2026-11-21 / 2026-12-16); the server checks it too.
+  const isSuperAdmin = canAdmin(user, 'full-slip-edit');
 
   // search
   const [q, setQ] = useState('');
@@ -161,8 +163,9 @@ export default function FullSlipEdit() {
       key: `n${Date.now()}`, id: null, doctorId: item.doctorId, subDeptId: item.subDeptId,
       doctorName: item.doctor?.name, subDeptName: item.subDept?.name,
       adminEnabled: adminExpenseApplies(item.doctor, original?.department), adminRate: item.doctor?.administrativeExpenseRate,
-      // An On Call slip's new line takes Odd Charges, like at slip creation.
-      amount: String(slipRate(item, original?.onCall)), quantity: 1, isPaid: false,
+      // An On Call slip's new line takes Odd Charges and a panel slip's the
+      // Panel Rate, like at slip creation.
+      amount: String(slipRate(item, original?.onCall, form?.paymentType === 'panel')), quantity: 1, isPaid: false,
     }]);
     setAddPick('');
   }
@@ -442,7 +445,7 @@ export default function FullSlipEdit() {
                   value={addPick}
                   onChange={(v) => addRow(v)}
                   getKey={(c) => c.id}
-                  getLabel={(c) => `${c.subDept?.name || ''} — ${c.doctor?.name || ''} (${fmt(slipRate(c, original?.onCall))})`}
+                  getLabel={(c) => `${c.subDept?.name || ''} — ${c.doctor?.name || ''} (${fmt(slipRate(c, original?.onCall, form?.paymentType === 'panel'))})`}
                   placeholder={`${original.department} ka test / doctor add karein…`}
                   emptyText="Koi test nahi mila"
                 />

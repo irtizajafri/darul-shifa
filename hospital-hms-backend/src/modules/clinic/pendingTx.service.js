@@ -11,9 +11,11 @@ const clinicSvc = require('./clinic.service');
 // againstCashPending, so it counts on the day it's received everywhere
 // receipts count and lowers the Provisional Bill's Balance.
 //
-// Credit Pending: CC (credit card) OPD slips wait for the bank. When the bank
-// pays, its amount and charges are recorded per slip (ClinicCcSettlement).
-// Tracking only — the slips' revenue is counted as before.
+// Credit Pending: card money waits for the bank — CC OPD slips, and since
+// 2026-12-16 (migration 103) admission advances, Receiving against Admission
+// and Receive Balance taken by card too. When the bank pays, its amount and
+// charges are recorded per row (ClinicCcSettlement). Tracking only — the
+// revenue is counted as before.
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -111,67 +113,154 @@ async function setCashPendingMark(admissionId, { marked, changedBy } = {}) {
   });
 }
 
-// ─── Credit Pending (CC slips) ───────────────────────────────────────────────
+// ─── Credit Pending (card money waiting for the bank) ───────────────────────
 
 const CC_TYPES = ['cc', 'c card', 'credit card'];
+const ccWhere = (field) => ({ OR: CC_TYPES.map((t) => ({ [field]: { equals: t, mode: 'insensitive' } })) });
+const DEAD_ADMISSION = ['wipeout', 'cancelled', 'canceled'];
 
-// `dateAndTerm`: the report applies the slip dates and the search together
-// (the screen's search looks across all dates).
+// Card money sits in four places (owner, 2026-12-16; migration 103) — each
+// row of the list is one of them, and a bank settlement points at exactly one:
+//   opd                 a CC OPD slip (its total less any balance received later)
+//   admissionAdvance    an admission's advance taken by card (patientCategory cc)
+//   admissionReceiving  Receiving against Admission by card
+//   opdBalance          Receive Balance against a slip, by card
+// Excel copies (ADMISSION_IS_EXCEL_ROW / PAYMENT_IS_EXCEL_ROW) stay out, as in
+// every other report — their money of record is the Excel row.
+const SOURCES = {
+  opd:                { key: 'opd', label: 'OPD', fk: 'visitId' },
+  admissionAdvance:   { key: 'adv', label: 'Adm. Advance', fk: 'admissionId' },
+  admissionReceiving: { key: 'rcv', label: 'Adm. Receiving', fk: 'admissionPaymentId' },
+  opdBalance:         { key: 'bal', label: 'Balance', fk: 'opdBalancePaymentId' },
+};
+const SETTLEMENT_SELECT = { orderBy: { id: 'asc' }, select: { id: true, receivedDate: true, receivedAmount: true, bankCharges: true, bankAccountId: true, remarks: true, createdByName: true } };
+
+function settlementFigures(list) {
+  return {
+    received: round2(list.reduce((s, x) => s + Number(x.receivedAmount), 0)),
+    bankCharges: round2(list.reduce((s, x) => s + Number(x.bankCharges), 0)),
+    settled: round2(list.reduce((s, x) => s + Number(x.receivedAmount) + Number(x.bankCharges), 0)),
+    settlements: list.map((x) => ({ ...x, receivedAmount: Number(x.receivedAmount), bankCharges: Number(x.bankCharges) })),
+  };
+}
+
+// `dateAndTerm`: the report applies the dates and the search together (the
+// screen's search looks across all dates).
 async function listCreditPending({ from, to, q, show, dateAndTerm = false, take = 2000 } = {}) {
   const term = String(q || '').trim();
-  const where = { status: 'active', OR: CC_TYPES.map((t) => ({ paymentType: { equals: t, mode: 'insensitive' } })) };
-  if (term) {
-    where.AND = [{ OR: [
-      { serialNo: { contains: term, mode: 'insensitive' } },
-      { patientName: { contains: term, mode: 'insensitive' } },
-    ] }];
-  }
+  const contains = { contains: term, mode: 'insensitive' };
+  let range = null;
   if ((!term || dateAndTerm) && (isIsoDate(from) || isIsoDate(to))) {
     // Business days (08:00 → 07:59 PKT).
     const f = isIsoDate(from) ? from : to;
     const t = isIsoDate(to) ? to : f;
-    where.createdAt = { gte: new Date(`${f}T08:00:00+05:00`), lt: new Date(Date.parse(`${t}T08:00:00+05:00`) + 86400000) };
+    range = { gte: new Date(`${f}T08:00:00+05:00`), lt: new Date(Date.parse(`${t}T08:00:00+05:00`) + 86400000) };
   }
-  const visits = await prisma.clinicOpdVisit.findMany({
-    where,
-    select: {
-      id: true, serialNo: true, patientType: true, patientName: true, department: true, totalAmount: true, createdAt: true,
-      balancePayments: { select: { amount: true } },
-      ccSettlements: { orderBy: { id: 'asc' }, select: { id: true, receivedDate: true, receivedAmount: true, bankCharges: true, bankAccountId: true, remarks: true, createdByName: true } },
-    },
-    orderBy: { createdAt: 'desc' },
-    take,
-  });
-  const rows = visits.map((v) => {
-    const amount = round2(v.totalAmount);
-    // Part already taken through Receive Balance against Slip.
-    const balancePaid = round2(v.balancePayments.reduce((s, p) => s + Number(p.amount), 0));
-    const settled = round2(v.ccSettlements.reduce((s, x) => s + Number(x.receivedAmount) + Number(x.bankCharges), 0));
+  const and = (...parts) => ({ AND: parts.filter(Boolean) });
+
+  const [visits, admissions, admPayments, balPayments] = await Promise.all([
+    prisma.clinicOpdVisit.findMany({
+      where: and({ status: 'active' }, ccWhere('paymentType'),
+        term ? { OR: [{ serialNo: contains }, { patientName: contains }] } : null,
+        range ? { createdAt: range } : null),
+      select: {
+        id: true, serialNo: true, patientType: true, patientName: true, department: true, totalAmount: true, createdAt: true,
+        balancePayments: { select: { amount: true } },
+        ccSettlements: SETTLEMENT_SELECT,
+      },
+      orderBy: { createdAt: 'desc' },
+      take,
+    }),
+    prisma.clinicAdmission.findMany({
+      where: and(ccWhere('patientCategory'), { advancePayment: { gt: 0 } }, { status: { notIn: DEAD_ADMISSION } },
+        term ? { OR: [{ serialNo: contains }, { patientName: contains }, { admissionNo: contains }] } : null,
+        range ? { createdAt: range } : null),
+      select: { id: true, serialNo: true, admissionNo: true, patientTitle: true, patientName: true, advancePayment: true, createdAt: true, ccSettlements: SETTLEMENT_SELECT },
+      orderBy: { createdAt: 'desc' },
+      take,
+    }),
+    prisma.clinicAdmissionPayment.findMany({
+      where: and(ccWhere('paymentType'), { admission: { status: { notIn: DEAD_ADMISSION } } },
+        term ? { OR: [{ serialNo: contains }, { admission: { patientName: contains } }, { admission: { admissionNo: contains } }] } : null,
+        range ? { receivedAt: range } : null),
+      select: { id: true, serialNo: true, amount: true, receivedAt: true, admission: { select: { admissionNo: true, patientTitle: true, patientName: true } }, ccSettlements: SETTLEMENT_SELECT },
+      orderBy: { receivedAt: 'desc' },
+      take,
+    }),
+    prisma.clinicOpdBalancePayment.findMany({
+      where: and(ccWhere('paymentType'), { visit: { status: 'active' } },
+        term ? { OR: [{ serialNo: contains }, { visit: { serialNo: contains } }, { visit: { patientName: contains } }] } : null,
+        range ? { receivedAt: range } : null),
+      select: { id: true, serialNo: true, amount: true, receivedAt: true, visit: { select: { serialNo: true, patientType: true, patientName: true, department: true } }, ccSettlements: SETTLEMENT_SELECT },
+      orderBy: { receivedAt: 'desc' },
+      take,
+    }),
+  ]);
+  const [excelAdmissions, excelPayments] = await Promise.all([
+    clinicSvc.idsMatching('ClinicAdmission', clinicSvc.ADMISSION_IS_EXCEL_ROW, admissions.map((a) => a.id)),
+    clinicSvc.idsMatching('ClinicAdmissionPayment', clinicSvc.PAYMENT_IS_EXCEL_ROW, admPayments.map((p) => p.id)),
+  ]);
+
+  const row = (source, id, fields, amount, settlementList, balancePaid = 0) => {
+    const f = settlementFigures(settlementList);
     return {
-      visitId: v.id, serialNo: v.serialNo, patientName: `${v.patientType || ''} ${v.patientName || ''}`.trim(), department: v.department,
-      createdAt: v.createdAt, amount, balancePaid,
-      received: round2(v.ccSettlements.reduce((s, x) => s + Number(x.receivedAmount), 0)),
-      bankCharges: round2(v.ccSettlements.reduce((s, x) => s + Number(x.bankCharges), 0)),
-      pending: round2(Math.max(0, amount - balancePaid - settled)),
-      settlements: v.ccSettlements.map((x) => ({ ...x, receivedAmount: Number(x.receivedAmount), bankCharges: Number(x.bankCharges) })),
+      key: `${SOURCES[source].key}-${id}`, source, sourceId: id, typeLabel: SOURCES[source].label,
+      visitId: source === 'opd' ? id : null,
+      admissionNo: null, ...fields,
+      amount: round2(amount), balancePaid: round2(balancePaid),
+      received: f.received, bankCharges: f.bankCharges,
+      pending: round2(Math.max(0, amount - balancePaid - f.settled)),
+      settlements: f.settlements,
     };
-  });
+  };
+  const name = (title, n) => `${title || ''} ${n || ''}`.trim();
+  const rows = [
+    // Part already taken through Receive Balance against Slip comes off the
+    // slip (a card balance is its own row below).
+    ...visits.map((v) => row('opd', v.id,
+      { serialNo: v.serialNo, patientName: name(v.patientType, v.patientName), department: v.department, createdAt: v.createdAt },
+      Number(v.totalAmount) || 0, v.ccSettlements, v.balancePayments.reduce((s, p) => s + Number(p.amount), 0))),
+    ...admissions.filter((a) => !excelAdmissions.has(a.id)).map((a) => row('admissionAdvance', a.id,
+      { serialNo: a.serialNo || '', admissionNo: a.admissionNo, patientName: name(a.patientTitle, a.patientName), department: 'Admission Advance', createdAt: a.createdAt },
+      Number(a.advancePayment) || 0, a.ccSettlements)),
+    ...admPayments.filter((p) => !excelPayments.has(p.id)).map((p) => row('admissionReceiving', p.id,
+      { serialNo: p.serialNo, admissionNo: p.admission?.admissionNo || null, patientName: name(p.admission?.patientTitle, p.admission?.patientName), department: 'Admission Receiving', createdAt: p.receivedAt },
+      Number(p.amount) || 0, p.ccSettlements)),
+    ...balPayments.map((b) => row('opdBalance', b.id,
+      { serialNo: b.serialNo || b.visit?.serialNo || '', slipNo: b.visit?.serialNo || null, patientName: name(b.visit?.patientType, b.visit?.patientName), department: `Balance — Slip # ${b.visit?.serialNo || ''}`.trim(), createdAt: b.receivedAt },
+      Number(b.amount) || 0, b.ccSettlements)),
+  ].sort((x, y) => new Date(y.createdAt) - new Date(x.createdAt));
+
   const shown = show === 'all' ? rows : show === 'settled' ? rows.filter((r) => r.pending <= 0) : rows.filter((r) => r.pending > 0);
   return { rows: shown, totalPending: round2(rows.reduce((s, r) => s + r.pending, 0)), pendingCount: rows.filter((r) => r.pending > 0).length };
 }
 
-// The bank paid for one or more slips: the amount it credited, the rest of
-// those slips' pending is its charges, shared in proportion to each slip.
-async function settleCreditPending({ visitIds, receivedDate, receivedAmount, remarks, createdByName, bankAccountId } = {}) {
-  const ids = [...new Set((Array.isArray(visitIds) ? visitIds : []).map(Number).filter((n) => Number.isInteger(n) && n > 0))];
-  if (!ids.length) throw fail(400, 'Tick the slips the bank has paid');
+// The ticked rows: `items` [{ source, id }] (or `keys` ['adv-5', …]); the old
+// screen's `visitIds` still mean OPD slips.
+function pickedKeys({ items, keys, visitIds }) {
+  const out = [];
+  for (const it of Array.isArray(items) ? items : []) {
+    const src = SOURCES[it?.source];
+    const id = Number(it?.id);
+    if (src && Number.isInteger(id) && id > 0) out.push(`${src.key}-${id}`);
+  }
+  for (const k of Array.isArray(keys) ? keys : []) if (/^(opd|adv|rcv|bal)-\d+$/.test(String(k))) out.push(String(k));
+  for (const v of Array.isArray(visitIds) ? visitIds : []) { const id = Number(v); if (Number.isInteger(id) && id > 0) out.push(`opd-${id}`); }
+  return [...new Set(out)];
+}
+
+// The bank paid for one or more rows: the amount it credited, the rest of
+// those rows' pending is its charges, shared in proportion to each row.
+async function settleCreditPending({ items, keys, visitIds, receivedDate, receivedAmount, remarks, createdByName, bankAccountId } = {}) {
+  const wanted = pickedKeys({ items, keys, visitIds });
+  if (!wanted.length) throw fail(400, 'Tick the slips the bank has paid');
   const day = isIsoDate(receivedDate) ? receivedDate : null;
   if (!day) throw fail(400, 'Select the date the bank paid');
   if (day > pktToday()) throw fail(400, 'The received date can\'t be in the future');
-  const { rows } = await listCreditPending({ show: 'all' });
-  const byId = new Map(rows.map((r) => [r.visitId, r]));
-  const picked = ids.map((id) => byId.get(id));
-  if (picked.some((r) => !r)) throw fail(400, 'A ticked slip is not a CC slip');
+  const { rows } = await listCreditPending({ show: 'all', take: 20000 });
+  const byKey = new Map(rows.map((r) => [r.key, r]));
+  const picked = wanted.map((k) => byKey.get(k));
+  if (picked.some((r) => !r)) throw fail(400, 'A ticked row is not card money waiting for the bank');
   const done = picked.find((r) => r.pending <= 0);
   if (done) throw fail(400, `Slip # ${done.serialNo} is already settled`);
   const total = round2(picked.reduce((s, r) => s + r.pending, 0));
@@ -183,7 +272,7 @@ async function settleCreditPending({ visitIds, receivedDate, receivedAmount, rem
   const bankId = bankAccountId ? Number(bankAccountId) : null;
   if (bankId && !(await prisma.accBankAccount.findUnique({ where: { id: bankId }, select: { id: true } }))) throw fail(400, 'Bank Account not found');
 
-  // Split received / charges by each slip's pending; the last slip takes the
+  // Split received / charges by each row's pending; the last row takes the
   // rounding so the parts add up exactly.
   let leftGot = got;
   let leftCharges = charges;
@@ -198,7 +287,8 @@ async function settleCreditPending({ visitIds, receivedDate, receivedAmount, rem
   });
   await prisma.$transaction(parts.map((p) => prisma.clinicCcSettlement.create({
     data: {
-      visitId: p.r.visitId, receivedDate: new Date(`${day}T00:00:00Z`), receivedAmount: p.received, bankCharges: p.charges,
+      [SOURCES[p.r.source].fk]: p.r.sourceId,
+      receivedDate: new Date(`${day}T00:00:00Z`), receivedAmount: p.received, bankCharges: p.charges,
       bankAccountId: bankId,
       remarks: String(remarks || '').trim() || null, createdByName: String(createdByName || '').trim() || null,
     },
@@ -243,7 +333,7 @@ async function cashPendingReport({ from, to, show = 'pending', q } = {}) {
   };
 }
 
-// CC slips; From / To = the slip's business day (blank = all).
+// Card money; From / To = the business day it was taken (blank = all).
 async function creditPendingReport({ from, to, show = 'pending', q } = {}) {
   const { rows: all } = await listCreditPending({ from, to, q, show: 'all', dateAndTerm: true, take: 20000 });
   const rows = all

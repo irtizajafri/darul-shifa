@@ -157,6 +157,7 @@ export default function Handover() {
         cashBreakdown: summary?.cashBreakdown || null,
         draftPaymentsTotal: summary?.draftPaymentsTotal ?? 0,
         drafts: summary?.drafts || [],
+        cancelledTotal: summary?.cancelled?.amount ?? 0,
         otherExpense: otherList.length ? otherExpense : null,
         otherExpenses: otherList,
         denominations,
@@ -189,6 +190,7 @@ export default function Handover() {
           cashBreakdown: summary?.cashBreakdown || null,
           draftPaymentsTotal: summary?.draftPaymentsTotal ?? 0,
           drafts: summary?.drafts || [],
+          cancelled: summary?.cancelled || null,
           otherExpense,
           otherExpenses: otherList,
           netCash: finalNetCash,
@@ -336,7 +338,7 @@ export default function Handover() {
                         <div key={p.part} className="ho-summary-row ho-summary-row--part">
                           <span>
                             Part {p.part} — {p.part === 1 ? `Raat (${p.businessDate}, 7:59:59 AM tak)` : `Subah (${p.businessDate}, 8:00 AM se)`}
-                            {' '}· Cash {fmt2(p.totalCash)} ({p.slipCount}){p.draftPaymentsTotal ? ` − Exp ${fmt2(p.draftPaymentsTotal)}` : ''}
+                            {' '}· Cash {fmt2(p.totalCash)} ({p.slipCount}){p.draftPaymentsTotal ? ` − Exp ${fmt2(p.draftPaymentsTotal)}` : ''}{p.cancelled?.amount ? ` − Cancel ${fmt2(p.cancelled.amount)}` : ''}
                           </span>
                           <span>Rs {fmt2(p.netCash)}</span>
                         </div>
@@ -380,6 +382,23 @@ export default function Handover() {
                         </li>
                       ))}
                     </ul>
+                  )}
+                  {/* Slips this cashier cancelled — the money paid back from
+                      the drawer, at the cancel time (owner, 2026-12-16). */}
+                  {(summary?.cancelled?.count || 0) > 0 && (
+                    <>
+                      <div className="ho-summary-row">
+                        <span>Cancelled Slips — paisa wapas diya ({summary.cancelled.count})</span>
+                        <span>− Rs {fmt2(summary.cancelled.amount)}</span>
+                      </div>
+                      <ul className="ho-draft-list">
+                        {summary.cancelled.rows.map((r) => (
+                          <li key={`${r.source}-${r.serialNo}-${r.at}`}>
+                            {r.source === 'antenatal' ? 'Antenatal' : 'Slip'} # {r.serialNo} cancel{r.patientName ? ` — ${r.patientName}` : ''} — Rs {fmt2(r.amount)}
+                          </li>
+                        ))}
+                      </ul>
+                    </>
                   )}
                   <div className="ho-field">
                     <label>Other Expense — kuch aur jo draft mein nahi hai (har kharcha alag line me)</label>
@@ -503,7 +522,7 @@ export default function Handover() {
                 <thead>
                   <tr>
                     <th>Date</th><th>From</th><th>Asset To</th><th>Cash To</th>
-                    <th>Petty Cash</th><th>Temp. Slips</th><th>Total Cash</th><th>Draft Payments</th><th>Net Cash</th><th></th>
+                    <th>Petty Cash</th><th>Temp. Slips</th><th>Total Cash</th><th>Draft Payments</th><th>Cancelled</th><th>Net Cash</th><th></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -517,6 +536,7 @@ export default function Handover() {
                       <td>{h.temporarySlips != null ? fmt2(h.temporarySlips) : '—'}</td>
                       <td>{h.totalCash != null ? fmt2(h.totalCash) : '—'}</td>
                       <td>{h.draftPaymentsTotal != null ? fmt2(h.draftPaymentsTotal) : '—'}</td>
+                      <td>{h.cashBreakdownJson?.cancelled ? fmt2(h.cashBreakdownJson.cancelled.amount) : '—'}</td>
                       <td>{h.netCash != null ? fmt2(h.netCash) : '—'}</td>
                       <td style={{ display: 'flex', gap: '0.4rem' }}>
                         <button

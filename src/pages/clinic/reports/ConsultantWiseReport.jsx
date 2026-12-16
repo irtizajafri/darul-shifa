@@ -60,12 +60,25 @@ function buildDrMaps(drData) {
   return { drMap, drFirstMap };
 }
 
+// A panel line saved with the doctor's Panel % (owner, 2026-12-16;
+// migration 108) counts its whole amount — the company pays it, nothing is
+// received at the counter — and shares it by that %. Every other row: the
+// amount received, shared by the Normal Fees rule.
+const hasPanelShare = (row) => row.panelPercent != null && Number(row.panelPercent) > 0;
+function rowAmount(row) {
+  return hasPanelShare(row)
+    ? Number(row.received || 0) + Number(row.balance || 0)
+    : Number(row.received || 0);
+}
+
 function calcShares(row, drMap, drFirstMap) {
   const dk = normName(row.doctor);
   const sk = normName(row.subDepartment);
-  const rateInfo = drMap[dk]?.[sk] || drFirstMap[dk] || null;
+  const rateInfo = hasPanelShare(row)
+    ? { paymentType: 'percent', normalFees: Number(row.panelPercent) }
+    : drMap[dk]?.[sk] || drFirstMap[dk] || null;
   if (!rateInfo || !rateInfo.normalFees) return { consAmt: 0, hosAmt: 0, hasRate: false };
-  const amt = Number(row.received || 0);
+  const amt = rowAmount(row);
   const consAmt = rateInfo.paymentType === 'percent'
     ? amt * rateInfo.normalFees / 100
     : rateInfo.normalFees;
@@ -97,7 +110,7 @@ function groupByDate(rows, drMap, drFirstMap) {
     const dateKey = r.businessDay || (r.visitDate ? String(r.visitDate).split('T')[0] : '—');
     if (!dateMap.has(dateKey)) dateMap.set(dateKey, { count: 0, amount: 0, hosAmt: 0, consAmt: 0 });
     const entry = dateMap.get(dateKey);
-    const amt = Number(r.received || 0);
+    const amt = rowAmount(r);
     const { consAmt, hosAmt } = calcShares(r, drMap, drFirstMap);
     entry.count   += 1;
     entry.amount  += amt;
@@ -153,14 +166,14 @@ export default function ConsultantWiseReport() {
   const groups    = groupByConsultant(rows);
   const dateRows  = groupByDate(rows, drMap, drFirstMap);
 
-  const grandAmt   = rows.reduce((s, r) => s + Number(r.received || 0), 0);
+  const grandAmt   = rows.reduce((s, r) => s + rowAmount(r), 0);
   const grandCons  = rows.reduce((s, r) => s + calcShares(r, drMap, drFirstMap).consAmt, 0);
   const grandHos   = grandAmt - grandCons;
 
   // "Header" report type — one line per consultant (no patient rows).
   const isHeader   = reportType === 'header';
   const headerRows = groups.map(({ consultant, patients }) => {
-    const amount = patients.reduce((s, r) => s + Number(r.received || 0), 0);
+    const amount = patients.reduce((s, r) => s + rowAmount(r), 0);
     const consAmt = patients.reduce((s, r) => s + calcShares(r, drMap, drFirstMap).consAmt, 0);
     return { consultant, count: patients.length, amount, consAmt, hosAmt: amount - consAmt };
   });
@@ -259,9 +272,9 @@ export default function ConsultantWiseReport() {
         const { consAmt, hosAmt } = calcShares(r, drMap, drFirstMap);
         aoa.push([r.serialNo ?? '', fmtDate(r.visitDate), r.visitTime || '', r.patientName,
           r.department || '', r.subDepartment || '', r.paymentType || '',
-          Number(r.received || 0), hosAmt, consAmt]);
+          rowAmount(r), hosAmt, consAmt]);
       });
-      const subAmt  = patients.reduce((s,r) => s + Number(r.received||0), 0);
+      const subAmt  = patients.reduce((s,r) => s + rowAmount(r), 0);
       const subCons = patients.reduce((s,r) => s + calcShares(r, drMap, drFirstMap).consAmt, 0);
       aoa.push(['', `Sub Total: ${patients.length} patients`,'','','','','', subAmt, subAmt - subCons, subCons]);
       aoa.push([]);
@@ -444,7 +457,7 @@ export default function ConsultantWiseReport() {
             )}
 
             {!loading && !isHeader && groups.map(({ consultant, patients }) => {
-              const subAmt  = patients.reduce((s,r) => s + Number(r.received||0), 0);
+              const subAmt  = patients.reduce((s,r) => s + rowAmount(r), 0);
               const subCons = patients.reduce((s,r) => s + calcShares(r, drMap, drFirstMap).consAmt, 0);
               const subHos  = subAmt - subCons;
               return (
@@ -472,7 +485,7 @@ export default function ConsultantWiseReport() {
                       {patients.map((r, i) => {
                         const badge = BADGE_MAP[r.paymentType] || 'cash';
                         const { consAmt, hosAmt } = calcShares(r, drMap, drFirstMap);
-                        const amt = Number(r.received || 0);
+                        const amt = rowAmount(r);
                         return (
                           <tr key={r.id} className={i % 2 === 1 ? 'cwr-row-even' : ''}>
                             <td>{r.serialNo ?? (i + 1)}</td>
