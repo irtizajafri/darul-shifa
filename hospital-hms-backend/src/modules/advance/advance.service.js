@@ -332,25 +332,76 @@ async function getAdvanceTarget({ employeeId, issueDate, excludeId = null }) {
 
   const others = await prisma.advanceLoan.findMany({
     where: { employeeId: empId, type: 'advance', NOT: { status: { in: CLOSED_LOAN_STATUSES } }, ...(excludeId ? { id: { not: excludeId } } : {}) },
-    select: { amount: true, reason: true },
+    select: { amount: true, reason: true, createdAt: true },
   });
-  const alreadyTaken = others.reduce((sum, row) => {
+  // What one advance record takes from `month` (its schedule entries for it).
+  const takenFromMonth = (row) => {
     const parsed = parseReason(row.reason);
     const sched = Array.isArray(parsed.baseSchedule) ? parsed.baseSchedule : (Array.isArray(parsed.schedule) ? parsed.schedule : []);
-    return sum + sched.filter((e) => e.month === month).reduce((s2, e) => s2 + (Number(e.amount) || 0), 0);
-  }, 0);
+    return sched.filter((e) => e.month === month).reduce((s2, e) => s2 + (Number(e.amount) || 0), 0);
+  };
+  const alreadyTaken = others.reduce((sum, row) => sum + takenFromMonth(row), 0);
 
-  return {
+  const base = {
     month,
     basis,
     issueMonth: issue.key,
     salaryMonthly,
     accrued: Math.floor(accrued),
     alreadyTaken: round2(alreadyTaken),
+  };
+
+  // Limit = the month's NET salary (owner, 2026-12-17: "isko bilkul net
+  // salary pe karna hai"), not the basic. Net salary is worked out only on
+  // the payslip screen and stored when it is saved (payslip_snapshots,
+  // netSalary = after every deduction — the advances there at save time,
+  // loan instalment, late / absent, gatepass…). So the limit is that net less
+  // only the advances for the month made AFTER the save; a re-save takes them
+  // in, and an advance just given is subtracted the next time without one.
+  // Both times are written by Prisma, so the Dates compare directly.
+  const [yy, mm] = month.split('-');
+  const snap = employee.empCode
+    ? await prisma.payslipSnapshot.findUnique({
+      where: { empCode_month_year: { empCode: String(employee.empCode), month: mm, year: yy } },
+      select: { netSalary: true, savedAt: true },
+    })
+    : null;
+  if (snap) {
+    const netSalary = round2(Number(snap.netSalary) || 0);
+    const savedAt = snap.savedAt ? new Date(snap.savedAt) : null;
+    const laterAdvances = others
+      .filter((row) => !savedAt || new Date(row.createdAt) > savedAt)
+      .reduce((sum, row) => sum + takenFromMonth(row), 0);
+    return {
+      ...base,
+      limitBasis: 'net-salary',
+      netSalary,
+      payslipSavedAt: savedAt,
+      laterAdvances: round2(laterAdvances),
+      available: Math.max(0, Math.floor(netSalary - laterAdvances)),
+    };
+  }
+
+  // No saved payslip for that month yet: the old rule (basic earned so far
+  // less the advances against it) until the payslip is saved; the screen says so.
+  return {
+    ...base,
+    limitBasis: 'basic-fallback',
     // No salary set on the employee → no limit can be worked out (the
     // advance isn't blocked; the screen says so).
     available: salaryMonthly > 0 ? Math.max(0, Math.floor(accrued - alreadyTaken)) : null,
   };
+}
+
+const MONTH_ABBR = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const monthLabel = (key) => { const [y, m] = String(key).split('-'); return `${MONTH_ABBR[Number(m) - 1] || m} ${y}`; };
+const rs = (n) => `Rs. ${Number(n || 0).toLocaleString('en-PK')}`;
+// The "too much" message for an advance above its limit.
+function advanceLimitMessage(t) {
+  if (t.limitBasis === 'net-salary') {
+    return `${monthLabel(t.month)} ki net salary ${rs(t.netSalary)}${t.laterAdvances > 0 ? ` − payslip ke baad diya gaya advance ${rs(t.laterAdvances)}` : ''} — is mahine se abhi sirf ${rs(t.available)} advance ho sakta hai`;
+  }
+  return `${monthLabel(t.month)} ki payslip abhi save nahi hui — filhaal basic salary ke hisab se sirf ${rs(t.available)} advance ho sakta hai (ab tak ki tankhwah ${rs(t.accrued)} − pehle se advance ${rs(t.alreadyTaken)}). Payslip save karne ke baad poori net salary tak mil sakega.`;
 }
 
 async function list() {
@@ -399,7 +450,7 @@ async function create(payload) {
   if (normalizedType === 'advance') {
     const target = await getAdvanceTarget({ employeeId: parsedEmployeeId, issueDate });
     if (target.available != null && parsedAmount > target.available) {
-      throw businessError(`${target.month} ki tankhwah mein se abhi sirf Rs. ${target.available.toLocaleString('en-PK')} advance ho sakta hai (ab tak ki tankhwah Rs. ${target.accrued.toLocaleString('en-PK')} − pehle se advance Rs. ${target.alreadyTaken.toLocaleString('en-PK')})`);
+      throw businessError(advanceLimitMessage(target));
     }
     advanceSchedule = [{ month: target.month, amount: parsedAmount }];
     advanceRecoveries = [{ month: target.month, receivedAmount: parsedAmount }];

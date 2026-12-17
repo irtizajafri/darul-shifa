@@ -7,7 +7,7 @@ import SearchableSelect from '../../components/ui/SearchableSelect';
 import { useAuthStore } from '../../store/useAuthStore';
 import { confirmDialog } from '../../components/ui/ConfirmDialog';
 import { canBackDate } from '../../utils/permissions';
-import { openPrintWindow } from '../../utils/printRelay';
+import { openThermalWindow } from '../../utils/thermalDoc';
 import PatientPickerModal from './PatientPickerModal';
 import { pharmacyApi, getJson, DEPARTMENTS_API, activeDepartments, pktToday, daysBefore, fmtDate, fmtQty, patientRef, STATUS_LABEL } from './pharmacyApi';
 import { printGD } from './pharmacyPrint';
@@ -128,7 +128,8 @@ export default function PharmacyGD() {
     if (!form.departmentId) { toast.error('Select the Department'); return; }
     if (!lines.length) { toast.error('Add at least one medicine'); return; }
     if (form.patientKind && !form.patientNo) { toast.error(form.patientKind === 'slip' ? 'Select the Panel Slip' : 'Select the Admission'); return; }
-    const win = andPrint ? openPrintWindow() : null;
+    // Thermal parcha (owner, 2026-12-17) — window opened on the click, before the save.
+    const win = andPrint ? openThermalWindow() : null;
     setSaving(true);
     try {
       const gd = await pharmacyApi('/gd', {

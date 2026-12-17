@@ -1,4 +1,5 @@
 import { printHtml } from './printRelay';
+import { printThermalDoc, tEsc, tRow } from './thermalDoc';
 
 const WATERMARK_CSS = `.watermark { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(-45deg); font-size: 70pt; font-weight: 900; color: rgba(160,0,0,0.07); letter-spacing: 5px; white-space: nowrap; pointer-events: none; user-select: none; }`;
 
@@ -16,6 +17,8 @@ function buildReprintFooter(printedBy, generatedAt, isReprint, reprintedBy, repr
   return `<div class="generated-footer">${parts.join('&nbsp;&nbsp;|&nbsp;&nbsp;')}${parts.length > 0 && reprintLine ? '<br>' : ''}${reprintLine}</div>`;
 }
 
+// PO signatures read Store Incharge / Maintenance Incharge (owner, 2026-12-17;
+// PO only — the other store prints keep theirs).
 export function printPODocument(result, { printedBy = '', generatedAt = '', isReprint = false, reprintedBy = '', reprintedAt = '', targetWindow = null } = {}) {
   const poItems = result?.records ? result.records : Array.isArray(result) ? result : [result];
   if (!poItems.length) { targetWindow?.close(); return; }
@@ -117,8 +120,8 @@ export function printPODocument(result, { printedBy = '', generatedAt = '', isRe
     </div>
   </div>
   <div class="signatures">
-    <div class="sig"><div class="sig-line"></div>Store Keeper</div>
-    <div class="sig"><div class="sig-line"></div>C.E.O.</div>
+    <div class="sig"><div class="sig-line"></div>Store Incharge</div>
+    <div class="sig"><div class="sig-line"></div>Maintenance Incharge</div>
   </div>
   ${buildReprintFooter(printedBy, generatedAt, isReprint, reprintedBy, reprintedAt)}
   <script>document.fonts.ready.then(() => window.print());</script>
@@ -128,7 +131,9 @@ export function printPODocument(result, { printedBy = '', generatedAt = '', isRe
   printHtml(html, undefined, targetWindow);
 }
 
-export function printGDDocument(row, { printedBy = '', generatedAt = '', isReprint = false, reprintedBy = '', reprintedAt = '', targetWindow = null } = {}) {
+// The original A5 GD print — kept for the Reprint (DUPLICATE) of a GD
+// (owner, 2026-12-17: the reprint stays exactly as it was).
+function printGDDocumentA5(row, { printedBy = '', generatedAt = '', isReprint = false, reprintedBy = '', reprintedAt = '', targetWindow = null } = {}) {
   if (!row) { targetWindow?.close(); return; }
 
   const gdCode      = row.code || '-';
@@ -234,6 +239,50 @@ export function printGDDocument(row, { printedBy = '', generatedAt = '', isRepri
 </html>`;
 
   printHtml(html, undefined, targetWindow);
+}
+
+// Inventory GD — 80mm thermal parcha (owner, 2026-12-17: "sirf GD ka thermal
+// print"; it was A5 with a web font). Straight to the PC's thermal printer
+// when Connected PCs has one set, else the print dialog. A Reprint keeps the
+// A5 parcha above; Inventory GIN and the other store documents below keep
+// their A4/A5 layouts.
+export function printGDDocument(row, { printedBy = '', generatedAt = '', isReprint = false, reprintedBy = '', reprintedAt = '', targetWindow = null } = {}) {
+  if (!row) { targetWindow?.close(); return; }
+  // A Reprint (DUPLICATE) prints the old A5 parcha (owner, 2026-12-17).
+  if (isReprint) { printGDDocumentA5(row, { printedBy, generatedAt, isReprint, reprintedBy, reprintedAt, targetWindow }); return; }
+
+  const requestDate = row.requestDate
+    ? new Date(row.requestDate).toLocaleDateString('en-PK', { year: 'numeric', month: 'long', day: 'numeric' })
+    : '-';
+  const statusLabel = (st) => ({ open: 'Open', partial: 'Partial', closed: 'Issued' }[String(st || 'open').toLowerCase()] || String(st));
+  const items = row.gdItems || [];
+  const itemRows = items.length
+    ? items.map((gi) => `<tr><td>${tEsc(gi.item?.name || '-')}${gi.location ? `<span class="sub">Location: ${tEsc(gi.location)}</span>` : ''}</td><td class="n">${tEsc(gi.quantityRequested ?? '-')}</td><td class="n">${tEsc(statusLabel(gi.status))}</td></tr>`).join('')
+    : '<tr><td colspan="3" style="text-align:center">No items</td></tr>';
+
+  const body = `
+<div class="t-name">DARUL SHIFA HOSPITAL</div>
+<div class="t-title">GOODS DEMAND NOTE (GD)</div>
+<div class="t-div solid"></div>
+${tRow('GD No:', row.code || '-')}
+${tRow('Date:', requestDate)}
+${tRow('Department:', row.department?.name || '-')}
+${tRow('Admission #:', row.admissionNumber)}
+${tRow('Panel Slip #:', row.opdSlipNo)}
+${tRow('Patient:', row.patientName)}
+<div class="t-div"></div>
+<table class="t-items"><colgroup><col/><col style="width:11mm"/><col style="width:15mm"/></colgroup>
+<thead><tr><th>Item</th><th class="n">Qty</th><th class="n">Status</th></tr></thead>
+<tbody>${itemRows}</tbody></table>
+<div class="t-row" style="margin-top:3px"><span class="l">Items:</span><span class="v">${items.length}</span></div>
+${row.comment ? `<div class="t-note"><b>Comment:</b> ${tEsc(row.comment)}</div>` : ''}
+<div class="t-sign"><div>Requested By</div><div>Department Head</div><div>Store Keeper</div></div>
+<div class="t-foot">${[
+    printedBy ? `Generated by: <b>${tEsc(printedBy)}</b>` : '',
+    generatedAt ? `Date &amp; Time: ${tEsc(generatedAt)}` : '',
+  ].filter(Boolean).join('<br/>')}</div>`;
+
+  printThermalDoc(`GD ${row.code || ''}`, body, targetWindow);
 }
 
 export function printGINDocument(row, { printedBy = '', generatedAt = '', isReprint = false, reprintedBy = '', reprintedAt = '', targetWindow = null } = {}) {

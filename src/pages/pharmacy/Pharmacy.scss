@@ -73,6 +73,20 @@
   &--click tbody > tr:not(.ph-sub) { cursor: pointer; &:hover td { background: #f0fdfa; } }
   &--inner { font-size: 0.8rem; th { background: #fff; } }
 }
+// GIN Report bill format: a patient's heading and its total (2026-12-17).
+.ph-table .ph-bill-group > td { padding-top: 12px; font-weight: 700; color: #134e4a; background: var(--ph-accent-soft, #ccfbf1); border-bottom: 1px solid #99f6e4; }
+.ph-table .ph-bill-sub > td { font-weight: 700; background: #f8fafc; border-top: 1px solid #cbd5e1; border-bottom: 2px solid #cbd5e1; }
+// A filter box with its binocular (Pharmacy Reports, 2026-12-17).
+.ph-pick {
+  display: flex; gap: 4px;
+  .ph-input { flex: 1 1 auto; min-width: 0; }
+}
+.ph-pick__btn {
+  display: inline-flex; align-items: center; justify-content: center; flex: 0 0 34px; height: auto;
+  color: #334155; background: #fff; border: 1px solid #cbd5e1; border-radius: 6px; cursor: pointer;
+  &:hover { background: #f0fdfa; border-color: var(--ph-accent, #0f766e); color: var(--ph-accent, #0f766e); }
+  &:focus-visible { outline: 2px solid #14b8a6; }
+}
 .ph-row--done td { color: #94a3b8; }
 .ph-sub > td { background: #f8fafc; padding: 8px 16px 12px; }
 .ph-sub__note { margin: 6px 0 0; font-size: 0.76rem; }

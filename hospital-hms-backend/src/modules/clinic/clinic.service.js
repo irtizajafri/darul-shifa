@@ -390,6 +390,25 @@ function adminExpenseApplies(doctor, departmentName) {
   const list = Array.isArray(doctor.adminExpenseDepartments) ? doctor.adminExpenseDepartments : [];
   return !list.length || list.some((d) => normDeptName(d) === normDeptName(departmentName));
 }
+// The Administrative Expense a new slip carries (migration 109): what its
+// total holds beyond the doctor fees (after discount) and the CC charge —
+// the same rule the Patient List and migration 109 use — when at least one
+// of its doctors' admin charge applies in this department. NULL = none.
+// Stored on the slip so Voucher Expense can pay it once.
+async function slipAdminExpenseAmount({ doctors = [], department, paymentType, totalAmount, ccCharge, discount }) {
+  if (String(paymentType || '').toLowerCase() === 'complementary') return null;
+  const ids = [...new Set(doctors.map((d) => Number(d.doctorId)).filter(Boolean))];
+  if (!ids.length) return null;
+  const docs = await prisma.clinicDoctor.findMany({
+    where: { id: { in: ids } },
+    select: { administrativeExpenseEnabled: true, adminExpenseDepartments: true },
+  });
+  if (!docs.some((d) => adminExpenseApplies(d, department || 'General OPD'))) return null;
+  const gross = doctors.reduce((s, d) => s + (Number(d.amount) || 0), 0);
+  const fees = Math.max(0, gross - (Number(discount) || 0));
+  const amount = Math.round(((Number(totalAmount) || 0) - (Number(ccCharge) || 0) - fees) * 100) / 100;
+  return amount >= 1 ? amount : null;
+}
 const cleanAdminDepartments = (enabled, list) => (enabled && Array.isArray(list)
   ? [...new Set(list.map((d) => String(d || '').trim()).filter(Boolean))].slice(0, 50)
   : []);
@@ -719,6 +738,8 @@ async function createOpdVisit({
   const shift = await resolveShiftForTime(now);
   // A panel slip's lines keep the doctor's Panel % (migration 108).
   const panelPct = isPanelPayment(paymentType) ? await panelPercentMap(prisma, doctors) : new Map();
+  // Admin charge on this slip, kept so Voucher Expense pays it once (109).
+  const adminExpenseAmount = await slipAdminExpenseAmount({ doctors, department, paymentType, totalAmount, ccCharge, discount });
   // Blank Slip # (every screen except the Super Admin's typed one) — the next
   // number from the locked counter, taken in the same save.
   return numbering.withNumbers([{ kind: 'slip', typed: serialNo }], {
@@ -762,6 +783,7 @@ async function createOpdVisit({
       ccPercentage: Number(ccPercentage) || 0,
       ccMinAmount: Number(ccMinAmount) || 0,
       ccCharge: Number(ccCharge) || 0,
+      adminExpenseAmount,
       panelCompanyId:  panelCompanyId  ? Number(panelCompanyId)  : null,
       panelEmployeeId: panelEmployeeId ? Number(panelEmployeeId) : null,
       panelDependentId: panelDependentId ? Number(panelDependentId) : null,
@@ -11680,21 +11702,31 @@ async function getConsultantStatement({ consultantId, fromDate, toDate, fromTime
   return { consultant, visits: result, shiftName: pickedShift?.name || 'ALL' };
 }
 
-// Revenue Dashboard payment-type radio → which Patients List rows and which
-// of their amounts (owner, 2026-11-17):
-//   Panel    — panel slips / admissions; amount = the list's Received + Bal.
-//              (a panel patient pays nothing at the counter, the company pays
-//              the balance later — Received alone was always 0)
-//   Discount — every row with a discount (any payment type); amount = Dis.
-//              (it used to look for a "Discount" payment type, which doesn't
-//              exist, so it showed nothing)
-//   others   — that payment type's rows; amount = Received (as before)
+// Revenue Dashboard payment-type ticks → which Patients List rows and which
+// of their amounts. Since 2026-12-17 the dashboard sends any mix of types as
+// one comma list ("Cash,C Card"); 'ALL' = every type; 'Discount' alone.
+//   Each row counts by its OWN payment type:
+//   Panel / CC — Received + Bal. A panel patient pays nothing at the counter
+//                (the company pays later, owner 2026-11-17); since 2026-10-05
+//                the Patients List keeps a CC row's Received at 0 until the
+//                bank settles and puts it all in Balance (owner, 2026-12-17:
+//                "yeh aana chahiye").
+//   others     — Received (as before).
+//   All        — every row by the same rule, Panel included (owner,
+//                2026-12-17: All = every type ticked, so its total equals
+//                the ticks added up; Panel used to count Rs 0 there).
+//   Discount   — every row with a discount (any payment type); amount = Dis.
+//                (it used to look for a "Discount" payment type, which
+//                doesn't exist, so it showed nothing)
+const isLaterPaidRevenueType = (pt) => ['panel', 'cc', 'c card', 'credit card'].includes(String(pt || '').trim().toLowerCase());
+const receivedPlusBalance = (r) => (Number(r.received) || 0) + (Number(r.balance) || 0);
+const revenueAmountOf = (r) => (isLaterPaidRevenueType(r.paymentType) ? receivedPlusBalance(r) : (Number(r.received) || 0));
 function revenueRowRule(paymentType) {
-  const t = String(paymentType || '').trim().toLowerCase();
-  if (!t || t === 'all') return { paymentTypes: [], keep: () => true, amountOf: (r) => Number(r.received) || 0 };
-  if (t === 'discount') return { paymentTypes: [], keep: (r) => (Number(r.discount) || 0) > 0, amountOf: (r) => Number(r.discount) || 0 };
-  if (t === 'panel') return { paymentTypes: [paymentType], keep: () => true, amountOf: (r) => (Number(r.received) || 0) + (Number(r.balance) || 0) };
-  return { paymentTypes: [paymentType], keep: () => true, amountOf: (r) => Number(r.received) || 0 };
+  const list = String(paymentType || '').split(',').map((x) => x.trim()).filter(Boolean);
+  const lower = list.map((x) => x.toLowerCase());
+  if (!lower.length || lower.includes('all')) return { paymentTypes: [], keep: () => true, amountOf: revenueAmountOf };
+  if (lower.includes('discount')) return { paymentTypes: [], keep: (r) => (Number(r.discount) || 0) > 0, amountOf: (r) => Number(r.discount) || 0 };
+  return { paymentTypes: list, keep: () => true, amountOf: revenueAmountOf };
 }
 
 // ─── Revenue Dashboard (Inquiries) ───────────────────────────────────────────
@@ -14666,6 +14698,9 @@ async function updateOpdVisitFull(id, payload = {}, { isSuperAdmin = false } = {
         ccPercentage: totals.ccPercentage,
         ccMinAmount: totals.ccMinAmount,
         ccCharge: totals.ccCharge,
+        // The admin charge follows the edit until Voucher Expense has paid
+        // it; a paid one keeps the amount that was paid (migration 109).
+        ...(before.adminExpensePaidAt ? {} : { adminExpenseAmount: totals.adminExpense >= 1 ? totals.adminExpense : null }),
         adjustedAt: new Date(),
         ...(createdAt ? { createdAt } : {}),
       },

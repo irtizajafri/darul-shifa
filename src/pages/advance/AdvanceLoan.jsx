@@ -726,13 +726,29 @@ export default function AdvanceLoan() {
                     : ' — is employee ki koi tankhwah abhi Accounts se record nahi, is liye issue ka mahina'}
                 </span>
               </div>
-              {advanceTarget.available != null ? (
+              {/* Limit = the month's saved net salary (owner, 2026-12-17);
+                  without a saved payslip the basic-salary rule, said plainly. */}
+              {advanceTarget.limitBasis === 'net-salary' ? (
                 <div>
-                  Ab tak ki tankhwah Rs. {advanceTarget.accrued.toLocaleString()} − pehle se advance Rs. {advanceTarget.alreadyTaken.toLocaleString()} ={' '}
-                  <strong className={Number(amount) > advanceTarget.available ? 'advance-target-over' : ''}>Rs. {advanceTarget.available.toLocaleString()} mil sakta hai</strong>
+                  {fmtMonth(advanceTarget.month)} ki net salary Rs. {Number(advanceTarget.netSalary).toLocaleString()}
+                  {advanceTarget.laterAdvances > 0 && <> − payslip ke baad diya gaya advance Rs. {Number(advanceTarget.laterAdvances).toLocaleString()}</>}
+                  {' '}—{' '}
+                  <strong className={Number(amount) > advanceTarget.available ? 'advance-target-over' : ''}>Rs. {advanceTarget.available.toLocaleString()} advance mil sakta hai</strong>
                 </div>
+              ) : advanceTarget.available != null ? (
+                <>
+                  <div>
+                    Ab tak ki tankhwah Rs. {advanceTarget.accrued.toLocaleString()} − pehle se advance Rs. {advanceTarget.alreadyTaken.toLocaleString()} ={' '}
+                    <strong className={Number(amount) > advanceTarget.available ? 'advance-target-over' : ''}>Rs. {advanceTarget.available.toLocaleString()} mil sakta hai</strong>
+                  </div>
+                  {advanceTarget.limitBasis === 'basic-fallback' && (
+                    <div className="advance-target-why">
+                      {fmtMonth(advanceTarget.month)} ki payslip abhi save nahi hui — filhaal basic salary ke hisab se Rs. {advanceTarget.available.toLocaleString()} ki had hai. Payslip save karne ke baad poori net salary tak mil sakega.
+                    </div>
+                  )}
+                </>
               ) : (
-                <div className="advance-target-why">Employee ki monthly salary set nahi — hadd nahi lag sakti.</div>
+                <div className="advance-target-why">Employee ki monthly salary set nahi aur {fmtMonth(advanceTarget.month)} ki payslip bhi save nahi — hadd nahi lag sakti.</div>
               )}
             </div>
           )}

@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { FileSpreadsheet, Printer, RefreshCw } from 'lucide-react';
+import { Binoculars, FileSpreadsheet, Printer, RefreshCw } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import toast from 'react-hot-toast';
 import PageHeader from '../../components/shared/PageHeader';
 import SearchableSelect from '../../components/ui/SearchableSelect';
+import AdmissionSearchModal from '../../components/clinic/AdmissionSearchModal';
+import PatientPickerModal from './PatientPickerModal';
+import MedicinePickerModal from './MedicinePickerModal';
+import { printGinBills } from './pharmacyBillPrint';
 import { useAuthStore } from '../../store/useAuthStore';
 import { hasPermission } from '../../utils/permissions';
 import { openPrintWindow } from '../../utils/printRelay';
@@ -19,6 +23,10 @@ import './Pharmacy.scss';
 // issued less accepted returns (MRN), by date, item, department, patient,
 // panel company, who made the GIN / GD, Issued To, or Cash / Panel / General
 // (a GIN with no patient is General).
+// Owner, 2026-12-17: binoculars on Admission # / Panel Slip # / Medicine
+// (whole lists: every admission, every active panel slip, the Medicine
+// List), and the GIN Report's Details in bill format — one block per
+// patient, each medicine once (same medicine at the same rate added up).
 
 const REPORTS = [
   { key: 'gd-report', label: 'GD Report' },
@@ -50,7 +58,7 @@ function summaryTable(all, f, sumBy, medOk) {
   const adm = f.admissionNumber.trim();
   const slip = f.opdSlipNo.trim();
   const cls = by.panelOnly ? 'panel' : f.cls;
-  const lines = all.filter((l) => medOk(l.medicineName, l.medicineCode)
+  const lines = all.filter((l) => medOk(l.medicineName, l.medicineCode, l.medicineId)
     && (!cls || (cls === 'cash-panel' ? l.cls !== 'general' : l.cls === cls))
     && (!f.company || l.company === f.company)
     && (!f.departmentId || String(l.departmentId) === String(f.departmentId))
@@ -120,7 +128,9 @@ export default function PharmacyReports() {
   const [params, setParams] = useSearchParams();
   const allowed = REPORTS.filter((r) => user?.isSuperAdmin || hasPermission(user, 'pharmacy', 'reports', r.key));
   const report = allowed.some((r) => r.key === params.get('report')) ? params.get('report') : allowed[0]?.key;
-  const [f, setF] = useState({ from: daysBefore(pktToday(), 30), to: pktToday(), departmentId: '', patientType: '', admissionNumber: '', opdSlipNo: '', medicine: '', issuedToId: '', status: '', cls: '', company: '' });
+  const [f, setF] = useState({ from: daysBefore(pktToday(), 30), to: pktToday(), departmentId: '', patientType: '', admissionNumber: '', opdSlipNo: '', medicine: '', medicineId: '', issuedToId: '', status: '', cls: '', company: '' });
+  // Binocular open: 'admission' | 'slip' | 'medicine'.
+  const [picker, setPicker] = useState(null);
   const [view, setView] = useState('details');
   const [sumBy, setSumBy] = useState('class');
   const [departments, setDepartments] = useState([]);
@@ -147,7 +157,7 @@ export default function PharmacyReports() {
         setData({ report, lines: r.lines });
         return;
       }
-      Object.entries(f).forEach(([k, v]) => { if (v) p.set(k, v); });
+      Object.entries(f).forEach(([k, v]) => { if (v && k !== 'medicineId') p.set(k, v); });
       const rows = await pharmacyApi(`/${report === 'gd-report' ? 'gd' : 'gin'}?${p}`);
       setData({ report, rows });
     } catch (e) {
@@ -163,10 +173,13 @@ export default function PharmacyReports() {
   const table = useMemo(() => {
     if (!data) return null;
     const med = f.medicine.trim().toLowerCase();
-    const medOk = (name, code) => !med || String(name || '').toLowerCase().includes(med) || String(code || '').toLowerCase().includes(med);
+    // A medicine picked with the binocular matches exactly; typed text matches
+    // any name or code containing it.
+    const medOk = (name, code, id) => (f.medicineId ? String(id) === String(f.medicineId)
+      : !med || String(name || '').toLowerCase().includes(med) || String(code || '').toLowerCase().includes(med));
     if (data.report === 'summary-report') return summaryTable(data.lines, f, sumBy, medOk);
     if (data.report === 'gd-report') {
-      const rows = data.rows.flatMap((g) => g.items.filter((it) => medOk(it.medicineName, it.medicineCode)).map((it) => [
+      const rows = data.rows.flatMap((g) => g.items.filter((it) => medOk(it.medicineName, it.medicineCode, it.medicineId)).map((it) => [
         fmtDate(g.requestDate), g.code, g.departmentName, patientRef(g), g.patientName || '', it.medicineName, it.packSize || '',
         it.quantityRequested, it.quantityIssued, Math.max(0, it.quantityRequested - it.quantityIssued), STATUS_LABEL[it.status],
       ]));
@@ -177,7 +190,7 @@ export default function PharmacyReports() {
         fmt: (i, v) => ([7, 8, 9].includes(i) ? fmtQty(v) : v),
       };
     }
-    const lines = data.rows.flatMap((g) => g.items.filter((it) => medOk(it.medicineName, it.medicineCode)).map((it) => ({ g, it })));
+    const lines = data.rows.flatMap((g) => g.items.filter((it) => medOk(it.medicineName, it.medicineCode, it.medicineId)).map((it) => ({ g, it })));
     const totalAmt = lines.reduce((s, l) => s + Number(l.it.amount), 0);
     if (view === 'patient') {
       const m = new Map();
@@ -209,15 +222,50 @@ export default function PharmacyReports() {
         fmt: (i, v) => (i === 4 ? fmtAmt(v) : i === 3 ? fmtQty(v) : v),
       };
     }
-    const rows = lines.map(({ g, it }) => [
-      fmtDate(g.issueDate), g.code, g.gd?.code || '', g.departmentName, patientRef(g), g.patientName || '', g.issuedToName || '',
-      it.medicineName, it.quantity, Number(it.rate), Number(it.amount),
-    ]);
+    // Bill format (owner, 2026-12-17: "jo 3 rows me arha hai wo 1 row me"):
+    // a block per patient (Adm # / Slip #, or General by department), each
+    // medicine once — the same medicine at the same rate added up across
+    // GINs; a different rate stays its own line, as on a bill. Patient total
+    // under each block, Grand Total at the end.
+    const bills = new Map();
+    for (const { g, it } of lines) {
+      const ref = patientRef(g);
+      const key = ref || `General|${g.departmentName}`;
+      if (!bills.has(key)) bills.set(key, { ref, adm: g.admissionNumber || '', slip: g.opdSlipNo || '', name: g.patientName || '', depts: new Set(), gins: new Set(), items: new Map(), first: g.issueDate, last: g.issueDate });
+      const b = bills.get(key);
+      b.depts.add(g.departmentName); b.gins.add(g.code);
+      if (g.issueDate < b.first) b.first = g.issueDate;
+      if (g.issueDate > b.last) b.last = g.issueDate;
+      const mk = `${it.medicineId || it.medicineName}|${Number(it.rate)}`;
+      if (!b.items.has(mk)) b.items.set(mk, { code: it.medicineCode || '', name: it.medicineName, pack: it.packSize || '', rate: Number(it.rate), gins: new Set(), qty: 0, amount: 0 });
+      const m = b.items.get(mk);
+      m.gins.add(g.code); m.qty += it.quantity; m.amount += Number(it.amount);
+    }
+    const byNo = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true });
+    const order = [...bills.values()].sort((a, b) => ((a.adm ? 0 : a.slip ? 1 : 2) - (b.adm ? 0 : b.slip ? 1 : 2))
+      || byNo(a.adm || a.slip || '', b.adm || b.slip || '') || [...a.depts].join().localeCompare([...b.depts].join()));
+    const rows = [];
+    let lineCount = 0;
+    let totalQty = 0;
+    // The same bills, kept for the A5 bill print (one page each).
+    const billList = [];
+    for (const b of order) {
+      const head = b.ref ? `${b.ref} — ${b.name || '—'}` : 'General (no patient)';
+      rows.push({ group: `${head} · ${[...b.depts].join(', ')}` });
+      const items = [...b.items.values()].sort((x, y) => x.name.localeCompare(y.name) || x.rate - y.rate);
+      for (const m of items) rows.push([m.code, m.name, m.pack, m.gins.size, m.qty, m.rate, m.amount]);
+      const q = items.reduce((t, m) => t + m.qty, 0);
+      const amount = items.reduce((t, m) => t + m.amount, 0);
+      rows.push({ sub: ['', b.ref ? 'Patient Total' : 'Total', '', b.gins.size, q, '', amount] });
+      billList.push({ ...b, depts: [...b.depts], gins: b.gins.size, items: items.map((m) => ({ ...m, gins: m.gins.size })), qty: q, amount });
+      lineCount += items.length; totalQty += q;
+    }
     return {
-      head: ['Date', 'GIN #', 'GD #', 'Department', 'Adm # / Slip #', 'Patient', 'Issued To', 'Medicine', 'Qty', 'Rate', 'Amount'],
-      num: [8, 9, 10], rows,
-      foot: ['Total', `${data.rows.length} GIN`, '', '', '', '', '', `${rows.length} lines`, rows.reduce((s, r) => s + r[8], 0), '', totalAmt],
-      fmt: (i, v) => (i === 8 ? fmtQty(v) : [9, 10].includes(i) ? (v === '' ? '' : fmtAmt(v)) : v),
+      bills: billList,
+      head: ['Code', 'Medicine', 'Pack', 'GINs', 'Qty', 'Rate', 'Amount'],
+      num: [3, 4, 5, 6], rows,
+      foot: ['Grand Total', `${bills.size} ${bills.size === 1 ? 'bill' : 'bills'} · ${lineCount} lines`, '', new Set(lines.map(({ g }) => g.code)).size, totalQty, '', totalAmt],
+      fmt: (i, v) => (v === '' ? '' : i === 4 ? fmtQty(v) : [5, 6].includes(i) ? fmtAmt(v) : v),
     };
   }, [data, view, f, sumBy]);
 
@@ -240,6 +288,8 @@ export default function PharmacyReports() {
 
   const print = () => {
     if (!table) return;
+    // GIN Report prints as bills — A5, like the Provisional Bill (owner, 2026-12-17).
+    if (report === 'gin-report') { printGinBills({ view, table, criteria }); return; }
     const win = openPrintWindow();
     win.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"/><title>${esc(title)}</title><style>
       @page { size: A4 landscape; margin: 10mm; }
@@ -252,10 +302,13 @@ export default function PharmacyReports() {
       th { background: #eee; } .n { text-align: right; white-space: nowrap; }
       tfoot td { font-weight: 700; } thead { display: table-header-group; } tfoot { display: table-row-group; }
       tr { page-break-inside: avoid; }
+      tr.grp td { background: #f2f2f2; font-weight: 700; } tr.sub td { font-weight: 700; border-top: 1.5px solid #000; }
     </style></head><body>
       <h1>${PHARMACY_NAME}</h1><h2>${esc(title)}</h2><p>${esc(criteria)} · Printed by ${esc(userName)} on ${esc(new Date().toLocaleString('en-GB'))}</p>
       <table><thead><tr>${table.head.map((h, i) => `<th class="${table.num.includes(i) ? 'n' : ''}">${esc(h)}</th>`).join('')}</tr></thead>
-      <tbody>${table.rows.map((r) => `<tr>${r.map((v, i) => `<td class="${table.num.includes(i) ? 'n' : ''}">${esc(table.fmt(i, v))}</td>`).join('')}</tr>`).join('')}</tbody>
+      <tbody>${table.rows.map((r) => (r.group != null
+    ? `<tr class="grp"><td colspan="${table.head.length}">${esc(r.group)}</td></tr>`
+    : `<tr class="${r.sub ? 'sub' : ''}">${(r.sub || r).map((v, i) => `<td class="${table.num.includes(i) ? 'n' : ''}">${esc(table.fmt(i, v))}</td>`).join('')}</tr>`)).join('')}</tbody>
       <tfoot><tr>${table.foot.map((v, i) => `<td class="${table.num.includes(i) ? 'n' : ''}">${esc(table.num.includes(i) && v !== '' ? table.fmt(i, v) : v)}</td>`).join('')}</tr></tfoot></table>
     </body></html>`);
     win.document.close();
@@ -265,7 +318,7 @@ export default function PharmacyReports() {
 
   const excel = () => {
     if (!table) return;
-    const ws = XLSX.utils.aoa_to_sheet([[PHARMACY_NAME], [title], [criteria], [], table.head, ...table.rows, table.foot]);
+    const ws = XLSX.utils.aoa_to_sheet([[PHARMACY_NAME], [title], [criteria], [], table.head, ...table.rows.map((r) => (r.group != null ? [r.group] : r.sub || r)), table.foot]);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, report === 'gd-report' ? 'GD' : isSummary ? 'Summary' : 'GIN');
     XLSX.writeFile(wb, `pharmacy_${report}${report === 'gin-report' ? `_${view}` : isSummary ? `_${sumBy}` : ''}_${f.from}_${f.to}.xlsx`);
@@ -303,9 +356,24 @@ export default function PharmacyReports() {
               </select>
             </label>
           )}
-          <label className="ph-field"><span>Admission #</span><input className="ph-input" value={f.admissionNumber} onChange={(e) => set('admissionNumber', e.target.value)} /></label>
-          <label className="ph-field"><span>Panel Slip #</span><input className="ph-input" value={f.opdSlipNo} onChange={(e) => set('opdSlipNo', e.target.value)} /></label>
-          <label className="ph-field"><span>Medicine</span><input className="ph-input" value={f.medicine} onChange={(e) => set('medicine', e.target.value)} placeholder="Name or code" /></label>
+          <div className="ph-field"><span>Admission #</span>
+            <div className="ph-pick">
+              <input className="ph-input" aria-label="Admission #" value={f.admissionNumber} onChange={(e) => set('admissionNumber', e.target.value)} />
+              <button type="button" className="ph-pick__btn" title="Admission dhoondein" aria-label="Find admission" onClick={() => setPicker('admission')}><Binoculars size={15} /></button>
+            </div>
+          </div>
+          <div className="ph-field"><span>Panel Slip #</span>
+            <div className="ph-pick">
+              <input className="ph-input" aria-label="Panel Slip #" value={f.opdSlipNo} onChange={(e) => set('opdSlipNo', e.target.value)} />
+              <button type="button" className="ph-pick__btn" title="Panel slip dhoondein" aria-label="Find panel slip" onClick={() => setPicker('slip')}><Binoculars size={15} /></button>
+            </div>
+          </div>
+          <div className="ph-field"><span>Medicine</span>
+            <div className="ph-pick">
+              <input className="ph-input" aria-label="Medicine" value={f.medicine} onChange={(e) => setF((x) => ({ ...x, medicine: e.target.value, medicineId: '' }))} placeholder="Name or code" />
+              <button type="button" className="ph-pick__btn" title="Medicine dhoondein" aria-label="Find medicine" onClick={() => setPicker('medicine')}><Binoculars size={15} /></button>
+            </div>
+          </div>
           {isSummary && (
             <label className="ph-field"><span>Panel Company</span>
               <SearchableSelect options={companies} value={f.company} onChange={(v) => set('company', v || '')} getKey={(c) => c} getLabel={(c) => c} placeholder={companies.length ? 'All companies' : 'Show first'} size="sm" />
@@ -349,12 +417,38 @@ export default function PharmacyReports() {
           {loading ? <p className="ph-empty">Loading…</p> : !table || !table.rows.length ? <p className="ph-empty">Nothing for these filters.</p> : (
             <table className="ph-table">
               <thead><tr>{table.head.map((h, i) => <th key={h} className={table.num.includes(i) ? 'r' : ''}>{h}</th>)}</tr></thead>
-              <tbody>{table.rows.map((r, ri) => <tr key={ri}>{r.map((v, i) => <td key={i} className={table.num.includes(i) ? 'r' : ''}>{table.fmt(i, v)}</td>)}</tr>)}</tbody>
+              <tbody>{table.rows.map((r, ri) => (r.group != null
+                ? <tr key={ri} className="ph-bill-group"><td colSpan={table.head.length}>{r.group}</td></tr>
+                : <tr key={ri} className={r.sub ? 'ph-bill-sub' : undefined}>{(r.sub || r).map((v, i) => <td key={i} className={table.num.includes(i) ? 'r' : ''}>{table.fmt(i, v)}</td>)}</tr>))}</tbody>
               <tfoot><tr>{table.foot.map((v, i) => <td key={i} className={table.num.includes(i) ? 'r' : ''}>{table.num.includes(i) && v !== '' ? table.fmt(i, v) : v}</td>)}</tr></tfoot>
             </table>
           )}
         </div>
       </section>
+
+      {/* Binoculars: an admission or a panel slip fills its box and clears
+          the other (a GIN carries one or the other); a medicine is matched
+          exactly until the box is typed in again. */}
+      {picker === 'admission' && (
+        <AdmissionSearchModal
+          title="Admission #"
+          onClose={() => setPicker(null)}
+          onSelect={(a) => { setF((x) => ({ ...x, admissionNumber: String(a?.admissionNo || '').trim(), opdSlipNo: '' })); setPicker(null); }}
+        />
+      )}
+      {picker === 'slip' && (
+        <PatientPickerModal
+          mode="slip"
+          onClose={() => setPicker(null)}
+          onSelect={(r) => { setF((x) => ({ ...x, opdSlipNo: String(r?.admissionNo || '').trim(), admissionNumber: '' })); setPicker(null); }}
+        />
+      )}
+      {picker === 'medicine' && (
+        <MedicinePickerModal
+          onClose={() => setPicker(null)}
+          onSelect={(m) => { setF((x) => ({ ...x, medicine: m.name, medicineId: String(m.id) })); setPicker(null); }}
+        />
+      )}
     </div>
   );
 }

@@ -48,8 +48,10 @@ function buildPages(visits) {
         { label: 'Panel', depts: deptsOf(admission.filter(isPanelRow)) },
       ],
     },
-    { key: 'opd-cash', title: 'OPD — Cash', numberLabel: 'MR #', numberOf: (v) => v.mrNo, groups: [{ label: null, depts: deptsOf(opd.filter((v) => !isPanelRow(v))) }] },
-    { key: 'opd-panel', title: 'OPD — Panel', numberLabel: 'MR #', numberOf: (v) => v.mrNo, groups: [{ label: null, depts: deptsOf(opd.filter(isPanelRow)) }] },
+    // OPD pages carry no number column (owner, 2026-12-17: "mr wala hatao",
+    // preview and print alike); only Admission keeps its Adm # column.
+    { key: 'opd-cash', title: 'OPD — Cash', numberLabel: null, numberOf: null, groups: [{ label: null, depts: deptsOf(opd.filter((v) => !isPanelRow(v))) }] },
+    { key: 'opd-panel', title: 'OPD — Panel', numberLabel: null, numberOf: null, groups: [{ label: null, depts: deptsOf(opd.filter(isPanelRow)) }] },
   ];
   return pages
     .map((pg) => ({ ...pg, groups: pg.groups.filter((g) => g.depts.length) }))
@@ -57,10 +59,11 @@ function buildPages(visits) {
     .map((pg) => ({ ...pg, rows: pg.groups.flatMap((g) => g.depts.flatMap((d) => d.rows)) }));
 }
 
-const COLS = (
+// hasNo: the section has its number column (Adm #) after S. No.
+const cols = (hasNo) => (
   <colgroup>
     <col style={{ width: 90 }} />
-    <col style={{ width: 70 }} />
+    {hasNo && <col style={{ width: 70 }} />}
     <col style={{ width: 55 }} />
     <col />
     <col style={{ width: 95 }} />
@@ -243,6 +246,9 @@ th,td{padding:2px 5px;font-size:10px;}
           {/* ─── A4 sheets (see paginate) ─── */}
           {!loading && !error && sheets.map((sh, i) => {
             const sec = sh.section;
+            // No number column (OPD pages) → every span before Amount is one less.
+            const hasNo = Boolean(sec.numberOf);
+            const pad = hasNo ? 3 : 2;
             const sum = (rows, k) => rows.reduce((t, v) => t + Number(v[k] || 0), 0);
             return (
               <div key={i} className="csr-sheet">
@@ -263,11 +269,11 @@ th,td{padding:2px 5px;font-size:10px;}
                 <div className="csr-sheet-title">{sec.title}{sh.cont ? ' (jaari)' : ''}</div>
 
                 <table className="csr-table csr-ptable">
-                  {COLS}
+                  {cols(hasNo)}
                   <thead>
                     <tr>
                       <th>S. No.</th>
-                      <th>{sec.numberLabel}</th>
+                      {hasNo && <th>{sec.numberLabel}</th>}
                       <th>Time</th>
                       <th>Patient</th>
                       <th className="td-r">Amount</th>
@@ -277,19 +283,19 @@ th,td{padding:2px 5px;font-size:10px;}
                   <tbody>
                     {consultant && (
                       <tr className="csr-con-tr">
-                        <td colSpan={4}><strong>{consultant.code}</strong>&nbsp;&nbsp;<strong>{consultant.name}</strong></td>
+                        <td colSpan={pad + 1}><strong>{consultant.code}</strong>&nbsp;&nbsp;<strong>{consultant.name}</strong></td>
                         <td colSpan={2} className="td-r csr-con-spec">{consultant.speciality || ''}</td>
                       </tr>
                     )}
                     {sh.items.map((it, k) => {
-                      if (it.kind === 'group') return <tr key={k} className="csr-sec-tr"><td colSpan={6}>{it.label}{it.cont ? ' (jaari)' : ''}</td></tr>;
-                      if (it.kind === 'dept') return <tr key={k} className="csr-dept-tr"><td colSpan={6}>{it.label}{it.cont ? ' (jaari)' : ''}</td></tr>;
+                      if (it.kind === 'group') return <tr key={k} className="csr-sec-tr"><td colSpan={pad + 3}>{it.label}{it.cont ? ' (jaari)' : ''}</td></tr>;
+                      if (it.kind === 'dept') return <tr key={k} className="csr-dept-tr"><td colSpan={pad + 3}>{it.label}{it.cont ? ' (jaari)' : ''}</td></tr>;
                       if (it.kind === 'row') {
                         const v = it.v;
                         return (
                           <tr key={k} className="csr-data-row">
                             <td>{v.serialNo}</td>
-                            <td className="td-c">{sec.numberOf(v) || '—'}</td>
+                            {hasNo && <td className="td-c">{sec.numberOf(v) || '—'}</td>}
                             <td className="td-c">{v.visitTime}</td>
                             <td title={v.patientName}>{v.patientName}</td>
                             <td className="td-r">{fmtNum(v.amount)}</td>
@@ -300,7 +306,7 @@ th,td{padding:2px 5px;font-size:10px;}
                       if (it.kind === 'deptTotal') {
                         return (
                           <tr key={k} className="csr-total-row">
-                            <td colSpan={3} />
+                            <td colSpan={pad} />
                             <td className="csr-total-label">Total For This Department &nbsp;&nbsp; {it.rows.length}</td>
                             <td className="td-r">{fmtNum(sum(it.rows, 'amount'))}</td>
                             <td className="td-r">{fmtNum(sum(it.rows, 'consAmt'))}</td>
@@ -310,7 +316,7 @@ th,td{padding:2px 5px;font-size:10px;}
                       if (it.kind === 'secTotal') {
                         return (
                           <tr key={k} className="csr-page-total-row">
-                            <td colSpan={3} />
+                            <td colSpan={pad} />
                             <td>{sec.title} — Patients: &nbsp;<strong>{sec.rows.length}</strong></td>
                             <td className="td-r"><strong>{fmtNum(sum(sec.rows, 'amount'))}</strong></td>
                             <td className="td-r"><strong>{fmtNum(sum(sec.rows, 'consAmt'))}</strong></td>
@@ -319,7 +325,7 @@ th,td{padding:2px 5px;font-size:10px;}
                       }
                       return (
                         <tr key={k} className="csr-grand-row">
-                          <td colSpan={3} />
+                          <td colSpan={pad} />
                           <td>Total Patients: &nbsp;<strong>{visits.length}</strong>&nbsp;&nbsp;&nbsp; Total Amount:</td>
                           <td className="td-r"><strong>{fmtNum(grandAmt)}</strong></td>
                           <td className="td-r"><strong>{fmtNum(grandCons)}</strong></td>

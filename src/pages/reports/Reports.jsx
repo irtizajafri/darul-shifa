@@ -7,7 +7,6 @@ import { useEmployeeStore } from "../../store/useEmployeeStore";
 import { useAttendanceStore } from "../../store/useAttendanceStore";
 import { useGatePassStore } from "../../store/useGatePassStore";
 import { useAdvanceLoanStore } from "../../store/useAdvanceLoanStore";
-import { useAccountsStore } from "../../store/useAccountsStore";
 import PageLoader from "../../components/ui/PageLoader";
 import PageHeader from "../../components/shared/PageHeader";
 import Card from "../../components/ui/Card";
@@ -75,6 +74,14 @@ export default function Reports() {
   const prevMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
   const [month, setMonth] = useState(String(prevMonth.getMonth() + 1).padStart(2, "0"));
   const [year, setYear] = useState(String(prevMonth.getFullYear()));
+  // 2024 to 2030 (owner, 2026-12-17: "2026 sy 27 28 29 30 krdo"; the list
+  // used to stop at 2026); a year outside it that is picked stays in it.
+  const yearOptions = useMemo(() => {
+    const list = [];
+    for (let y = 2024; y <= 2030; y += 1) list.push(String(y));
+    if (!list.includes(year)) list.push(year);
+    return list;
+  }, [year]);
   const [selectedShift, setSelectedShift] = useState("All");
   const [payslipView, setPayslipView] = useState("concentrated");
   const [payrollTab, setPayrollTab] = useState("detailed");
@@ -84,8 +91,10 @@ export default function Reports() {
   const { attendanceRecords, fetchAttendance, apiAttendanceCache, setApiAttendanceCache, clearApiAttendanceCache } = useAttendanceStore();
   const { gatepasses, fetchGatepasses } = useGatePassStore();
   const { records: advanceLoans, fetchAdvanceLoans } = useAdvanceLoanStore();
-  const { fetchEmployeesDueForSalary } = useAccountsStore();
-  const [dueSalaryEmployees, setDueSalaryEmployees] = useState([]);
+  // Missing Salary report (owner, 2026-12-17): every employee due a salary
+  // for the month with Paid / Unpaid amounts — /api/reports/salary-status.
+  const [salaryStatus, setSalaryStatus] = useState({ rows: [], future: false, error: '' });
+  const [salaryFilter, setSalaryFilter] = useState('all');
   const [empRosterHistory, setEmpRosterHistory] = useState([]);
   const employeeSearchRef = useRef(null);
   const apiAttendanceReqRef = useRef(0);
@@ -202,13 +211,22 @@ export default function Reports() {
     Promise.all([fetchEmployees(), fetchAttendance(), fetchGatepasses(), fetchAdvanceLoans()]).then(() => setLoading(false));
   }, [setModule, fetchEmployees, fetchAttendance, fetchGatepasses, fetchAdvanceLoans]);
 
-  // Missing Salary Report — which Active employees have NO real Voucher
-  // Expense salary payment recorded for the selected month/year.
+  // Missing Salary Report — every employee due a salary for the selected
+  // month: what was paid (voucher line / pending Draft) and what is unpaid.
+  // Employee Reports' own API, so it needs no Accounts permission.
   useEffect(() => {
-    fetchEmployeesDueForSalary(month, year)
-      .then((rows) => setDueSalaryEmployees(Array.isArray(rows) ? rows : []))
-      .catch(() => setDueSalaryEmployees([]));
-  }, [month, year, fetchEmployeesDueForSalary]);
+    let live = true;
+    fetch(`${API_BASE_URL}/api/reports/salary-status?month=${month}&year=${year}`)
+      .then((r) => r.json())
+      .then((j) => {
+        if (!live) return;
+        setSalaryStatus(j?.data
+          ? { rows: Array.isArray(j.data.rows) ? j.data.rows : [], future: !!j.data.future, error: '' }
+          : { rows: [], future: false, error: j?.message || 'Report load nahi hui' });
+      })
+      .catch(() => { if (live) setSalaryStatus({ rows: [], future: false, error: 'Report load nahi hui' }); });
+    return () => { live = false; };
+  }, [month, year]);
 
   const normalizeEmpCode = useCallback((value) =>
     String(value || '')
@@ -1970,21 +1988,53 @@ export default function Reports() {
     setRegisterEndDay(prev => (prev > lastDay ? lastDay : prev));
   }, [month, year]);
 
-  // Real data — same "paid via a Voucher Expense salary payment?" check
-  // Voucher Expense's own Employee payee list already uses, just read for
-  // the selected month/year instead of always last month. A row here means
-  // that employee has NO such voucher for this month yet (voucher stays
-  // blank by definition — if one existed, they wouldn't be on this list).
-  const missingSalaryRows = useMemo(() => {
-    return dueSalaryEmployees.map((e) => ({
-      code:    e.empCode,
-      name:    `${e.firstName} ${e.lastName}`,
-      active:  e.status === "Active" ? "Y" : "N",
-      month:   `${year}-${month}`,
-      amount:  `PKR ${(isSelectedMonthFuture ? 0 : getTotalSalary(e.basicSalary, e.allowances || [])).toLocaleString()}`,
-      voucher: "",
-    }));
-  }, [dueSalaryEmployees, month, year, isSelectedMonthFuture]);
+  // Missing Salary rows: Paid Salary = the voucher line (or pending Draft)
+  // that paid the month; Unpaid Salary = monthly salary + allowances still
+  // owed. Filter: all / unpaid only / paid only.
+  const missingSalaryRows = useMemo(() => salaryStatus.rows
+    .filter((r) => salaryFilter === 'all' || (salaryFilter === 'unpaid' ? r.state === 'unpaid' : r.state !== 'unpaid'))
+    .map((r) => ({
+      code:       r.empCode,
+      name:       r.name,
+      department: r.department || '',
+      month:      `${year}-${month}`,
+      state:      r.state,
+      paid:       r.paidSalary,
+      // Net salary of the saved payslip (null = payslip not saved; gross is
+      // then shown only as a guide).
+      unpaid:     r.unpaidSalary,
+      slipSaved:  !!r.payslipSaved,
+      gross:      r.monthlySalary,
+      voucher:    r.state === 'draft' ? 'Draft (8 AM)' : (r.voucherNo || ''),
+    })), [salaryStatus, salaryFilter, month, year]);
+
+  const missingSalaryTotals = useMemo(() => ({
+    count:       missingSalaryRows.length,
+    paidCount:   missingSalaryRows.filter((r) => r.state !== 'unpaid').length,
+    unpaidCount: missingSalaryRows.filter((r) => r.state === 'unpaid').length,
+    paid:        missingSalaryRows.reduce((t, r) => t + (Number(r.paid) || 0), 0),
+    unpaid:      missingSalaryRows.reduce((t, r) => t + (Number(r.unpaid) || 0), 0),
+    slipMissing: missingSalaryRows.filter((r) => r.state === 'unpaid' && !r.slipSaved).length,
+  }), [missingSalaryRows]);
+  const unpaidText = (r) => (r.state !== 'unpaid' ? '-'
+    : r.slipSaved ? fmtPkr(r.unpaid)
+    : `Payslip save nahi (poori ${fmtPkr(r.gross)})`);
+
+  const fmtPkr = (n) => (n == null ? '—' : `PKR ${Math.round(Number(n) || 0).toLocaleString()}`);
+  const missingSalaryExportRows = useMemo(() => [
+    ...missingSalaryRows.map((r) => ({
+      Code: r.code, Name: r.name, Department: r.department, Month: r.month,
+      'Paid Salary': r.paid == null ? '' : Math.round(Number(r.paid) || 0),
+      'Unpaid Salary (Net)': r.state === 'unpaid' && !r.slipSaved ? '' : Math.round(Number(r.unpaid) || 0),
+      Voucher: r.voucher,
+      Note: r.state === 'unpaid' && !r.slipSaved ? `Payslip save nahi - poori salary ${Math.round(Number(r.gross) || 0)}` : '',
+    })),
+    {
+      Code: '', Name: `Total: ${missingSalaryTotals.count} (Paid ${missingSalaryTotals.paidCount}, Unpaid ${missingSalaryTotals.unpaidCount})`, Department: '', Month: '',
+      'Paid Salary': Math.round(missingSalaryTotals.paid), 'Unpaid Salary (Net)': Math.round(missingSalaryTotals.unpaid), Voucher: '',
+      Note: missingSalaryTotals.slipMissing ? `${missingSalaryTotals.slipMissing} ki payslip baaqi` : '',
+    },
+  ], [missingSalaryRows, missingSalaryTotals]);
 
   const payrollDetailedRows = useMemo(() => {
     return detailedAttendanceRows.map((r, idx) => ({
@@ -2765,9 +2815,10 @@ export default function Reports() {
     if (scope === "missing") {
       autoTable(pdf, {
         startY,
-        head: [["Code", "Name", "Active", "Month", "Amount", "Voucher"]],
-        body: missingSalaryRows.map((r) => [r.code, r.name, r.active, r.month, r.amount, r.voucher || "-"]),
-        styles: { fontSize: 8 }, headStyles: { fillColor: [37, 99, 235] },
+        head: [["Code", "Name", "Department", "Month", "Paid Salary", "Unpaid Salary (Net)", "Voucher"]],
+        body: missingSalaryRows.map((r) => [r.code, r.name, r.department || "-", r.month, r.state === "unpaid" ? "-" : fmtPkr(r.paid), unpaidText(r), r.voucher || "-"]),
+        foot: [["", `Total: ${missingSalaryTotals.count} (Paid ${missingSalaryTotals.paidCount}, Unpaid ${missingSalaryTotals.unpaidCount})${missingSalaryTotals.slipMissing ? ` - ${missingSalaryTotals.slipMissing} ki payslip baaqi` : ""}`, "", "", fmtPkr(missingSalaryTotals.paid), fmtPkr(missingSalaryTotals.unpaid), ""]],
+        styles: { fontSize: 8 }, headStyles: { fillColor: [37, 99, 235] }, footStyles: { fillColor: [226, 232, 240], textColor: 20, fontStyle: "bold" },
       });
     }
 
@@ -2909,7 +2960,7 @@ export default function Reports() {
         return;
       }
       let rows = [];
-      if (scope === "missing")              rows = missingSalaryRows;
+      if (scope === "missing")              rows = missingSalaryExportRows;
   if (scope === "test-attendance-raw")  rows = rawPunchRows;
       if (scope === "payroll-detailed")     rows = payrollDetailedRows;
       if (scope === "payroll-consolidated") rows = payrollConsolidatedRows;
@@ -3323,7 +3374,7 @@ export default function Reports() {
               {["01","02","03","04","05","06","07","08","09","10","11","12"].map((m) => (<option key={m} value={m}>{m}</option>))}
             </select>
             <select value={year} onChange={(e) => setYear(e.target.value)} className="filter-select">
-              <option value="2026">2026</option><option value="2025">2025</option><option value="2024">2024</option>
+              {yearOptions.map((y) => (<option key={y} value={y}>{y}</option>))}
             </select>
             <select className="filter-select"><option>All Departments</option></select>
           </div>
@@ -3823,20 +3874,59 @@ export default function Reports() {
               {["01","02","03","04","05","06","07","08","09","10","11","12"].map((m) => (<option key={m} value={m}>{m}</option>))}
             </select>
             <select value={year} onChange={(e) => setYear(e.target.value)} className="filter-select">
-              <option value="2026">2026</option><option value="2025">2025</option><option value="2024">2024</option>
+              {yearOptions.map((y) => (<option key={y} value={y}>{y}</option>))}
             </select>
+            <div role="radiogroup" aria-label="Paid / Unpaid" className="ms-radio-group">
+              {[['all', 'All'], ['unpaid', 'Unpaid'], ['paid', 'Paid']].map(([v, l]) => (
+                <label key={v} className={salaryFilter === v ? 'is-on' : ''}>
+                  <input type="radio" name="missing-salary-filter" value={v} checked={salaryFilter === v} onChange={() => setSalaryFilter(v)} />
+                  {l}
+                </label>
+              ))}
+            </div>
           </div>
           <div className="table-wrap print-area">
             <table className="data-table">
-              <thead><tr><th>Code</th><th>Name</th><th>Active</th><th>Month</th><th>Amount</th><th>Voucher</th></tr></thead>
+              <thead><tr><th>Code</th><th>Name</th><th>Department</th><th>Month</th><th style={{ textAlign: 'right' }}>Paid Salary</th><th style={{ textAlign: 'right' }}>Unpaid Salary (Net)</th><th>Voucher</th></tr></thead>
               <tbody>
                 {missingSalaryRows.map((r) => (
-                  <tr key={r.code}><td>{r.code}</td><td>{r.name}</td><td>{r.active}</td><td>{r.month}</td><td>{r.amount}</td><td>{r.voucher || "-"}</td></tr>
+                  <tr key={r.code}>
+                    <td>{r.code}</td><td>{r.name}</td><td>{r.department || '-'}</td><td>{r.month}</td>
+                    <td style={{ textAlign: 'right', color: r.state === 'unpaid' ? '#94a3b8' : '#166534' }}>{r.state === 'unpaid' ? '-' : fmtPkr(r.paid)}</td>
+                    <td style={{ textAlign: 'right', color: r.state === 'unpaid' ? '#b91c1c' : '#94a3b8', fontWeight: r.state === 'unpaid' ? 600 : 400 }}>
+                      {r.state !== 'unpaid' ? '-' : r.slipSaved ? fmtPkr(r.unpaid) : (
+                        <span title="Reports → Payslip se is mahine ki payslip save karein — phir net salary aayegi">
+                          <span style={{ color: '#b45309', fontWeight: 600 }}>Payslip save nahi</span>
+                          <span style={{ display: 'block', fontSize: 11, fontWeight: 400, color: '#94a3b8' }}>poori {fmtPkr(r.gross)}</span>
+                        </span>
+                      )}
+                    </td>
+                    <td>{r.voucher || '-'}</td>
+                  </tr>
                 ))}
                 {missingSalaryRows.length === 0 && (
-                  <tr><td colSpan={6} style={{ textAlign: 'center', color: '#64748b' }}>Is month ki saari salaries paid ho chuki hain</td></tr>
+                  <tr><td colSpan={7} style={{ textAlign: 'center', color: salaryStatus.error ? '#b91c1c' : '#64748b' }}>
+                    {salaryStatus.error ? salaryStatus.error
+                      : salaryStatus.future ? 'Yeh mahina abhi aaya nahi'
+                      : salaryFilter === 'unpaid' ? 'Is month ki saari salaries paid ho chuki hain'
+                      : salaryFilter === 'paid' ? 'Is month ki koi salary abhi pay nahi hui'
+                      : 'Koi employee nahi'}
+                  </td></tr>
                 )}
               </tbody>
+              {missingSalaryRows.length > 0 && (
+                <tfoot>
+                  <tr style={{ fontWeight: 700, background: '#f1f5f9' }}>
+                    <td colSpan={4}>
+                      Total: {missingSalaryTotals.count} (Paid {missingSalaryTotals.paidCount}, Unpaid {missingSalaryTotals.unpaidCount})
+                      {missingSalaryTotals.slipMissing > 0 && <span style={{ marginLeft: 10, color: '#b45309', fontWeight: 600 }}>· {missingSalaryTotals.slipMissing} ki payslip baaqi</span>}
+                    </td>
+                    <td style={{ textAlign: 'right', color: '#166534' }}>{fmtPkr(missingSalaryTotals.paid)}</td>
+                    <td style={{ textAlign: 'right', color: '#b91c1c' }}>{fmtPkr(missingSalaryTotals.unpaid)}</td>
+                    <td />
+                  </tr>
+                </tfoot>
+              )}
             </table>
           </div>
         </Card>

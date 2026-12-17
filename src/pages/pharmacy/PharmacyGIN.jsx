@@ -7,7 +7,7 @@ import SearchableSelect from '../../components/ui/SearchableSelect';
 import { useAuthStore } from '../../store/useAuthStore';
 import { confirmDialog } from '../../components/ui/ConfirmDialog';
 import { canBackDate } from '../../utils/permissions';
-import { openPrintWindow } from '../../utils/printRelay';
+import { openThermalWindow } from '../../utils/thermalDoc';
 import {
   pharmacyApi, getJson, EMPLOYEES_API, pktToday, daysBefore, fmtDate, fmtQty, fmtAmt, employeeName, patientRef,
 } from './pharmacyApi';
@@ -99,7 +99,8 @@ export default function PharmacyGIN() {
     if (badRate) { toast.error(`${gd.items.find((it) => it.id === badRate.gdItemId)?.medicineName}: enter a valid rate`); return; }
     const over = gd.items.find((it) => (Number(qty[it.id]) || 0) > left(it) + 1e-9);
     if (over) { toast.error(`${over.medicineName}: only ${fmtQty(left(over))} left on this GD`); return; }
-    const win = andPrint ? openPrintWindow() : null;
+    // Thermal parcha (owner, 2026-12-17) — window opened on the click, before the save.
+    const win = andPrint ? openThermalWindow() : null;
     setSaving(true);
     try {
       const gin = await pharmacyApi('/gin', { method: 'POST', body: { gdId: gd.id, issueDate, issuedToId, items, createdByName: userName } });

@@ -37,6 +37,26 @@ const PAY_TYPES = [
   { value: 'Discount',      label: 'Discount' },
 ];
 
+// Payment type tick boxes (owner, 2026-12-17: "cash or cc ek sath dekhna
+// hai"). Any mix of the payment types can be ticked; All ticks every one of
+// them and every one ticked is All; Discount stands alone (its amount is the
+// discount given, not money in). The filter goes to the server as one
+// string: 'ALL', 'Discount' or 'Cash,C Card'.
+const SELECTABLE_TYPES = PAY_TYPES.map((p) => p.value).filter((v) => v !== 'ALL' && v !== 'Discount');
+const payParamOf = (sel) => {
+  if (sel.includes('Discount')) return 'Discount';
+  if (SELECTABLE_TYPES.every((v) => sel.includes(v))) return 'ALL';
+  return SELECTABLE_TYPES.filter((v) => sel.includes(v)).join(',');
+};
+const payLabelOf = (param) => (param === 'ALL' ? '' : String(param).split(',').map((v) => PAY_TYPES.find((p) => p.value === v)?.label || v).join(' + '));
+// What a Patients List row adds to the dashboard — the same rule as the
+// server's revenueRowRule: panel and CC are paid later (company / bank), so
+// Received + Balance; every other type Received; Discount its discount.
+const isLaterPaidType = (pt) => ['panel', 'cc', 'c card', 'credit card'].includes(String(pt || '').trim().toLowerCase());
+const revenueAmountOf = (r, isDiscount) => (isDiscount ? Number(r.discount || 0)
+  : isLaterPaidType(r.paymentType) ? Number(r.received || 0) + Number(r.balance || 0)
+  : Number(r.received || 0));
+
 const fmtN = (n) => Number(n || 0).toLocaleString('en', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
 const fmtA = (n) => Number(n || 0).toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -94,8 +114,8 @@ function DailyStatementModal({ date, payType, onClose, onDeptClick }) {
   useModalKeys({ active: true, onEsc: onClose });
 
   useEffect(() => {
-    // Same Cash / Panel / … radio as the calendar, so the popup's totals
-    // equal the cell that was double-clicked.
+    // Same payment type ticks as the calendar (e.g. "Cash,C Card"), so the
+    // popup's totals equal the cell that was double-clicked.
     const q = new URLSearchParams({ date, ...(payType !== 'ALL' ? { paymentType: payType } : {}) });
     fetch(`${API}/inquiries/daily-department-statement?${q}`)
       .then(r => r.json())
@@ -108,7 +128,7 @@ function DailyStatementModal({ date, payType, onClose, onDeptClick }) {
     <div className="rd-stmt-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="rd-stmt-modal" role="dialog" aria-modal="true" onClick={e => e.stopPropagation()}>
         <div className="rd-stmt-hdr">
-          <span>Statement for the Date of {fmtStmtDate(date)}{payType !== 'ALL' ? ` — ${PAY_TYPES.find(p => p.value === payType)?.label || payType}` : ''}</span>
+          <span>Statement for the Date of {fmtStmtDate(date)}{payType !== 'ALL' ? ` — ${payLabelOf(payType)}` : ''}</span>
           <button className="rd-stmt-close" onClick={onClose} aria-label="Close" title="Close">✕</button>
         </div>
         <div className="rd-stmt-body">
@@ -178,7 +198,16 @@ export default function RevenueDashboard() {
   const [subDept,    setSubDept]    = useState('ALL');
   const [consultant, setConsultant] = useState('ALL');
   // Opens on Cash (owner's decision 2026-10-20); All is one click away.
-  const [payType,    setPayType]    = useState('Cash');
+  // paySel = the ticked boxes; payType = the filter string sent everywhere.
+  const [paySel,     setPaySel]     = useState(['Cash']);
+  const payType = payParamOf(paySel);
+  const togglePay = (v) => setPaySel((sel) => {
+    if (v === 'ALL') return [...SELECTABLE_TYPES];
+    if (v === 'Discount') return sel.includes('Discount') ? [...SELECTABLE_TYPES] : ['Discount'];
+    const base = sel.includes('Discount') ? [] : sel;
+    const next = base.includes(v) ? base.filter((x) => x !== v) : [...base, v];
+    return next.length ? next : [...SELECTABLE_TYPES];   // nothing left ticked → All
+  });
   const [chartType,  setChartType]  = useState('bar');
 
   const [departments,  setDepartments]  = useState([]);
@@ -217,15 +246,13 @@ export default function RevenueDashboard() {
         // CC its spellings…) — the same filter the day popup and the
         // Department wise Patients report use, so all three agree.
         const params = new URLSearchParams({ fromDate, toDate, fromTime: '08:00:00', toTime: '07:59:59' });
-        // Panel: amount = Received + Bal. (the company pays the balance);
-        // Discount: every row with a discount, amount = Dis. — the same rule
-        // as the server's revenueRowRule (owner, 2026-11-17).
+        // Each row by its own type: Panel / CC = Received + Bal. (paid later
+        // by the company / bank), others Received; Discount: every row with a
+        // discount, amount = Dis. — the same rule as the server's
+        // revenueRowRule (owner, 2026-11-17; CC + ticks 2026-12-17).
         const isDiscount = payType === 'Discount';
-        const isPanel = payType === 'Panel';
         if (payType !== 'ALL' && !isDiscount) params.set('paymentTypes', payType);
-        const amountOf = (r) => (isDiscount ? Number(r.discount || 0)
-          : isPanel ? Number(r.received || 0) + Number(r.balance || 0)
-          : Number(r.received || 0));
+        const amountOf = (r) => revenueAmountOf(r, isDiscount);
 
         const res  = await fetch(`${API}/patient-visits?${params}`);
         const json = await res.json();
@@ -604,13 +631,18 @@ export default function RevenueDashboard() {
             />
           </div>
 
-          <div className="rd-radio-grid">
-            {PAY_TYPES.map(pt => (
-              <label key={pt.value} className={`rd-radio-item ${payType === pt.value ? 'rd-radio-item--active' : ''}`}>
-                <input type="radio" name="payType" value={pt.value} checked={payType === pt.value} onChange={() => setPayType(pt.value)}/>
-                {pt.label}
-              </label>
-            ))}
+          <div className="rd-radio-grid" role="group" aria-label="Payment type">
+            {PAY_TYPES.map(pt => {
+              const on = pt.value === 'ALL' ? payType === 'ALL'
+                : pt.value === 'Discount' ? payType === 'Discount'
+                : payType !== 'Discount' && paySel.includes(pt.value);
+              return (
+                <label key={pt.value} className={`rd-radio-item ${on ? 'rd-radio-item--active' : ''}`}>
+                  <input type="checkbox" value={pt.value} checked={on} onChange={() => togglePay(pt.value)}/>
+                  {pt.label}
+                </label>
+              );
+            })}
           </div>
 
           <div className="rd-chart-header">

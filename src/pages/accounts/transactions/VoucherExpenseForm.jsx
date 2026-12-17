@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams, useLocation, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Plus, Trash2, ChevronRight, Printer, Pencil, Lock } from 'lucide-react';
+import { ArrowLeft, Plus, Trash2, ChevronRight, Printer, Pencil, Lock, Binoculars } from 'lucide-react';
 import { useAccountsStore } from '../../../store/useAccountsStore';
 import { useAuthStore } from '../../../store/useAuthStore';
 import toast from 'react-hot-toast';
@@ -9,6 +9,7 @@ import SearchableSelect from '../../../components/ui/SearchableSelect';
 import { confirmDialog } from '../../../components/ui/ConfirmDialog';
 import { openPrintWindow } from '../../../utils/printRelay';
 import VoucherSearch from '../../../components/accounts/VoucherSearch';
+import AdmissionSearchModal from '../../../components/clinic/AdmissionSearchModal';
 import { fetchExpenseVoucher } from '../../../components/accounts/voucherSearchApi';
 import './VoucherExpenseForm.scss';
 import { API_BASE_URL } from '../../../config';
@@ -482,8 +483,11 @@ function VoucherExpenseFormInner() {
   const [pendingFeesModal, setPendingFeesModal] = useState(null); // { doctorName, doctorId, fees: [...] | null }
   const [pendingFeesLoading, setPendingFeesLoading] = useState(false);
   const [checkedFees, setCheckedFees] = useState({});
-  const [pfDateFrom, setPfDateFrom] = useState('');
-  const [pfDateTo, setPfDateTo] = useState('');
+  // IPD Consultant Fee popup filter: Admission # range, not dates (owner,
+  // 2026-12-17). pfPicker = which box the binocular picker fills.
+  const [pfAdmFrom, setPfAdmFrom] = useState('');
+  const [pfAdmTo, setPfAdmTo] = useState('');
+  const [pfPicker, setPfPicker] = useState(null);
   const [linkedPayees, setLinkedPayees] = useState([]);
   const [linkedHeadName, setLinkedHeadName] = useState('');
   const [linkedHeadType, setLinkedHeadType] = useState('');
@@ -1223,7 +1227,9 @@ function VoucherExpenseFormInner() {
     setEntry((f) => ({ ...f, payeeName: payee.name }));
     setPayeeSearch(payee.name);
     setCheckedVisits({});
-    setConsultantModal({ doctorName: payee.name, visits: null });
+    // adminExpense: the "ADMINSTRATIVE EXP" payee — same popup, but it lists
+    // every slip's unpaid Administrative Expense (migration 109).
+    setConsultantModal({ doctorName: payee.name, visits: null, adminExpense: Boolean(payee.adminExpense) });
     setConsultantLoading(true);
     try {
       const q = new URLSearchParams({ doctorName: payee.name });
@@ -1267,6 +1273,20 @@ function VoucherExpenseFormInner() {
   // IPD Consultant Fee — same date-filtered-checklist UX as the Patient
   // Visits consultant modal above, sourced from that doctor's own unpaid
   // Final Bill Const Fee rows instead (see getPendingConsultantFees).
+  // Admission From / To as typed (numbers only; either may be blank).
+  const pendingFeesQuery = (doctorId) => {
+    const q = new URLSearchParams({ doctorId, entityType });
+    if (pfAdmFrom.trim()) q.set('admFrom', pfAdmFrom.trim());
+    if (pfAdmTo.trim())   q.set('admTo', pfAdmTo.trim());
+    return q;
+  };
+  const admRangeError = () => {
+    const f = pfAdmFrom.trim(), t = pfAdmTo.trim();
+    if ((f && !/^\d+$/.test(f)) || (t && !/^\d+$/.test(t))) return 'Admission # mein sirf number likhein';
+    if (f && t && Number(f) > Number(t)) return 'Admission From, Admission To se chhota hona chahiye';
+    return '';
+  };
+
   const openPendingFeesModal = async (payee) => {
     setEntry((f) => ({ ...f, payeeName: payee.name }));
     setPayeeSearch(payee.name);
@@ -1274,11 +1294,9 @@ function VoucherExpenseFormInner() {
     setPendingFeesModal({ doctorName: payee.name, doctorId: payee.id, fees: null });
     setPendingFeesLoading(true);
     try {
-      const q = new URLSearchParams({ doctorId: payee.id, entityType });
-      if (pfDateFrom) q.set('fromDate', pfDateFrom);
-      if (pfDateTo)   q.set('toDate', pfDateTo);
-      const r = await fetch(`${API}/linked/pending-consultant-fees?${q}`);
+      const r = await fetch(`${API}/linked/pending-consultant-fees?${pendingFeesQuery(payee.id)}`);
       const j = await r.json();
+      if (!r.ok) toast.error(j?.message || 'Pending fees load nahi hui');
       setPendingFeesModal((prev) => ({ ...prev, fees: feesByAdmissionNo(j?.data) }));
     } catch {
       setPendingFeesModal((prev) => ({ ...prev, fees: [] }));
@@ -1289,13 +1307,13 @@ function VoucherExpenseFormInner() {
 
   const fetchPendingFees = async () => {
     if (!pendingFeesModal) return;
+    const bad = admRangeError();
+    if (bad) { toast.error(bad); return; }
     setPendingFeesLoading(true);
     try {
-      const q = new URLSearchParams({ doctorId: pendingFeesModal.doctorId, entityType });
-      if (pfDateFrom) q.set('fromDate', pfDateFrom);
-      if (pfDateTo)   q.set('toDate', pfDateTo);
-      const r = await fetch(`${API}/linked/pending-consultant-fees?${q}`);
+      const r = await fetch(`${API}/linked/pending-consultant-fees?${pendingFeesQuery(pendingFeesModal.doctorId)}`);
       const j = await r.json();
+      if (!r.ok) { toast.error(j?.message || 'Pending fees load nahi hui'); return; }
       setPendingFeesModal((prev) => ({ ...prev, fees: feesByAdmissionNo(j?.data) }));
       setCheckedFees({});
     } catch {
@@ -2590,10 +2608,14 @@ function VoucherExpenseFormInner() {
       {/* ── Consultant Visits Modal ── */}
       {consultantModal && (
         <div className="ve-sal-modal__backdrop" onClick={() => setConsultantModal(null)}>
-          <div className="ve-grn-modal" style={{ maxWidth: 720 }} onClick={(e) => e.stopPropagation()}>
+          <div className="ve-grn-modal" style={{ maxWidth: consultantModal.adminExpense ? 860 : 720 }} onClick={(e) => e.stopPropagation()}>
             <div className="ve-sal-modal__header">
               <div>
-                <div className="ve-sal-modal__title">Patient Visits — {entityType === 'corporate' ? 'Panel slips' : 'Cash GL slips'}</div>
+                <div className="ve-sal-modal__title">
+                  {consultantModal.adminExpense
+                    ? 'Administrative Expense — Cash GL slips'
+                    : `Patient Visits — ${entityType === 'corporate' ? 'Panel slips' : 'Cash GL slips'}`}
+                </div>
                 <div className="ve-sal-modal__sub">{consultantModal.doctorName}</div>
               </div>
               <button className="ve-sal-modal__close" onClick={() => setConsultantModal(null)}>✕</button>
@@ -2617,7 +2639,13 @@ function VoucherExpenseFormInner() {
             {consultantLoading ? (
               <div className="ve-sal-modal__loading">Loading visits…</div>
             ) : !consultantModal.visits?.length ? (
-              <div className="ve-sal-modal__no-data">No patient visits found.</div>
+              <div className="ve-sal-modal__no-data">
+                {consultantModal.adminExpense
+                  ? (entityType === 'corporate'
+                    ? 'Administrative Expense sirf Cash GL se pay hota hai.'
+                    : 'Koi slip baaqi nahi — sab ka Administrative Expense pay ho chuka hai (ya Draft mein hai).')
+                  : 'No patient visits found.'}
+              </div>
             ) : (
               <>
                 <div className="ve-grn-modal__table-wrap">
@@ -2634,10 +2662,11 @@ function VoucherExpenseFormInner() {
                             checked={consultantModal.visits.length > 0 && consultantModal.visits.every((v) => checkedVisits[v.id])}
                           />
                         </th>
-                        <th>S.No</th>
+                        <th>{consultantModal.adminExpense ? 'Slip #' : 'S.No'}</th>
                         <th>Date</th>
                         <th>Patient Name</th>
-                        <th>Sub Dept</th>
+                        <th>{consultantModal.adminExpense ? 'Department' : 'Sub Dept'}</th>
+                        {consultantModal.adminExpense && <th>Doctor</th>}
                         <th>Type</th>
                         <th>Amount</th>
                       </tr>
@@ -2653,6 +2682,7 @@ function VoucherExpenseFormInner() {
                           <td>{v.visitDate ? new Date(v.visitDate).toLocaleDateString('en-PK', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}</td>
                           <td>{v.patientName}</td>
                           <td>{v.subDepartment || '—'}</td>
+                          {consultantModal.adminExpense && <td>{v.doctorName || '—'}</td>}
                           <td>{v.paymentType || '—'}</td>
                           <td className="ve-grn-modal__amount">
                             PKR {Number(v.payableAmount ?? v.received ?? 0).toLocaleString()}
@@ -2669,7 +2699,10 @@ function VoucherExpenseFormInner() {
                 </div>
                 <div className="ve-grn-modal__footer">
                   <div className="ve-grn-modal__total">
-                    <span>Selected Total</span>
+                    <span>
+                      Selected Total
+                      {consultantModal.adminExpense && ` (${consultantModal.visits.filter((v) => checkedVisits[v.id]).length} of ${consultantModal.visits.length} slips)`}
+                    </span>
                     <span className="ve-grn-modal__total-val">PKR {cvCheckedTotal.toLocaleString()}</span>
                   </div>
                   <div className="ve-grn-modal__actions">
@@ -2682,7 +2715,8 @@ function VoucherExpenseFormInner() {
                         // entirely, so the backend never received a valid id and that
                         // visit's isPaid flag never flipped. Legacy (plain numeric) IDs
                         // still convert normally.
-                        const ids = Object.keys(checkedVisits).filter((k) => checkedVisits[k]).map((k) => (k.startsWith('opd-') || k.startsWith('ant-')) ? k : Number(k));
+                        // "adm-<slip id>" = a slip's Administrative Expense (109).
+                        const ids = Object.keys(checkedVisits).filter((k) => checkedVisits[k]).map((k) => (k.startsWith('opd-') || k.startsWith('ant-') || k.startsWith('adm-')) ? k : Number(k));
                         setEntry((f) => ({ ...f, amount: String(Math.round(cvCheckedTotal)), visitIds: ids, amountLocked: true }));
                         setConsultantModal(null);
                       }}
@@ -2698,10 +2732,10 @@ function VoucherExpenseFormInner() {
       )}
 
       {/* ── IPD Consultant Fee Modal — pending Final Bill Const Fee rows,
-          date-filterable, multi-select summed into Amount ── */}
+          filtered by Admission # range, multi-select summed into Amount ── */}
       {pendingFeesModal && (
         <div className="ve-sal-modal__backdrop" onClick={() => setPendingFeesModal(null)}>
-          <div className="ve-grn-modal" style={{ maxWidth: 720 }} onClick={(e) => e.stopPropagation()}>
+          <div className="ve-grn-modal" style={{ maxWidth: 860 }} onClick={(e) => e.stopPropagation()}>
             <div className="ve-sal-modal__header">
               <div>
                 <div className="ve-sal-modal__title">Pending Consultant Fees</div>
@@ -2710,15 +2744,32 @@ function VoucherExpenseFormInner() {
               <button className="ve-sal-modal__close" onClick={() => setPendingFeesModal(null)}>✕</button>
             </div>
 
-            {/* Date filter */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', padding: '0.6rem 1rem', borderBottom: '1px solid #e2e8f0', background: '#f8fafc' }}>
-              <span style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 600 }}>Date</span>
-              <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>From</span>
-              <input type="date" value={pfDateFrom} onChange={(e) => setPfDateFrom(e.target.value)}
-                style={{ padding: '0.28rem 0.5rem', border: '1px solid #cbd5e1', borderRadius: 4, fontSize: '0.78rem' }} />
-              <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>To</span>
-              <input type="date" value={pfDateTo} onChange={(e) => setPfDateTo(e.target.value)}
-                style={{ padding: '0.28rem 0.5rem', border: '1px solid #cbd5e1', borderRadius: 4, fontSize: '0.78rem' }} />
+            {/* Admission # range (owner, 2026-12-17) — type it or pick it with the binocular */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', padding: '0.6rem 1rem', borderBottom: '1px solid #e2e8f0', background: '#f8fafc', flexWrap: 'wrap' }}>
+              {[['from', 'Admission From', pfAdmFrom, setPfAdmFrom], ['to', 'Admission To', pfAdmTo, setPfAdmTo]].map(([key, label, val, setVal]) => (
+                <div key={key} style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <span style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 600 }}>{label}</span>
+                  <input
+                    className={`ve-pf-adm-${key}`}
+                    inputMode="numeric"
+                    placeholder="Admission #"
+                    value={val}
+                    onChange={(e) => setVal(e.target.value.replace(/\D/g, ''))}
+                    onKeyDown={(e) => { if (e.key === 'Enter') fetchPendingFees(); }}
+                    style={{ width: 110, padding: '0.28rem 0.5rem', border: '1px solid #cbd5e1', borderRadius: 4, fontSize: '0.78rem' }}
+                  />
+                  <button
+                    type="button"
+                    className={`ve-pf-pick-${key}`}
+                    title={`${label} — admission dhoond kar chunein`}
+                    aria-label={`${label} — admission dhoondein`}
+                    onClick={() => setPfPicker(key)}
+                    style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 30, height: 28, border: '1px solid #cbd5e1', borderRadius: 4, background: '#fff', color: '#334155', cursor: 'pointer' }}
+                  >
+                    <Binoculars size={15} />
+                  </button>
+                </div>
+              ))}
               <button onClick={fetchPendingFees} disabled={pendingFeesLoading}
                 style={{ padding: '0.28rem 0.75rem', background: '#334155', color: '#fff', border: 'none', borderRadius: 4, fontSize: '0.75rem', cursor: 'pointer' }}>
                 {pendingFeesLoading ? 'Loading…' : 'Search'}
@@ -2800,6 +2851,20 @@ function VoucherExpenseFormInner() {
             )}
           </div>
         </div>
+      )}
+
+      {/* Binocular for Admission From / To — the shared admission picker,
+          drawn after the fee popup so it sits on top of it. */}
+      {pendingFeesModal && pfPicker && (
+        <AdmissionSearchModal
+          title={pfPicker === 'from' ? 'Admission From' : 'Admission To'}
+          onClose={() => setPfPicker(null)}
+          onSelect={(a) => {
+            const no = String(a?.admissionNo || '').trim();
+            if (pfPicker === 'from') setPfAdmFrom(no); else setPfAdmTo(no);
+            setPfPicker(null);
+          }}
+        />
       )}
 
       {/* ── Salary Modal ── */}

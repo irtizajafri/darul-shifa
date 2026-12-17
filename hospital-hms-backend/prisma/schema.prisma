@@ -972,6 +972,9 @@ model ClinicDoctor {
   // Admin expense only on slips of these departments (migration 094);
   // empty = every department.
   adminExpenseDepartments      String[] @default([])
+  // The doctor-master row "ADMINSTRATIVE EXP" (migration 109): not a real
+  // doctor — in Voucher Expense its popup lists the unpaid admin charges.
+  adminExpensePayee            Boolean  @default(false)
   // Flat Antenatal registration fee for this doctor — quick-set from the
   // doctor list (Doctor Parameters), auto-filled into Antenatal.jsx's
   // registration amount when this doctor is picked as "Under Treatment".
@@ -1087,6 +1090,12 @@ model ClinicOpdVisit {
   refundedAt      DateTime?
   refundedBy      String?
   adjustedAt      DateTime?
+  // Administrative Expense on this slip (migration 109): the amount charged
+  // (NULL = none) and, once a Cash GL voucher line pays it, when and which
+  // line (AccVoucherExpenseEntry.id, SET NULL on delete).
+  adminExpenseAmount  Float?
+  adminExpensePaidAt  DateTime?
+  adminExpenseEntryId Int?
   createdAt       DateTime               @default(now())
   updatedAt       DateTime               @updatedAt
   doctors         ClinicOpdVisitDoctor[]

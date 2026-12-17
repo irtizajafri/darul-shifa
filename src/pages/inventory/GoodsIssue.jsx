@@ -14,6 +14,7 @@ import { useInventoryStore } from '../../store/useInventoryStore';
 import { exportRowsToExcel, exportRowsToPdf } from '../../utils/exportInventoryReports';
 import { printGINDocument, printAllGINs, printGDDocument } from '../../utils/printPO';
 import { openPrintWindow } from '../../utils/printRelay';
+import { openThermalWindow } from '../../utils/thermalDoc';
 import { useAuthStore } from '../../store/useAuthStore';
 import { hasPermission, canBackDate } from '../../utils/permissions';
 import { useEmployeeStore } from '../../store/useEmployeeStore';
@@ -435,8 +436,9 @@ export default function GoodsIssue() {
     if (badQty) { toast.error(`Enter quantity for: ${badQty.itemName}`); return; }
     if (gdAdmissionEnabled && !gdAdmissionNumber.trim()) { toast.error('Please enter admission number'); return; }
     if (gdSlipEnabled && !gdSlipNo.trim()) { toast.error('Panel Slip # likhein ya chunein'); return; }
-    // Print window opened on the click, before the save (popup blockers).
-    const printWin = andPrint ? openPrintWindow() : null;
+    // Print window opened on the click, before the save (popup blockers) —
+    // the GD is a thermal parcha (owner, 2026-12-17).
+    const printWin = andPrint ? openThermalWindow() : null;
     if (gdAdmissionEnabled) {
       const no = gdAdmissionNumber.trim();
       const card = gdAdmCard.no === no && gdAdmCard.card ? gdAdmCard.card : await fetchAdmissionCard(no);

@@ -787,7 +787,31 @@ const ipdConsultantFeeOf = (r) => (r.doctorFee !== null && r.doctorFee !== undef
   ? Number(r.doctorFee) || 0
   : Number(r.amount) || 0);
 
-async function getPendingConsultantFees(doctorId, fromDate, toDate, entityType) {
+// Admission # range for the IPD Consultant Fee popup (owner, 2026-12-17:
+// "admission from / admission to" instead of dates). Numbers are compared as
+// numbers (text would put "9" after "28910"); both ends included; either end
+// may be blank. Returns null when neither is given.
+function admissionRangeOf(admFrom, admTo) {
+  const clean = (v) => String(v ?? '').trim();
+  const from = clean(admFrom), to = clean(admTo);
+  if (!from && !to) return null;
+  for (const v of [from, to]) {
+    if (v && !/^\d+$/.test(v)) throw Object.assign(new Error('Admission # mein sirf number likhein'), { status: 400 });
+  }
+  const lo = from ? Number(from) : null, hi = to ? Number(to) : null;
+  if (lo != null && hi != null && lo > hi) throw Object.assign(new Error('Admission From, Admission To se chhota hona chahiye'), { status: 400 });
+  return { lo, hi };
+}
+const inAdmissionRange = (admissionNo, range) => {
+  if (!range) return true;
+  const s = String(admissionNo ?? '').trim();
+  if (!/^\d+$/.test(s)) return false;
+  const n = Number(s);
+  return (range.lo == null || n >= range.lo) && (range.hi == null || n <= range.hi);
+};
+
+async function getPendingConsultantFees(doctorId, fromDate, toDate, entityType, { admFrom, admTo } = {}) {
+  const admRange = admissionRangeOf(admFrom, admTo);
   const docId = Number(doctorId);
   const dateRange = {};
   if (fromDate) dateRange.gte = new Date(`${fromDate}T00:00:00`);
@@ -801,7 +825,7 @@ async function getPendingConsultantFees(doctorId, fromDate, toDate, entityType) 
   const dbiWhere = { doctorId: docId, isPaid: false, ...(draftRes.dbiIds.length ? { id: { notIn: draftRes.dbiIds } } : {}) };
   if (fromDate || toDate) dbiWhere.createdAt = dateRange;
   if (patientCategoryWhere) dbiWhere.admission = { patientCategory: patientCategoryWhere };
-  const dbiRows = await prisma.clinicDischargeBillItem.findMany({
+  const dbiRows = (await prisma.clinicDischargeBillItem.findMany({
     where: dbiWhere,
     orderBy: { createdAt: 'desc' },
     include: {
@@ -812,7 +836,7 @@ async function getPendingConsultantFees(doctorId, fromDate, toDate, entityType) 
         },
       },
     },
-  });
+  })).filter((r) => inAdmissionRange(r.admission?.admissionNo, admRange));
 
   // subDeptId has no declared Prisma relation on this model (loose FK,
   // matches an existing ClinicSubDepartment.id) — resolved with a small
@@ -1177,10 +1201,12 @@ async function getPayeeEntriesBySubAccount(subAccountId, entityType) {
     const checkedNames = checkedEntries.map((e) => e.name);
     const rows = await prisma.clinicDoctor.findMany({
       where: { status: 'active' },
-      select: { id: true, name: true, code: true },
+      select: { id: true, name: true, code: true, adminExpensePayee: true },
       orderBy: { name: 'asc' },
     });
-    const allDoctors = rows.map((d) => ({ id: d.id, name: d.name, code: d.code }));
+    // adminExpense: the "ADMINSTRATIVE EXP" payee — its popup lists the
+    // slips' admin charges instead of visits (109).
+    const allDoctors = rows.map((d) => ({ id: d.id, name: d.name, code: d.code, ...(d.adminExpensePayee ? { adminExpense: true } : {}) }));
     // Every active doctor is offered, like vendors above (owner, 2026-12-02).
     // The old list kept only doctors with an unpaid PatientVisit, but the
     // popup (getConsultantVisits) also pays today's OPD (ClinicOpdVisitDoctor)
@@ -1634,6 +1660,10 @@ async function moveDraftExpense(id, entityType) {
   if (draft.clinicRefundKind) throw Object.assign(new Error('Refund / Cancel Slip draft move nahi ho sakti'), { status: 400 });
   if (draft.entityType === entityType) throw Object.assign(new Error(`Draft pehle se ${BOOK_LABEL[entityType]} mein hai`), { status: 400 });
 
+  // Administrative Expense is paid from Cash GL only (109).
+  if (entityType === 'corporate' && splitVisitIds(draft.visitIds).adm.length) {
+    throw Object.assign(new Error('Administrative Expense ki draft Corporate mein nahi bheji ja sakti — yeh Cash GL se pay hota hai'), { status: 400 });
+  }
   const mapped = await mapDraftAccountsToBook(draft, entityType);
   await assertDraftLinksFitBook({ grnIds: draft.grnPayments.map((g) => g.grnId), consultantFeeItemIds: draft.consultantFeeItemIds }, entityType);
 
@@ -1752,10 +1782,12 @@ async function flashDraftsToVouchers(date, entityType = 'non-corporate') {
       const v = splitVisitIds(e.visitIds);
       const salary = e.salaryEmpCode && e.salaryMonth && e.salaryYear
         ? { empCode: String(e.salaryEmpCode), month: String(e.salaryMonth), year: String(e.salaryYear) } : null;
-      if (v.old.length || v.opd.length || v.ant.length || salary) {
+      // Admin charges held by this draft are paid by its posted line (109).
+      await markAdminExpensePaid(v.adm, voucher.entries[i].id);
+      if (v.old.length || v.opd.length || v.ant.length || v.adm.length || salary) {
         await prisma.accVoucherExpenseEntry.update({
           where: { id: voucher.entries[i].id },
-          data: { paidRefs: { visitIds: v.old, opdDoctorIds: v.opd, antenatalIds: v.ant, utilityBillIds: [], salary } },
+          data: { paidRefs: { visitIds: v.old, opdDoctorIds: v.opd, antenatalIds: v.ant, adminExpenseVisitIds: v.adm, utilityBillIds: [], salary } },
         });
       }
     }
@@ -1823,16 +1855,36 @@ async function generateVoucherNo(entityType, voucherDate) {
 // expense vouchers. Lists then simply hide whatever is paid or reserved.
 
 // Visit ids: plain number = PatientVisit (legacy), "opd-<id>" =
-// ClinicOpdVisitDoctor, "ant-<id>" = ClinicAntenatal registration.
+// ClinicOpdVisitDoctor, "ant-<id>" = ClinicAntenatal registration,
+// "adm-<id>" = the Administrative Expense of ClinicOpdVisit <id> (109).
 const splitVisitIds = (ids) => {
   const arr = Array.isArray(ids) ? ids : [];
   const tagged = (prefix) => arr.filter((id) => String(id).startsWith(prefix)).map((id) => Number(String(id).slice(prefix.length))).filter(Boolean);
   return {
-    old: arr.filter((id) => !String(id).startsWith('opd-') && !String(id).startsWith('ant-')).map(Number).filter(Boolean),
+    old: arr.filter((id) => !/^(opd|ant|adm)-/.test(String(id))).map(Number).filter(Boolean),
     opd: tagged('opd-'),
     ant: tagged('ant-'),
+    adm: tagged('adm-'),
   };
 };
+
+// Administrative Expense (migration 109): marks / clears "paid" on the slips
+// a voucher line paid. Only an unpaid slip is marked, and only the line that
+// paid it clears it.
+async function markAdminExpensePaid(visitIds, entryId) {
+  if (!visitIds.length) return;
+  await prisma.clinicOpdVisit.updateMany({
+    where: { id: { in: visitIds }, adminExpensePaidAt: null },
+    data: { adminExpensePaidAt: new Date(), adminExpenseEntryId: entryId },
+  });
+}
+async function clearAdminExpensePaid(visitIds, entryId) {
+  if (!visitIds.length) return;
+  await prisma.clinicOpdVisit.updateMany({
+    where: { id: { in: visitIds }, OR: [{ adminExpenseEntryId: entryId }, { adminExpenseEntryId: null }] },
+    data: { adminExpensePaidAt: null, adminExpenseEntryId: null },
+  });
+}
 const splitFeeIds = (ids) => {
   const arr = Array.isArray(ids) ? ids : [];
   return {
@@ -1847,13 +1899,14 @@ async function getPendingDraftReservations() {
     where: { status: 'pending' },
     select: { visitIds: true, consultantFeeItemIds: true, salaryEmpCode: true, salaryMonth: true, salaryYear: true, grnPayments: { select: { grnId: true } } },
   });
-  const res = { grnIds: [], visitIds: [], opdDoctorIds: [], antenatalIds: [], dbiIds: [], salaryKeys: [] };
+  const res = { grnIds: [], visitIds: [], opdDoctorIds: [], antenatalIds: [], adminVisitIds: [], dbiIds: [], salaryKeys: [] };
   for (const d of drafts) {
     res.grnIds.push(...d.grnPayments.map((g) => g.grnId));
     const v = splitVisitIds(d.visitIds);
     res.visitIds.push(...v.old);
     res.opdDoctorIds.push(...v.opd);
     res.antenatalIds.push(...v.ant);
+    res.adminVisitIds.push(...v.adm);
     const f = splitFeeIds(d.consultantFeeItemIds);
     res.dbiIds.push(...f.dbi);
     res.opdDoctorIds.push(...f.opdv);
@@ -1960,7 +2013,11 @@ async function assertWholeDeliveries(grnIds) {
 // same split getConsultantVisits() offers. A Corporate voucher used to take
 // cash slips (paid from the wrong book, then gone from Cash GL's list).
 // No book given (an internal caller) → not checked.
-async function assertVisitsInBook({ opdDoc, oldVisit, antIds }, entityType) {
+async function assertVisitsInBook({ opdDoc, oldVisit, antIds, admIds = [] }, entityType) {
+  // Administrative Expense is a Cash GL payment only (109).
+  if (admIds.length && entityType === 'corporate') {
+    throw Object.assign(new Error('Administrative Expense sirf Cash GL book se pay hota hai, Corporate se nahi'), { status: 400 });
+  }
   if (entityType !== 'corporate' && entityType !== 'non-corporate') return;
   if (!opdDoc.length && !oldVisit.length && !antIds.length) return;
   const panelBook = entityType === 'corporate';
@@ -1982,8 +2039,27 @@ async function assertVisitsInBook({ opdDoc, oldVisit, antIds }, entityType) {
     : `Yeh panel slips hain — Corporate book se pay karein, Cash GL se nahi: ${list}`), { status: 400 });
 }
 
+// Administrative Expense slips (109): each must still be payable — carry an
+// admin charge, not yet paid, an active non-panel slip with no Slip Refund.
+// The same rules getAdminExpenseSlips() lists by.
+async function assertAdminExpensePayable(admIds) {
+  if (!admIds.length) return;
+  const rows = await prisma.clinicOpdVisit.findMany({
+    where: { id: { in: admIds } },
+    select: { id: true, serialNo: true, status: true, paymentType: true, refundedAt: true, adminExpenseAmount: true, adminExpensePaidAt: true },
+  });
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const missing = admIds.filter((id) => !byId.has(id));
+  if (missing.length) throw Object.assign(new Error('Administrative Expense: kuch slips nahi mili — popup dobara khol kar select karein'), { status: 400 });
+  const paid = rows.filter((r) => r.adminExpensePaidAt);
+  if (paid.length) throw payErr(`In slips ka Administrative Expense pehle hi pay ho chuka hai: ${paid.map((r) => r.serialNo).slice(0, 10).join(', ')}`);
+  const bad = rows.filter((r) => !(Number(r.adminExpenseAmount) >= 1) || r.status !== 'active'
+    || String(r.paymentType || '').trim().toLowerCase() === 'panel' || r.refundedAt);
+  if (bad.length) throw Object.assign(new Error(`In slips ka Administrative Expense pay nahi ho sakta (cancel / refund / panel, ya admin charge nahi): ${bad.map((r) => r.serialNo).slice(0, 10).join(', ')}`), { status: 400 });
+}
+
 async function assertEntriesPayable(entries, { ignoreDrafts = false, entityType } = {}) {
-  const grnIds = [], oldVisit = [], opdDoc = [], antIds = [], dbi = [], utilIds = [], salary = [], maintIds = [];
+  const grnIds = [], oldVisit = [], opdDoc = [], antIds = [], admIds = [], dbi = [], utilIds = [], salary = [], maintIds = [];
   for (const e of entries) {
     const amt = Number(e.amount);
     // Minus amounts are allowed on lines that pay nothing (refund /
@@ -2000,15 +2076,16 @@ async function assertEntriesPayable(entries, { ignoreDrafts = false, entityType 
       || (e.salaryEmpCode && e.salaryMonth && e.salaryYear);
     if (paysSomething && !(amt > 0)) throw Object.assign(new Error('Har line ki amount 0 se zyada honi chahiye'), { status: 400 });
     grnIds.push(...(Array.isArray(e.grnIds) ? e.grnIds.map(Number).filter(Boolean) : []));
-    const v = splitVisitIds(e.visitIds); oldVisit.push(...v.old); opdDoc.push(...v.opd); antIds.push(...v.ant);
+    const v = splitVisitIds(e.visitIds); oldVisit.push(...v.old); opdDoc.push(...v.opd); antIds.push(...v.ant); admIds.push(...v.adm);
     const f = splitFeeIds(e.consultantFeeItemIds); dbi.push(...f.dbi); opdDoc.push(...f.opdv);
     utilIds.push(...(Array.isArray(e.utilityBillIds) ? e.utilityBillIds.map(Number).filter(Boolean) : []));
     maintIds.push(...(Array.isArray(e.maintenanceIds) ? e.maintenanceIds.map(Number).filter(Boolean) : []));
     if (e.salaryEmpCode && e.salaryMonth && e.salaryYear) salary.push({ empCode: String(e.salaryEmpCode), salaryMonth: String(e.salaryMonth), salaryYear: String(e.salaryYear) });
   }
   const dup = (arr) => arr.find((x, i) => arr.indexOf(x) !== i);
-  if (dup(grnIds) || dup(oldVisit) || dup(opdDoc) || dup(antIds) || dup(dbi) || dup(utilIds) || dup(maintIds)) throw payErr('Ek hi cheez is voucher mein do dafa daali gayi hai');
-  await assertVisitsInBook({ opdDoc, oldVisit, antIds }, entityType);
+  if (dup(grnIds) || dup(oldVisit) || dup(opdDoc) || dup(antIds) || dup(admIds) || dup(dbi) || dup(utilIds) || dup(maintIds)) throw payErr('Ek hi cheez is voucher mein do dafa daali gayi hai');
+  await assertVisitsInBook({ opdDoc, oldVisit, antIds, admIds }, entityType);
+  await assertAdminExpensePayable(admIds);
 
   const [paidGrns, paidVisits, paidOpd, paidAnt, paidDbi, paidUtil, paidSalary, paidMaint] = await Promise.all([
     grnIds.length ? prisma.inventoryGRN.findMany({ where: { id: { in: grnIds }, isPaid: true }, select: { code: true } }) : [],
@@ -2035,6 +2112,7 @@ async function assertEntriesPayable(entries, { ignoreDrafts = false, entityType 
     const r = await getPendingDraftReservations();
     const inDraft = grnIds.some((x) => r.grnIds.includes(x)) || oldVisit.some((x) => r.visitIds.includes(x))
       || opdDoc.some((x) => r.opdDoctorIds.includes(x)) || antIds.some((x) => r.antenatalIds.includes(x)) || dbi.some((x) => r.dbiIds.includes(x))
+      || admIds.some((x) => r.adminVisitIds.includes(x))
       || salary.some((x) => r.salaryKeys.includes(`${x.empCode}|${x.salaryMonth}|${x.salaryYear}`));
     if (inDraft) throw payErr('Is payment ka Draft pehle se bana hua hai (abhi post nahi hua) — dobara pay nahi ho sakta');
   }
@@ -2054,6 +2132,7 @@ async function markEntriesPaid(entries, createdEntries, voucherNo) {
     if (v.old.length) await prisma.patientVisit.updateMany({ where: { id: { in: v.old } }, data: { isPaid: true } });
     if (v.opd.length) await prisma.clinicOpdVisitDoctor.updateMany({ where: { id: { in: v.opd } }, data: { isPaid: true } });
     if (v.ant.length) await prisma.clinicAntenatal.updateMany({ where: { id: { in: v.ant } }, data: { isPaid: true } });
+    await markAdminExpensePaid(v.adm, createdEntries[i].id);
     if (utilIds.length) await prisma.utilityActualBill.updateMany({ where: { id: { in: utilIds } }, data: { isPaid: true, paidVoucherEntryId: createdEntries[i].id } });
     let salary = null;
     if (e.salaryEmpCode && e.salaryMonth && e.salaryYear) {
@@ -2062,10 +2141,10 @@ async function markEntriesPaid(entries, createdEntries, voucherNo) {
         data: { empCode: salary.empCode, salaryMonth: salary.month, salaryYear: salary.year, voucherNo },
       });
     }
-    if (v.old.length || v.opd.length || v.ant.length || utilIds.length || maintIds.length || salary) {
+    if (v.old.length || v.opd.length || v.ant.length || v.adm.length || utilIds.length || maintIds.length || salary) {
       await prisma.accVoucherExpenseEntry.update({
         where: { id: createdEntries[i].id },
-        data: { paidRefs: { visitIds: v.old, opdDoctorIds: v.opd, antenatalIds: v.ant, utilityBillIds: utilIds, maintenanceIds: maintIds, salary } },
+        data: { paidRefs: { visitIds: v.old, opdDoctorIds: v.opd, antenatalIds: v.ant, adminExpenseVisitIds: v.adm, utilityBillIds: utilIds, maintenanceIds: maintIds, salary } },
       });
     }
   }
@@ -2088,6 +2167,10 @@ async function unmarkEntryPaid(entryId, voucherNo) {
   if (opdIds.length) await prisma.clinicOpdVisitDoctor.updateMany({ where: { id: { in: opdIds } }, data: { isPaid: false } });
   if (Array.isArray(refs.visitIds) && refs.visitIds.length) await prisma.patientVisit.updateMany({ where: { id: { in: refs.visitIds } }, data: { isPaid: false } });
   if (Array.isArray(refs.antenatalIds) && refs.antenatalIds.length) await prisma.clinicAntenatal.updateMany({ where: { id: { in: refs.antenatalIds } }, data: { isPaid: false } });
+  // Admin charges (109): by the slips this line recorded, and by the line id
+  // itself — a save that failed before writing paidRefs leaves no mark.
+  if (Array.isArray(refs.adminExpenseVisitIds)) await clearAdminExpensePaid(refs.adminExpenseVisitIds.map(Number).filter(Boolean), entry.id);
+  await prisma.clinicOpdVisit.updateMany({ where: { adminExpenseEntryId: entry.id }, data: { adminExpensePaidAt: null, adminExpenseEntryId: null } });
   if (Array.isArray(refs.utilityBillIds) && refs.utilityBillIds.length) {
     await prisma.utilityActualBill.updateMany({ where: { id: { in: refs.utilityBillIds } }, data: { isPaid: false, paidVoucherEntryId: null } });
   }
@@ -2459,7 +2542,65 @@ function normDoctorRateName(s) {
   return String(s || '').toLowerCase().replace(/[-._]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
+// Administrative Expense (owner, 2026-12-17; migration 109). The doctor-master
+// payee "ADMINSTRATIVE EXP" (ClinicDoctor.adminExpensePayee) is not a real
+// doctor: its popup lists every slip's unpaid admin charge, all doctors
+// together, each at the amount the slip charged. Cash GL only. Left out:
+// cancelled slips, Slip Refunds, panel slips, charges already paid or held
+// in a pending Draft. Ultrasound slips are in. Ids are "adm-<slip id>".
+async function getAdminExpenseSlips(dateFrom, dateTo, entityType) {
+  if (entityType === 'corporate') return [];
+  const draftRes = await getPendingDraftReservations();
+  const where = {
+    adminExpenseAmount: { gte: 1 },
+    adminExpensePaidAt: null,
+    status: 'active',
+    refundedAt: null,
+    NOT: { paymentType: { equals: 'panel', mode: 'insensitive' } },
+    ...(draftRes.adminVisitIds.length ? { id: { notIn: draftRes.adminVisitIds } } : {}),
+  };
+  if (dateFrom || dateTo) {
+    where.createdAt = {
+      ...(dateFrom ? { gte: new Date(dateFrom + 'T00:00:00+05:00') } : {}),
+      ...(dateTo ? { lte: new Date(dateTo + 'T23:59:59.999+05:00') } : {}),
+    };
+  }
+  const slips = await prisma.clinicOpdVisit.findMany({
+    where,
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    select: {
+      id: true, serialNo: true, patientName: true, department: true, paymentType: true, createdAt: true, adminExpenseAmount: true,
+      doctors: { select: { doctor: { select: { name: true, administrativeExpenseEnabled: true } } } },
+    },
+  });
+  return slips.map((s) => {
+    const pkt = new Date(new Date(s.createdAt).getTime() + 5 * 60 * 60 * 1000);
+    const amount = Number(s.adminExpenseAmount) || 0;
+    const adminDocs = s.doctors.filter((d) => d.doctor?.administrativeExpenseEnabled).map((d) => d.doctor.name);
+    const doctorName = [...new Set(adminDocs.length ? adminDocs : s.doctors.map((d) => d.doctor?.name).filter(Boolean))].join(', ');
+    return {
+      id: `adm-${s.id}`,
+      serialNo: s.serialNo,
+      visitDate: pkt.toISOString().slice(0, 10),
+      visitTime: `${String(pkt.getUTCHours()).padStart(2, '0')}:${String(pkt.getUTCMinutes()).padStart(2, '0')}`,
+      patientName: s.patientName,
+      subDepartment: s.department,
+      doctorName,
+      paymentType: s.paymentType,
+      received: amount, payableAmount: amount, hasRate: false, ratePercent: null,
+      adminExpense: true,
+    };
+  });
+}
+
 async function getConsultantVisits(doctorName, dateFrom, dateTo, entityType) {
+  // "ADMINSTRATIVE EXP" (109) pays the slips' admin charges, not doctor visits.
+  const adminPayee = await prisma.clinicDoctor.findFirst({
+    where: { adminExpensePayee: true, name: { equals: String(doctorName || '').trim(), mode: 'insensitive' } },
+    select: { id: true },
+  });
+  if (adminPayee) return getAdminExpenseSlips(dateFrom, dateTo, entityType);
+
   // Each book pays its own slips (owner, 2026-12-16): Cash GL (non-corporate)
   // lists every slip except panel — unchanged — and the Corporate book lists
   // ONLY panel slips (OPD + Antenatal), whose money comes from the panel

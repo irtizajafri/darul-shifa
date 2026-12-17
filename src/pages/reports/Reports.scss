@@ -549,3 +549,37 @@
     }
   }
 }
+
+// Missing Salary: All / Unpaid / Paid (owner, 2026-12-17) — boxed like the
+// month / year selects beside it, so the filter row lines up.
+.ms-radio-group {
+  display: inline-flex;
+  align-items: center;
+  align-self: stretch;
+  gap: 1.25rem;
+  padding: 0 1rem;
+  border: 1px solid $border;
+  border-radius: 8px;
+  background: white;
+
+  label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin: 0;
+    font-size: 0.95rem;
+    line-height: 1;
+    color: #334155;
+    cursor: pointer;
+
+    &.is-on { font-weight: 600; color: #0f172a; }
+  }
+
+  input[type="radio"] {
+    margin: 0;
+    width: 15px;
+    height: 15px;
+    accent-color: #2563eb;
+    cursor: pointer;
+  }
+}

@@ -198,8 +198,10 @@ async function getSurgeryHeadForMainAccount(req, res, next) { try { success(res,
 async function getSurgeryPayeesForHead(req, res, next) { try { success(res, await svc.getSurgeryPayeesForHead(req.query.headId, req.query.staffCategoryId)); } catch (e) { next(e); } }
 async function getIpdConsultantHeadForMainAccount(req, res, next) { try { success(res, await svc.getIpdConsultantHeadForMainAccount(req.query.mainAccountId)); } catch (e) { next(e); } }
 async function getPendingConsultantFees(req, res, next) {
-  try { success(res, await svc.getPendingConsultantFees(req.query.doctorId, req.query.fromDate, req.query.toDate, req.query.entityType)); }
-  catch (e) { next(e); }
+  try {
+    const { doctorId, fromDate, toDate, entityType, admFrom, admTo } = req.query;
+    success(res, await svc.getPendingConsultantFees(doctorId, fromDate, toDate, entityType, { admFrom, admTo }));
+  } catch (e) { if (e.status) return fail(res, e.status, e.message); next(e); }
 }
 async function addPayeeHeadStaffCategory(req, res, next) {
   try {
