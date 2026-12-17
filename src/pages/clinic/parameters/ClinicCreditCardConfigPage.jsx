@@ -31,12 +31,12 @@ export default function ClinicCreditCardConfigPage() {
   async function handleSave() {
     const pct = Number(percentage);
     const min = Number(minAmount);
-    if (!(pct >= 0)) return toast.error('Percentage sahi daalo');
-    if (!(min >= 0)) return toast.error('Min Amount sahi daalo');
+    if (!(pct >= 0)) return toast.error('Enter a valid percentage');
+    if (!(min >= 0)) return toast.error('Enter a valid Min Amount');
     setSaving(true);
     try {
       await updateCcConfig({ percentage: pct, minAmount: min });
-      toast.success('Credit Card parameter save ho gaya');
+      toast.success('Credit Card parameter saved');
     } catch (err) {
       toast.error(err.message);
     } finally {
@@ -59,9 +59,7 @@ export default function ClinicCreditCardConfigPage() {
         />
 
         <div className="cpp-cc-note">
-          Jab kisi slip par payment method <strong>CC (Credit Card)</strong> select ho aur slip ka amount
-          Min Amount se zyada ya barabar ho, to yahan set kiya hua percentage surcharge ke taur par add ho jayega.
-          Agar amount Min Amount se kam ho, to koi percentage nahi lagega.
+          When a slip's payment method is <strong>CC (Credit Card)</strong> and the slip amount is equal to or above the Min Amount, the percentage set here is added as a surcharge. If the amount is below the Min Amount, no percentage is added.
         </div>
 
         {loading ? (

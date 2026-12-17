@@ -35,7 +35,7 @@ export default function ConsultantRates() {
 
   const handleSaveOne = async (name) => {
     const rate = rates[name];
-    if (rate === '' || rate === undefined) { toast.error('Rate daalo pehle'); return; }
+    if (rate === '' || rate === undefined) { toast.error('Enter a rate first'); return; }
     setSaving(s => ({ ...s, [name]: true }));
     try {
       const res  = await fetch(`${API}/consultant-rates`, {
@@ -52,7 +52,7 @@ export default function ConsultantRates() {
 
   const handleSaveAll = async () => {
     const entries = consultants.filter(n => rates[n] !== '' && rates[n] !== undefined);
-    if (!entries.length) { toast.error('Koi rate nahi dala'); return; }
+    if (!entries.length) { toast.error('No rate entered'); return; }
     setSaving({ __all: true });
     try {
       await Promise.all(entries.map(name =>

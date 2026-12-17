@@ -98,7 +98,7 @@ export default function CancelSlip() {
     try {
       const res  = await fetch(cancelUrl(row));
       const json = await res.json();
-      if (!res.ok) throw new Error(json.message || 'Slip load nahi hui');
+      if (!res.ok) throw new Error(json.message || 'Could not load the slip');
       setVisit(json.data);
     } catch (e) {
       toast.error(e.message || 'Error loading slip');
@@ -125,8 +125,8 @@ export default function CancelSlip() {
   }
 
   async function handleSave() {
-    if (!slipCancel) return toast.error('"Slip Cancel" checkbox tick karein');
-    if (!reason)     return toast.error('Reason select karein');
+    if (!slipCancel) return toast.error('Tick the "Slip Cancel" checkbox');
+    if (!reason)     return toast.error('Select a reason');
 
     setSaving(true);
     try {
@@ -140,13 +140,13 @@ export default function CancelSlip() {
         }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.message || 'Cancel nahi ho saki');
+      if (!res.ok) throw new Error(json.message || 'Could not cancel');
       if (json.data?.voucherWarning) {
-        toast('Slip cancel ho gayi — ' + json.data.voucherWarning, { icon: '⚠️', duration: 7000 });
+        toast('Slip cancelled — ' + json.data.voucherWarning, { icon: '⚠️', duration: 7000 });
       } else if (json.data?.voucherDrafted) {
-        toast.success('Slip cancel ho gayi — Pending Draft mein gayi, Day Close par voucher banega');
+        toast.success('Slip cancelled — sent to Pending Draft; the voucher will be made at Day Close');
       } else {
-        toast.success('Slip cancel ho gayi');
+        toast.success('Slip cancelled');
       }
       resetToSearch();
     } catch (e) {
@@ -182,7 +182,7 @@ export default function CancelSlip() {
                   value={searchTerm}
                   onChange={e => setSearchTerm(e.target.value)}
                   onKeyDown={e => e.key === 'Enter' && handleSearch()}
-                  placeholder="Serial # ya patient name likh kar search karein"
+                  placeholder="Search by Serial # or patient name"
                 />
                 <button onClick={handleSearch} disabled={searching} title="Search">
                   <Search size={15} />
@@ -220,7 +220,7 @@ export default function CancelSlip() {
                   {!results.length && (
                     <tr>
                       <td colSpan={6} className="cnsl-td-empty">
-                        Koi match nahi mila {isMaster ? '(All Slips — kisi bhi date ki)' : '(aaj ki sab slips yahan aati hain)'}
+                        No match found {isMaster ? '(All Slips — any date)' : '(all of today\'s slips show here)'}
                       </td>
                     </tr>
                   )}
@@ -295,7 +295,7 @@ export default function CancelSlip() {
 
             {visit.status === 'cancelled' ? (
               <div className="cnsl-already-cancelled">
-                <div className="cnsl-already-cancelled-title">Ye slip pehle se cancel ho chuki hai</div>
+                <div className="cnsl-already-cancelled-title">This slip is already cancelled</div>
                 <div className="cnsl-form-row">
                   <label className="cnsl-label">Reason</label>
                   <span className="cnsl-value">{visit.cancelReason || '—'}</span>

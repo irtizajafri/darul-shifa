@@ -81,7 +81,7 @@ export default function Handover() {
       setFirstSlipSerial(data?.firstSlipSerial || '');
       setLastSlipSerial(data?.lastSlipSerial || '');
     } catch (e) {
-      toast.error(e.message || 'Handover summary load nahi hui');
+      toast.error(e.message || 'Could not load the handover summary');
     } finally {
       setLoadingSummary(false);
     }
@@ -93,7 +93,7 @@ export default function Handover() {
       const rows = await fetchHandovers({ userId: user?.id });
       setHistory(rows || []);
     } catch {
-      toast.error('History load nahi hui');
+      toast.error('Could not load the history');
     } finally {
       setLoadingHistory(false);
     }
@@ -124,17 +124,17 @@ export default function Handover() {
   const denomMismatch = Math.abs(denomDiff) >= 1;
 
   const handleSubmit = async (andPrint = false) => {
-    if (!assetToUserId) return toast.error('Asset Handover kis employee ko de rahe hain, select karein');
-    if (!cashToUserId) return toast.error('Cash Handover kis employee ko de rahe hain, select karein');
+    if (!assetToUserId) return toast.error('Select the employee you are handing the assets over to');
+    if (!cashToUserId) return toast.error('Select the employee you are handing the cash over to');
     for (const e of filledExpenses) {
-      if (!String(e.name).trim()) return toast.error('Other Expense: har raqam ke saath naam likhein');
-      if (!(Number(e.amount) > 0)) return toast.error(`Other Expense "${String(e.name).trim()}": raqam likhein`);
+      if (!String(e.name).trim()) return toast.error('Other Expense: enter a name with each amount');
+      if (!(Number(e.amount) > 0)) return toast.error(`Other Expense "${String(e.name).trim()}": enter the amount`);
     }
-    if (pettyCash === '' || !(Number(pettyCash) >= 0)) return toast.error('Petty Cash likhein (0 ya zyada)');
-    if (tempSlips !== '' && !(Number(tempSlips) >= 0)) return toast.error('Temporary Slips ki raqam sahi likhein (0 ya zyada)');
-    if (finalNetCash > 0 && !denomCounted) return toast.error('Noton ki ginti (Cash Denomination Count) bharein — bina ginti ke handover save nahi hoga');
+    if (pettyCash === '' || !(Number(pettyCash) >= 0)) return toast.error('Enter Petty Cash (0 or more)');
+    if (tempSlips !== '' && !(Number(tempSlips) >= 0)) return toast.error('Enter a valid Temporary Slips amount (0 or more)');
+    if (finalNetCash > 0 && !denomCounted) return toast.error('Fill in the Cash Denomination Count — the handover cannot be saved without it');
     if (denomMismatch && !notes.trim()) {
-      return toast.error(`Ginti Rs ${fmt2(denomTotal)} aur Net Cash Rs ${fmt2(finalNetCash)} — Rs ${fmt2(Math.abs(denomDiff))} ${denomDiff < 0 ? 'kami' : 'ziyada'} hai, Notes mein wajah likhein`, { duration: 7000 });
+      return toast.error(`Counted Rs ${fmt2(denomTotal)} vs Net Cash Rs ${fmt2(finalNetCash)} — Rs ${fmt2(Math.abs(denomDiff))} ${denomDiff < 0 ? 'short' : 'over'}; write the reason in Notes`, { duration: 7000 });
     }
     const otherList = filledExpenses.map((e) => ({ name: String(e.name).trim(), amount: Number(e.amount) }));
     const assetToUser = otherUsers.find((u) => u.id === assetToUserId);
@@ -169,7 +169,7 @@ export default function Handover() {
         netCash: finalNetCash,
         notes: notes.trim() || null,
       });
-      toast.success('Handover submit ho gaya');
+      toast.success('Handover submitted');
       if (andPrint) {
         const printedByName = user.name || user.username || user.email || 'User';
         const cashHtml = handoverSlipsHtml({
@@ -214,7 +214,7 @@ export default function Handover() {
         toast.error(e.message, { duration: 10000 });
         loadSummary();
       } else {
-        toast.error(e.message || 'Handover submit nahi hua');
+        toast.error(e.message || 'Could not submit the handover');
       }
     } finally {
       setSubmitting(false);
@@ -245,8 +245,8 @@ export default function Handover() {
               {statusToday && (
                 <div className={`ho-status-banner ${statusToday.done ? 'done' : 'pending'}`}>
                   {statusToday.done
-                    ? `Aaj (${statusToday.businessDate}) ka Handover already submit ho chuka hai — dobara submit karna zaroori nahi, lekin kar sakte hain.`
-                    : `Aaj (${statusToday.businessDate}) ka Handover abhi submit nahi hua.`}
+                    ? `Today's (${statusToday.businessDate}) handover is already submitted — you do not need to submit again, but you can.`
+                    : `Today's (${statusToday.businessDate}) handover is not submitted yet.`}
                 </div>
               )}
 
@@ -255,11 +255,11 @@ export default function Handover() {
                   <h3>Asset Handover — Reception Items</h3>
                   <table className="ho-table">
                     <thead>
-                      <tr><th>Item</th><th>Qty</th><th>Condition (abhi ke hisab se)</th></tr>
+                      <tr><th>Item</th><th>Qty</th><th>Condition (as of now)</th></tr>
                     </thead>
                     <tbody>
                       {(summary?.assets || []).length === 0 ? (
-                        <tr><td colSpan={3} className="ho-empty-row">Koi Reception item nahi mila — pehle "Reception Assets" mein add karein.</td></tr>
+                        <tr><td colSpan={3} className="ho-empty-row">No Reception items found — add them in "Reception Assets" first.</td></tr>
                       ) : summary.assets.map((a) => (
                         <tr key={a.id}>
                           <td>{a.name}</td>
@@ -277,7 +277,7 @@ export default function Handover() {
                       ))}
                     </tbody>
                   </table>
-                  <p className="ho-hint">Master list ka condition abhi bhi wahi rahega jab tak "Reception Assets" page se khud update na karein — yeh sirf is handover ke record mein save hoga.</p>
+                  <p className="ho-hint">The master list condition stays the same until you update it on the "Reception Assets" page — this is saved only in this handover's record.</p>
                   <div className="ho-field">
                     <label>Petty Cash (Rs) *</label>
                     <input
@@ -286,7 +286,7 @@ export default function Handover() {
                       onChange={(e) => setPettyCash(e.target.value)}
                       placeholder="0.00"
                     />
-                    <p className="ho-hint">Agle cashier ko di ja rahi raqam (cash + parchiyan) — zaroori, na ho to 0 likhein. Noton ki ginti mein shamil nahi.</p>
+                    <p className="ho-hint">Amount handed to the next cashier (cash + slips) — required; enter 0 if none. Not part of the note count.</p>
                   </div>
                   <div className="ho-field">
                     <label>Temporary Slips (Rs)</label>
@@ -326,29 +326,28 @@ export default function Handover() {
                   </div>
                   {(summary?.unattributedCash?.amount || 0) > 0 && (
                     <p className="ho-hint ho-hint--warn">
-                      Bina naam ka cash (purani entries): Rs {fmt2(summary.unattributedCash.amount)} ({summary.unattributedCash.count}) —
-                      kis ne liya darj nahi, is liye kisi cashier ke Total me shamil nahi.
+                      Cash without a name (old entries): Rs {fmt2(summary.unattributedCash.amount)} ({summary.unattributedCash.count}) — who took it was not recorded, so it is not in any cashier's total.
                     </p>
                   )}
                   {/* Shift C past 08:00 — one handover, two printed pages (owner, 2026-12-10). */}
                   {summary?.parts && (
                     <div className="ho-noncash ho-parts">
-                      <div className="ho-noncash__title">{summary.parts[0].shiftName || 'Shift C'} — print 2 page ka hoga</div>
+                      <div className="ho-noncash__title">{summary.parts[0].shiftName || 'Shift C'} — prints on 2 pages</div>
                       {summary.parts.map((p) => (
                         <div key={p.part} className="ho-summary-row ho-summary-row--part">
                           <span>
-                            Part {p.part} — {p.part === 1 ? `Raat (${p.businessDate}, 7:59:59 AM tak)` : `Subah (${p.businessDate}, 8:00 AM se)`}
+                            Part {p.part} — {p.part === 1 ? `Night (${p.businessDate}, up to 7:59:59 AM)` : `Morning (${p.businessDate}, from 8:00 AM)`}
                             {' '}· Cash {fmt2(p.totalCash)} ({p.slipCount}){p.draftPaymentsTotal ? ` − Exp ${fmt2(p.draftPaymentsTotal)}` : ''}{p.cancelled?.amount ? ` − Cancel ${fmt2(p.cancelled.amount)}` : ''}
                           </span>
                           <span>Rs {fmt2(p.netCash)}</span>
                         </div>
                       ))}
-                      <p className="ho-hint">Other Expense Part 2 mein jayega. Noton ki ginti poore drawer ki — dono parts ka Net Cash.</p>
+                      <p className="ho-hint">Other Expense goes in Part 2. The note count is for the whole drawer — the Net Cash of both parts.</p>
                     </div>
                   )}
                   {/* CC / JazzCash / Online — shown, never added to cash (owner, 2026-12-09). */}
                   <div className="ho-noncash">
-                    <div className="ho-noncash__title">Non-cash (drawer mein nahi)</div>
+                    <div className="ho-noncash__title">Non-cash (not in the drawer)</div>
                     {NON_CASH.map(([k, label]) => (
                       <div key={k} className="ho-summary-row ho-summary-row--part">
                         <span>{label} ({summary?.nonCash?.[k]?.count || 0})</span>
@@ -388,7 +387,7 @@ export default function Handover() {
                   {(summary?.cancelled?.count || 0) > 0 && (
                     <>
                       <div className="ho-summary-row">
-                        <span>Cancelled Slips — paisa wapas diya ({summary.cancelled.count})</span>
+                        <span>Cancelled Slips — money returned ({summary.cancelled.count})</span>
                         <span>− Rs {fmt2(summary.cancelled.amount)}</span>
                       </div>
                       <ul className="ho-draft-list">
@@ -401,10 +400,10 @@ export default function Handover() {
                     </>
                   )}
                   <div className="ho-field">
-                    <label>Other Expense — kuch aur jo draft mein nahi hai (har kharcha alag line me)</label>
+                    <label>Other Expense — anything else not in a draft (each expense on its own line)</label>
                     <table className="ho-oexp">
                       <thead>
-                        <tr><th>Naam / kis cheez ka</th><th className="ho-oexp__amt">Raqam (Rs)</th><th aria-label="Hatayein" /></tr>
+                        <tr><th>Name / what for</th><th className="ho-oexp__amt">Amount (Rs)</th><th aria-label="Remove" /></tr>
                       </thead>
                       <tbody>
                         {otherExpenses.map((e, i) => (
@@ -426,15 +425,15 @@ export default function Handover() {
                               />
                             </td>
                             <td>
-                              <button type="button" className="ho-oexp__x" onClick={() => removeExpense(i)} title="Yeh line hatayein" aria-label="Yeh line hatayein">✕</button>
+                              <button type="button" className="ho-oexp__x" onClick={() => removeExpense(i)} title="Remove this line" aria-label="Remove this line">✕</button>
                             </td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
                     <div className="ho-oexp__foot">
-                      <button type="button" className="ho-oexp__add" onClick={addExpense}>+ Aur kharcha</button>
-                      <span>Other Expense: <b>Rs {fmt2(otherExpense)}</b>{filledExpenses.length > 1 ? ` (${filledExpenses.length} kharche)` : ''}</span>
+                      <button type="button" className="ho-oexp__add" onClick={addExpense}>+ Add expense</button>
+                      <span>Other Expense: <b>Rs {fmt2(otherExpense)}</b>{filledExpenses.length > 1 ? ` (${filledExpenses.length} expenses)` : ''}</span>
                     </div>
                   </div>
                   <div className="ho-summary-row ho-net">
@@ -482,16 +481,16 @@ export default function Handover() {
                     <span>Rs {fmt2(denomTotal)}</span>
                   </div>
                   {!denomCounted && finalNetCash > 0 && (
-                    <p className="ho-hint ho-hint--warn">Noton ki ginti zaroori hai — bina ginti ke handover save nahi hoga.</p>
+                    <p className="ho-hint ho-hint--warn">The note count is required — the handover cannot be saved without it.</p>
                   )}
                   {denomCounted && denomMismatch && (
                     <p className="ho-hint ho-hint--danger">
-                      {denomDiff < 0 ? 'Kami' : 'Ziyada'}: Rs {fmt2(Math.abs(denomDiff))} — ginti Net Cash (Rs {fmt2(finalNetCash)}) se nahi mil rahi.
-                      Dobara ginein, ya Notes mein wajah likhein (zaroori).
+                      {denomDiff < 0 ? 'Short' : 'Over'}: Rs {fmt2(Math.abs(denomDiff))} — the count does not match Net Cash (Rs {fmt2(finalNetCash)}).
+                      Count again, or write the reason in Notes (required).
                     </p>
                   )}
                   {denomCounted && !denomMismatch && (
-                    <p className="ho-hint ho-hint--ok">Ginti Net Cash se mil gayi ✓</p>
+                    <p className="ho-hint ho-hint--ok">Count matches Net Cash ✓</p>
                   )}
                 </div>
 
@@ -500,7 +499,7 @@ export default function Handover() {
                   <div className="ho-field">
                     <label>Notes</label>
                     <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)}
-                      placeholder={denomCounted && denomMismatch ? 'Kami / ziyada ki wajah likhein (zaroori)' : 'Optional'} />
+                      placeholder={denomCounted && denomMismatch ? 'Write the reason for the short / over amount (required)' : 'Optional'} />
                   </div>
                   <div style={{ marginTop: '1rem' }}>
                     <Button label={submitting ? 'Submitting…' : 'Save'} onClick={() => handleSubmit(true)} loading={submitting} />
@@ -516,7 +515,7 @@ export default function Handover() {
             {loadingHistory ? (
               <p className="ho-empty">Loading...</p>
             ) : history.length === 0 ? (
-              <p className="ho-empty">Koi handover record nahi mila.</p>
+              <p className="ho-empty">No handover records found.</p>
             ) : (
               <table className="ho-table">
                 <thead>

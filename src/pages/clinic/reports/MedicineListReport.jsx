@@ -56,7 +56,7 @@ function parseMedicineExcel(file) {
           }
         }
         if (headerIdx === -1) {
-          reject(new Error('Header row nahi mili — id, Name, Retail columns check karein'));
+          reject(new Error('Header row not found — check the id, Name, Retail columns'));
           return;
         }
 
@@ -105,7 +105,7 @@ export default function MedicineListReport() {
     setLoading(true);
     fetchMedicineList({ status: 'all' })
       .then((list) => { setMedicines(list); setLoadSeq((n) => n + 1); })
-      .catch((err) => toast.error(err.message || 'Medicine list load nahi hui'))
+      .catch((err) => toast.error(err.message || 'Could not load the medicine list'))
       .finally(() => setLoading(false));
   };
 
@@ -153,18 +153,18 @@ export default function MedicineListReport() {
       const updated = await updateMedicine(m.id, { status: next });
       setMedicines((prev) => prev.map((x) => (x.id === m.id ? updated : x)));
     } catch (err) {
-      toast.error(err.message || 'Status update nahi hui');
+      toast.error(err.message || 'Could not update the status');
     }
   }, [updateMedicine]);
 
   const handleDelete = useCallback(async (m) => {
-    if (!(await confirmDialog({ title: 'Delete medicine', message: `"${m.name}" delete karni hai?`, confirmLabel: 'Delete', danger: true }))) return;
+    if (!(await confirmDialog({ title: 'Delete medicine', message: `Delete "${m.name}"?`, confirmLabel: 'Delete', danger: true }))) return;
     try {
       await deleteMedicine(m.id);
       setMedicines((prev) => prev.filter((x) => x.id !== m.id));
-      toast.success('Medicine delete ho gayi');
+      toast.success('Medicine deleted');
     } catch (err) {
-      toast.error(err.message || 'Delete nahi hui');
+      toast.error(err.message || 'Could not delete');
     }
   }, [deleteMedicine]);
 
@@ -237,7 +237,7 @@ export default function MedicineListReport() {
           {loading ? (
             <div className="mlr-empty">Loading…</div>
           ) : rows.length === 0 ? (
-            <div className="mlr-empty">Koi medicine nahi mili.</div>
+            <div className="mlr-empty">No medicines found.</div>
           ) : (
             <>
               <MedicineTable rows={visibleRows} onToggle={handleToggleStatus} onEdit={openEdit} onDelete={handleDelete} />
@@ -326,8 +326,8 @@ function MedicineFormModal({ editing, onClose, onSaved, createMedicine, updateMe
   useModalKeys({ active: true, onEsc: onClose });
 
   async function handleSaveForm() {
-    if (!form.code.trim()) return toast.error('Code zaroori hai');
-    if (!form.name.trim()) return toast.error('Naam zaroori hai');
+    if (!form.code.trim()) return toast.error('Code is required');
+    if (!form.name.trim()) return toast.error('Name is required');
     setSaving(true);
     try {
       const payload = {
@@ -339,15 +339,15 @@ function MedicineFormModal({ editing, onClose, onSaved, createMedicine, updateMe
       };
       if (editing) {
         const updated = await updateMedicine(editing.id, payload);
-        toast.success('Medicine update ho gayi');
+        toast.success('Medicine updated');
         onSaved(updated, true);
       } else {
         const created = await createMedicine(payload);
-        toast.success('Medicine add ho gayi');
+        toast.success('Medicine added');
         onSaved(created, false);
       }
     } catch (err) {
-      toast.error(err.message || 'Save nahi hui');
+      toast.error(err.message || 'Could not save');
     } finally {
       setSaving(false);
     }
@@ -414,13 +414,13 @@ function ImportModal({ onClose, onImported }) {
     setParsing(true);
     try {
       const { rows } = await parseMedicineExcel(file);
-      if (!rows.length) { toast.error('Excel mein koi valid row nahi mili'); return; }
+      if (!rows.length) { toast.error('No valid row in the Excel file'); return; }
       const prev = await previewMedicineImport(rows);
       setParsedRows(rows);
       setPreview(prev);
       setStep('preview');
     } catch (err) {
-      toast.error(err.message || 'File parse/preview nahi hui');
+      toast.error(err.message || 'Could not read/preview the file');
     } finally {
       setParsing(false);
       e.target.value = '';
@@ -435,7 +435,7 @@ function ImportModal({ onClose, onImported }) {
       setStep('done');
       toast.success(`${res.created} medicines add hui, ${res.updated} update hui`);
     } catch (err) {
-      toast.error(err.message || 'Import fail ho gaya');
+      toast.error(err.message || 'Import failed');
     } finally {
       setImporting(false);
     }
@@ -452,7 +452,7 @@ function ImportModal({ onClose, onImported }) {
         <div className="mlr-modal-body">
           {step === 'pick' && (
             <div className="mlr-import-pick">
-              <p>id, Name, packsize, Retail, TP columns wali .xls/.xlsx file select karein — header row khud detect ho jayegi.</p>
+              <p>Select a .xls/.xlsx file with id, Name, packsize, Retail, TP columns — the header row is detected automatically.</p>
               <input ref={fileRef} type="file" accept=".xls,.xlsx" style={{ display: 'none' }} onChange={handlePickFile} />
               <button className="mlr-btn mlr-btn--upload" onClick={() => fileRef.current?.click()} disabled={parsing}>
                 <Upload size={14} /> {parsing ? 'Parsing…' : 'Select File'}

@@ -523,7 +523,7 @@ export default function DepartmentPatientsReport() {
           )}
           {reportType === 'deptShift' && (
             <p className="dpr-note">
-              Note: "Unassigned" un visits ke liye hai jo Shift feature banne se pehle create hui thi, ya jinke sath koi shift us waqt configure nahi thi.
+              Note: "Unassigned" is for visits made before the Shift feature existed, or when no shift was configured at the time.
             </p>
           )}
         </div>

@@ -38,7 +38,7 @@ export default function PanelDummyDischargeCertModal({ admissionNo, printedBy, o
   const set = (k) => (e) => setValues((v) => ({ ...v, [k]: e.target.value }));
 
   async function handleSavePrint() {
-    if (!values.patientName?.trim()) { toast.error('Patient Name likhein'); return; }
+    if (!values.patientName?.trim()) { toast.error('Enter the Patient Name'); return; }
     // Opened on the click, before the save, so the popup isn't blocked.
     const w = openPrintWindow('width=700,height=900');
     setSaving(true);
@@ -49,9 +49,9 @@ export default function PanelDummyDischargeCertModal({ admissionNo, printedBy, o
         body: JSON.stringify({ ...values, userName: printedBy }),
       });
       const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.message || 'Save nahi hua');
+      if (!res.ok) throw new Error(json.message || 'Could not save');
       printPanelDummyDischargeCert(values, admissionNo, printedBy, w);
-      toast.success('Discharge Certificate save ho gaya');
+      toast.success('Discharge Certificate saved');
       onClose();
     } catch (e) {
       if (!w.filled) w.close();
@@ -81,8 +81,8 @@ export default function PanelDummyDischargeCertModal({ admissionNo, printedBy, o
           ) : (
             <>
               <p className="pdc-note">
-                Sirf print ke liye — asal Discharge Certificate se iska koi taluq nahi.
-                {savedInfo && <> Pichhli dafa {new Date(savedInfo.at).toLocaleString('en-GB')}{savedInfo.by ? ` (${savedInfo.by})` : ''} save hua tha.</>}
+                For printing only — not linked to the real Discharge Certificate.
+                {savedInfo && <> Last saved {new Date(savedInfo.at).toLocaleString('en-GB')}{savedInfo.by ? ` (${savedInfo.by})` : ''}.</>}
               </p>
               <div className="pdc-grid">
                 <label className="pdc-field">

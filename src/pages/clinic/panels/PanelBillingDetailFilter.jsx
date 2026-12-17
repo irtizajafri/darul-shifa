@@ -47,8 +47,8 @@ export default function PanelBillingDetailFilter() {
   const employeeOptions = companyId === 'ALL' ? employees : employees.filter((e) => String(e.companyId) === String(companyId));
 
   function handleShow() {
-    if (!fromDate || !toDate) { toast.error('Month From aur To dono chunein'); return; }
-    if (fromDate > toDate) { toast.error('From date, To date se pehle honi chahiye'); return; }
+    if (!fromDate || !toDate) { toast.error('Choose both Month From and To'); return; }
+    if (fromDate > toDate) { toast.error('From date must be before To date'); return; }
     const q = new URLSearchParams({ from: fromDate, to: toDate, companyId, employeeId, consultantId });
     navigate(`/clinic/panels/billing-detail/view?${q}`);
   }
@@ -57,12 +57,12 @@ export default function PanelBillingDetailFilter() {
     const file = e.target.files[0];
     if (!file) return;
     if (!isExcelFile(file)) {
-      toast.error('Sirf Excel file (.xlsx / .xls)'); e.target.value = ''; return;
+      toast.error('Excel files only (.xlsx / .xls)'); e.target.value = ''; return;
     }
     setUploading(true);
     try {
       const msg = await importBillingExcel(file);
-      if (msg === null) { toast.error('Excel mein valid data nahi mila'); return; }
+      if (msg === null) { toast.error('No valid data found in the Excel file'); return; }
       toast.success(msg);
       loadCompanies();
     } catch (err) {

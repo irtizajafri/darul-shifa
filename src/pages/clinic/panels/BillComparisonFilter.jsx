@@ -27,8 +27,8 @@ export default function BillComparisonFilter() {
   useEffect(() => { fetchPanelCompanies(); }, [fetchPanelCompanies]);
 
   function handlePreview() {
-    if (!fromDate || !toDate) { toast.error('From aur To date select karein'); return; }
-    if (fromDate > toDate) { toast.error('From date, To date se pehle honi chahiye'); return; }
+    if (!fromDate || !toDate) { toast.error('Select the From and To dates'); return; }
+    if (fromDate > toDate) { toast.error('From date must be before To date'); return; }
     const q = new URLSearchParams({ mode, from: fromDate, to: toDate, companyId: companyId || 'ALL', billed });
     navigate(`/clinic/panels/bill-comparison/view?${q}`);
   }

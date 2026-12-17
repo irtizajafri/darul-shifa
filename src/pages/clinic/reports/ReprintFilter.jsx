@@ -113,7 +113,7 @@ export default function ReprintFilter() {
         const qs = new URLSearchParams({ kind, q: term, from: fromDate, to: toDate });
         const res = await fetch(`${API}/reprint/search?${qs}`);
         const json = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(json.message || 'List load nahi hui');
+        if (!res.ok) throw new Error(json.message || 'Could not load the list');
         if (!off) setList(json.data?.rows || []);
       } catch {
         if (!off) setList([]);
@@ -136,7 +136,7 @@ export default function ReprintFilter() {
   async function reprintSlip(no, w) {
     const res = await fetch(`${API}/opd/reprint/${encodeURIComponent(no)}`);
     const json = await res.json();
-    if (!res.ok) throw new Error(json.message || 'Slip nahi mila');
+    if (!res.ok) throw new Error(json.message || 'Slip not found');
     const { visit, tokenNo, isDuplicate } = json.data;
     const printedBy = user?.name || user?.username || user?.email || '';
     const receiptHtml = buildOtherReceiptHtml(json.data, printedBy);
@@ -170,10 +170,10 @@ export default function ReprintFilter() {
   // `picked` — a list row's number (Print / double-click); else the box.
   async function handleView(picked) {
     const no = (typeof picked === 'string' ? picked : slipNo).trim();
-    if (!no) return toast.error(`${KIND_LABEL[kind]} likhein ya list se chunein`);
+    if (!no) return toast.error(`Enter a ${KIND_LABEL[kind]} or choose from the list`);
 
     const type = DOC_TYPES.find((d) => d.value === docType);
-    if (!type.enabled) { toast.error(`${type.label} abhi available nahi hai`); return; }
+    if (!type.enabled) { toast.error(`${type.label} is not available yet`); return; }
 
     if (docType === 'slip') {
       const w = openPrintWindow('width=420,height=680');
@@ -182,7 +182,7 @@ export default function ReprintFilter() {
         await reprintSlip(no, w);
       } catch (err) {
         w.close();
-        toast.error(err.message || 'Slip nahi mila');
+        toast.error(err.message || 'Slip not found');
       } finally {
         setBusy(false);
       }
@@ -205,7 +205,7 @@ export default function ReprintFilter() {
       w.document.close();
     } catch (err) {
       w.close();
-      toast.error(err.message || `${type.label} reprint nahi ho saka`);
+      toast.error(err.message || `Could not reprint ${type.label}`);
     } finally {
       setBusy(false);
     }
@@ -293,8 +293,8 @@ export default function ReprintFilter() {
               <label>To <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} /></label>
             </div>
             <div className="rpf-finder__info">
-              <span>{finderQ.trim() ? `"${finderQ.trim()}" — sab dino me` : `${fmtDay(fromDate)} se ${fmtDay(toDate)} tak`}</span>
-              <span>{listLoading ? 'Dhoond raha hai…' : `${list?.length || 0} mile`}</span>
+              <span>{finderQ.trim() ? `"${finderQ.trim()}" — sab dino me` : `${fmtDay(fromDate)} to ${fmtDay(toDate)}`}</span>
+              <span>{listLoading ? 'Searching…' : `${list?.length || 0} mile`}</span>
             </div>
             <div className="rpf-finder__scroll">
               <table>
@@ -306,7 +306,7 @@ export default function ReprintFilter() {
                 </thead>
                 <tbody>
                   {list && !list.length && !listLoading && (
-                    <tr><td colSpan={5} className="rpf-finder__empty">Kuch nahi mila — number / naam ya dates badal ke dekhein</td></tr>
+                    <tr><td colSpan={5} className="rpf-finder__empty">Nothing found — try another number / name or dates</td></tr>
                   )}
                   {(list || []).map((r, i) => (
                     <tr key={`${r.no}-${r.date}-${i}`} onClick={() => pickRow(r)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') pickRow(r); }}>
@@ -320,7 +320,7 @@ export default function ReprintFilter() {
                 </tbody>
               </table>
             </div>
-            <p className="rpf-finder__hint">Jo reprint karna hai us pe click karein — number upar aa jayega, phir View dabayein.</p>
+            <p className="rpf-finder__hint">Click what you want to reprint — the number fills in above; then press View.</p>
           </div>
         </div>
       )}

@@ -44,7 +44,7 @@ export function printPanelDummyDischargeCert(values, admissionNo, printedBy, w =
 export async function fetchPanelDummyDischargeCert(admissionNo) {
   const res = await fetch(`${API}/admission/panel-dummy-discharge-cert/${encodeURIComponent(admissionNo)}`);
   const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(json.message || 'Load nahi hua');
+  if (!res.ok) throw new Error(json.message || 'Could not load');
   return json.data;
 }
 

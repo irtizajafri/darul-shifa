@@ -45,7 +45,7 @@ export default function BackDateField({ style }) {
   if (!canClinicBackDate(user)) return null;
 
   return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, ...style }} title="Sirf Super Admin — khali chhorein to abhi ka waqt">
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, ...style }} title="Super Admin only — leave empty for the current time">
       <span style={{ fontSize: 12, fontWeight: 600, color: value ? '#b42318' : '#555', whiteSpace: 'nowrap' }}>Back Date</span>
       <input
         type="datetime-local"
@@ -60,7 +60,7 @@ export default function BackDateField({ style }) {
         }}
       />
       {value && (
-        <button type="button" onClick={() => setValue('')} title="Back Date hatayein" style={{ border: 0, background: 'none', color: '#b42318', cursor: 'pointer', fontSize: 14, padding: '0 2px' }}>×</button>
+        <button type="button" onClick={() => setValue('')} title="Remove Back Date" style={{ border: 0, background: 'none', color: '#b42318', cursor: 'pointer', fontSize: 14, padding: '0 2px' }}>×</button>
       )}
     </span>
   );

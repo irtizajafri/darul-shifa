@@ -49,13 +49,13 @@ const store = () => useClinicStore.getState();
 async function findAdmissionId(no) {
   const rows = await store().searchAdmissionsForProvisionalBill(no);
   const match = (rows || []).find(r => r.admissionNo === no) || (rows || [])[0];
-  if (!match) throw new Error('Is Admission # ka koi record nahi mila');
+  if (!match) throw new Error('No record found for this Admission #');
   return match.id;
 }
 
 // ── Admission Form (Admission.jsx `reprintNo` effect) ──────────────────────
 async function admission(no) {
-  const rec = await getData(`/admission/by-number/${encodeURIComponent(no)}`, 'Admission nahi mili');
+  const rec = await getData(`/admission/by-number/${encodeURIComponent(no)}`, 'Admission not found');
   // Exactly the fields Admission.jsx loads into its form for a reprint.
   const form = {
     serialNo:          rec.serialNo || '',
@@ -123,8 +123,8 @@ async function provisional(no, printedBy, { category } = {}) {
   const detail = await store().fetchProvisionalBillDetail(id);
   if (category) {
     const isPanelFile = detail.admission.patientCategory === 'panel';
-    if (isPanelFile && category === 'cash') throw new Error('Yeh panel file hai — Panels → Reports → Reprint Panel Bill/Form se nikalein');
-    if (!isPanelFile && category === 'panel') throw new Error('Yeh panel file nahi');
+    if (isPanelFile && category === 'cash') throw new Error('This is a panel file — print it from Panels → Reports → Reprint Panel Bill/Form');
+    if (!isPanelFile && category === 'panel') throw new Error('This is not a panel file');
   }
   return { html: buildProvisionalBillPrintHtml({ detail, isDuplicate: true, printedBy }) };
 }
@@ -134,7 +134,7 @@ async function discharge(no, printedBy) {
   const data = await getData(`/admission/discount-refund/by-number/${encodeURIComponent(no)}`, 'Load failed');
   const certData = await getData(`/admission/discharge-certificate/${data.admission.id}`, 'Load failed');
   const { certificate, ...header } = certData;
-  if (!certificate) throw new Error('Is admission ka Discharge Certificate abhi tak nahi bana — pehle bana lein');
+  if (!certificate) throw new Error('This admission has no Discharge Certificate yet — make it first');
   return { html: buildDischargeCertificatePrintHtml({ ...header, certificate, printedBy }) };
 }
 
@@ -142,7 +142,7 @@ async function discharge(no, printedBy) {
 async function birth(no) {
   const data = await getData(`/admission/birth-certificate/by-number/${encodeURIComponent(no)}?sequenceNo=1`, 'Load failed');
   const bc = data.birthCertificate;
-  if (!bc) throw new Error('Is admission ke liye Birth Certificate abhi tak save nahi hui — pehle save karein');
+  if (!bc) throw new Error('No Birth Certificate is saved for this admission yet — save it first');
   return { html: buildBirthCertificatePrintHtml({ certificate: bc }) };
 }
 
@@ -154,7 +154,7 @@ async function death(no) {
   ]);
   const json = await res.json().catch(() => ({}));
   if (!res.ok || json.data?.source !== 'certificate') {
-    throw new Error('Is admission/slip ke liye Death Certificate abhi tak save nahi hui');
+    throw new Error('No Death Certificate is saved for this admission/slip yet');
   }
   const d = json.data;
   const doctorName = d.medicalOfficerId
@@ -191,7 +191,7 @@ async function final(no, printedBy) {
 // ── Antenatal (Antenatal.jsx autoprint) — receipt + Antenatal Card ─────────
 async function antenatal(no, printedBy) {
   const record = await store().fetchAntenatalByNo(no);
-  if (!record) throw new Error('Is Antenatal # ka koi record nahi mila');
+  if (!record) throw new Error('No record found for this Antenatal #');
   const doctors = await getData('/doctors', 'Failed to load doctors').catch(() => []);
   const doctor = (doctors || []).find(d => String(d.id) === String(record.underTreatmentId));
   const canvas = document.createElement('canvas');

@@ -77,7 +77,7 @@ export default function OpdAdmitReport() {
       });
       setData(res);
     } catch (err) {
-      toast.error(err.message || 'Report load nahi hui');
+      toast.error(err.message || 'Could not load the report');
     } finally {
       setLoading(false);
     }
@@ -126,7 +126,7 @@ export default function OpdAdmitReport() {
   const countLabel = isOpd ? 'Patients' : 'Admissions';
 
   function handlePrint() {
-    if (!hasRows) { toast.error('Print ke liye koi data nahi'); return; }
+    if (!hasRows) { toast.error('No data to print'); return; }
     // Print clones the on-screen table — render every admission for it.
     // Window opened first, on the click — the full render can take a while.
     const w = openPrintWindow('width=1000,height=800');
@@ -137,7 +137,7 @@ export default function OpdAdmitReport() {
   // rows (and, With Slip, each dept's slips), then the totals row. Headers:
   // the admission rows only. Summary: one row per company.
   function handleExport() {
-    if (!hasRows) { toast.error('Export ke liye koi data nahi'); return; }
+    if (!hasRows) { toast.error('No data to export'); return; }
     if (isSummary) {
       const aoa = [[reportTitle], [metaText], [], ['Company', countLabel, 'Slip', 'Amount']];
       companyRows.forEach((r) => aoa.push([r.company, r.count, r.slip, Number(r.amount.toFixed(2))]));
@@ -197,7 +197,7 @@ export default function OpdAdmitReport() {
           {loading ? (
             <div className="oar-empty">Loading…</div>
           ) : !hasRows ? (
-            <div className="oar-empty">Is filter par koi record nahi mila.</div>
+            <div className="oar-empty">No records found for this filter.</div>
           ) : isSummary ? (
             <div className="oar-table-wrap">
               <table className="oar-table">

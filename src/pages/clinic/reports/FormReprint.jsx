@@ -101,7 +101,7 @@ export default function FormReprint() {
         const qs = new URLSearchParams({ kind: 'slip', q: term, from: fromDate, to: toDate });
         const res = await fetch(`${API}/reprint/search?${qs}`);
         const json = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(json.message || 'List load nahi hui');
+        if (!res.ok) throw new Error(json.message || 'Could not load the list');
         if (!off) setList(json.data?.rows || []);
       } catch {
         if (!off) setList([]);
@@ -117,17 +117,17 @@ export default function FormReprint() {
 
   async function load(picked) {
     const no = String(typeof picked === 'string' ? picked : slipNo).trim();
-    if (!no) { toast.error('Slip # likhein ya list se chunein'); return; }
+    if (!no) { toast.error('Enter a Slip # or choose from the list'); return; }
     setLoading(true);
     try {
       const res = await fetch(`${API}/opd/form-reprint/${encodeURIComponent(no)}`);
       const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.message || 'Slip nahi mili');
+      if (!res.ok) throw new Error(json.message || 'Slip not found');
       setRec(json.data);
       setVitals({ ...EMPTY_VITALS, ...(json.data?.vitals || {}) });
     } catch (err) {
       setRec(null);
-      toast.error(err.message || 'Slip nahi mili');
+      toast.error(err.message || 'Slip not found');
     } finally {
       setLoading(false);
     }
@@ -143,14 +143,14 @@ export default function FormReprint() {
       const val = String(vitals[v.key] || '').trim();
       if (!val) continue;
       if (v.key === 'bloodPressure' ? !BP_RE.test(val) : !NUM_RE.test(val)) {
-        return `${v.label}: ${v.key === 'bloodPressure' ? '120/80 jaisa likhein' : 'sirf number likhein (jaise 98.6)'}`;
+        return `${v.label}: ${v.key === 'bloodPressure' ? 'Enter like 120/80' : 'enter a number only (e.g. 98.6)'}`;
       }
     }
     return null;
   }
 
   async function handlePrint() {
-    if (!rec) { toast.error('Pehle Slip # daal kar Enter dabayein'); return; }
+    if (!rec) { toast.error('Enter a Slip # and press Enter first'); return; }
     const bad = hasVitals ? vitalsError() : null;
     if (bad) { toast.error(bad); return; }
     // The print window is opened on the click, before any await (popup blockers).
@@ -165,7 +165,7 @@ export default function FormReprint() {
           body: JSON.stringify({ source: rec.source, visitId: rec.visitId, vitals }),
         });
         const json = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(json.message || 'Vitals save nahi hue — form print nahi hua');
+        if (!res.ok) throw new Error(json.message || 'Could not save the vitals — the form was not printed');
         saved = json.data;
         setRec((r) => (r ? { ...r, vitals: saved } : r));
       }
@@ -188,7 +188,7 @@ export default function FormReprint() {
       }
     } catch (err) {
       w.close();
-      toast.error(err.message || 'Form print nahi hua');
+      toast.error(err.message || 'Could not print the form');
     } finally {
       setBusy(false);
     }
@@ -215,7 +215,7 @@ export default function FormReprint() {
                 value={slipNo}
                 onChange={(e) => onSlipChange(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && load()}
-                placeholder="e.g. 2826042 — Enter dabayein"
+                placeholder="e.g. 2826042 — press Enter"
                 autoComplete="off"
                 autoFocus
               />
@@ -225,7 +225,7 @@ export default function FormReprint() {
             </div>
 
             {!rec && (
-              <p className="frp-hint">{loading ? 'Slip khul rahi hai…' : 'Slip # daal kar Enter dabayein — us slip ka A4 form khulega (slip nahi chhapegi).'}</p>
+              <p className="frp-hint">{loading ? 'Opening slip…' : 'Enter a Slip # and press Enter — that slip\'s A4 form opens (the slip itself does not print).'}</p>
             )}
 
             {rec && (
@@ -260,12 +260,12 @@ export default function FormReprint() {
                     ))}
                     <p className="frp-saved">
                       {savedBy || savedAt
-                        ? `Aakhri dafa save: ${savedBy || '—'}${savedAt ? `, ${savedAt}` : ''}`
-                        : 'Print dabane pe vitals is slip ke saath save ho jayenge.'}
+                        ? `Last saved: ${savedBy || '—'}${savedAt ? `, ${savedAt}` : ''}`
+                        : 'Pressing Print saves the vitals with this slip.'}
                     </p>
                   </fieldset>
                 ) : (
-                  <p className="frp-hint">ECG Report form me Vital Signs ka khana nahi hota — sirf form chhapega.</p>
+                  <p className="frp-hint">The ECG Report form has no Vital Signs box — only the form prints.</p>
                 )}
               </>
             )}
@@ -273,7 +273,7 @@ export default function FormReprint() {
 
           <div className="rpf-actions">
             <button className="rpf-btn rpf-btn--view" onClick={rec ? handlePrint : () => load()} disabled={busy || loading}>
-              {busy ? 'Printing…' : loading ? 'Loading…' : rec ? 'Print Form' : 'Kholein'}
+              {busy ? 'Printing…' : loading ? 'Loading…' : rec ? 'Print Form' : 'Open'}
             </button>
             <button className="rpf-btn rpf-btn--close" onClick={() => navigate(-1)}>Close</button>
           </div>
@@ -299,8 +299,8 @@ export default function FormReprint() {
               <label>To <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} /></label>
             </div>
             <div className="rpf-finder__info">
-              <span>{finderQ.trim() ? `"${finderQ.trim()}" — sab dino me` : `${fmtDay(fromDate)} se ${fmtDay(toDate)} tak`}</span>
-              <span>{listLoading ? 'Dhoond raha hai…' : `${list?.length || 0} mile`}</span>
+              <span>{finderQ.trim() ? `"${finderQ.trim()}" — sab dino me` : `${fmtDay(fromDate)} to ${fmtDay(toDate)}`}</span>
+              <span>{listLoading ? 'Searching…' : `${list?.length || 0} mile`}</span>
             </div>
             <div className="rpf-finder__scroll">
               <table>
@@ -309,7 +309,7 @@ export default function FormReprint() {
                 </thead>
                 <tbody>
                   {list && !list.length && !listLoading && (
-                    <tr><td colSpan={5} className="rpf-finder__empty">Kuch nahi mila — number / naam ya dates badal ke dekhein</td></tr>
+                    <tr><td colSpan={5} className="rpf-finder__empty">Nothing found — try another number / name or dates</td></tr>
                   )}
                   {(list || []).map((r, i) => (
                     <tr key={`${r.no}-${r.date}-${i}`} onClick={() => pickRow(r)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') pickRow(r); }}>
@@ -323,7 +323,7 @@ export default function FormReprint() {
                 </tbody>
               </table>
             </div>
-            <p className="rpf-finder__hint">Jis slip ka form chahiye us pe click karein — woh khul jayegi.</p>
+            <p className="rpf-finder__hint">Click the slip whose form you need — it opens.</p>
           </div>
         </div>
       )}

@@ -38,7 +38,7 @@ const KINDS = ['slip', 'admission'];
 const KIND_LABEL = { slip: 'Slip #', admission: 'Admission #' };
 
 const err = (status, message) => Object.assign(new Error(message), { status });
-const assertKind = (kind) => { if (!KINDS.includes(kind)) throw err(400, 'Number ki qism sahi nahi'); };
+const assertKind = (kind) => { if (!KINDS.includes(kind)) throw err(400, 'Number type is not valid'); };
 const asInt = (v) => (/^\d{1,9}$/.test(String(v ?? '').trim()) ? Number(String(v).trim()) : null);
 
 // ─── Shifts ──────────────────────────────────────────────────────────────────
@@ -96,7 +96,7 @@ async function freeNumbers(client, kind, start, count, skip = new Set()) {
   const out = [];
   const STEP = 40;
   for (let from = start; out.length < count; from += STEP) {
-    if (from - start > 100000) throw err(500, `${KIND_LABEL[kind]}: agla khali number nahi mila`);
+    if (from - start > 100000) throw err(500, `${KIND_LABEL[kind]}: no free next number found`);
     const used = await usedAmong(client, kind, from, from + STEP - 1);
     for (let n = from; n < from + STEP && out.length < count; n++) {
       if (!used.has(n) && !skip.has(n)) out.push(n);
@@ -107,7 +107,7 @@ async function freeNumbers(client, kind, start, count, skip = new Set()) {
 
 async function lockCounter(tx, kind) {
   const rows = await tx.$queryRaw`SELECT "kind", "nextValue", "reservePerShift", "reserveWindow", "lastShiftKey" FROM "ClinicNumberCounter" WHERE "kind" = ${kind} FOR UPDATE`;
-  if (!rows.length) throw err(500, `${KIND_LABEL[kind]} ka counter nahi mila — migration 083 chalayein`);
+  if (!rows.length) throw err(500, `${KIND_LABEL[kind]} counter not found — run migration 083`);
   const r = rows[0];
   return { ...r, nextValue: Number(r.nextValue), reservePerShift: Number(r.reservePerShift), reserveWindow: Number(r.reserveWindow) };
 }
@@ -160,7 +160,7 @@ async function draw(tx, kind) {
 async function peek(kind) {
   assertKind(kind);
   let counter = await prisma.clinicNumberCounter.findUnique({ where: { kind } });
-  if (!counter) throw err(500, `${KIND_LABEL[kind]} ka counter nahi mila — migration 083 chalayein`);
+  if (!counter) throw err(500, `${KIND_LABEL[kind]} counter not found — run migration 083`);
   const shift = shiftAt(await loadShifts(prisma), new Date());
   if (shift && counter.lastShiftKey !== shift.key) {
     await prisma.$transaction(async (tx) => startShiftIfNew(tx, await lockCounter(tx, kind), shift), TX_OPTS);
@@ -184,7 +184,7 @@ async function withNumbers(slots, { actor = null, usedFor = '' } = {}, create) {
     if (n == null) continue;
     const row = await prisma.clinicReservedNumber.findUnique({ where: { kind_number: { kind: s.kind, number: n } } });
     if (row?.status !== 'free') continue;
-    if (!(actor?.isSuperAdmin || actor?.canUseReserved)) throw err(403, `${KIND_LABEL[s.kind]} ${n} reserved hai — is se slip banane ki ijazat nahi`);
+    if (!(actor?.isSuperAdmin || actor?.canUseReserved)) throw err(403, `${KIND_LABEL[s.kind]} ${n} is reserved — you may not make a slip with it`);
     s.reserved = row;
   }
   return prisma.$transaction(async (tx) => {
@@ -200,7 +200,7 @@ async function withNumbers(slots, { actor = null, usedFor = '' } = {}, create) {
         where: { id: s.reserved.id, status: 'free' },
         data: { status: 'used', usedAt: new Date(), usedByName: actor?.name || 'Super Admin', usedFor: usedFor || null },
       });
-      if (!count) throw err(409, `${KIND_LABEL[s.kind]} ${s.typed} abhi abhi istemal ho gaya — doosra number chunein`);
+      if (!count) throw err(409, `${KIND_LABEL[s.kind]} ${s.typed} was just used — choose another number`);
     }
     return record;
   }, TX_OPTS);
@@ -239,19 +239,19 @@ async function updateCounter(kind, { nextValue, reservePerShift, reserveWindow }
   const data = {};
   if (nextValue !== undefined && nextValue !== '') {
     const n = asInt(nextValue);
-    if (!n) throw err(400, 'Agla number sahi likhein');
+    if (!n) throw err(400, 'Enter a valid next number');
     data.nextValue = n;
   }
   const per = reservePerShift === undefined || reservePerShift === '' ? undefined : asInt(reservePerShift);
   const win = reserveWindow === undefined || reserveWindow === '' ? undefined : asInt(reserveWindow);
-  if (reservePerShift !== undefined && reservePerShift !== '' && per == null) throw err(400, 'Har shift me kitne number — sahi likhein');
-  if (reserveWindow !== undefined && reserveWindow !== '' && win == null) throw err(400, 'Pehle kitne numbers me se — sahi likhein');
+  if (reservePerShift !== undefined && reservePerShift !== '' && per == null) throw err(400, 'Numbers per shift — enter a valid value');
+  if (reserveWindow !== undefined && reserveWindow !== '' && win == null) throw err(400, 'Out of the first how many numbers — enter a valid value');
   return prisma.$transaction(async (tx) => {
     const cur = await lockCounter(tx, kind);
     const p = per ?? cur.reservePerShift;
     const w = win ?? cur.reserveWindow;
-    if (w > 200) throw err(400, 'Pehle 200 se zyada numbers me se nahi');
-    if (p > w) throw err(400, 'Reserve numbers ki ginti "pehle kitne numbers" se zyada nahi ho sakti');
+    if (w > 200) throw err(400, 'Not more than the first 200 numbers');
+    if (p > w) throw err(400, 'Reserved numbers cannot be more than "out of the first how many numbers"');
     if (per !== undefined) data.reservePerShift = p;
     if (win !== undefined) data.reserveWindow = w;
     return tx.clinicNumberCounter.update({ where: { kind }, data: { ...data, updatedAt: new Date(), updatedByName: actor?.name || null } });
@@ -265,7 +265,7 @@ async function holderOf(client, kind, n) {
     const a = await client.clinicAdmission.findFirst({ where: { admissionNo: str }, select: { patientName: true } });
     if (a) return `Admission — ${a.patientName}`;
     const pv = await client.patientVisit.findFirst({ where: { admitNo: n }, select: { patientName: true } });
-    return pv ? `Patients List (Excel) — ${pv.patientName}` : 'kisi record pe';
+    return pv ? `Patients List (Excel) — ${pv.patientName}` : 'another record';
   }
   const checks = [
     async () => { const r = await client.clinicOpdVisit.findFirst({ where: { serialNo: str }, select: { patientName: true, department: true } }); return r && `${r.department || 'OPD'} slip — ${r.patientName}`; },
@@ -278,7 +278,7 @@ async function holderOf(client, kind, n) {
     async () => { const r = await client.patientVisit.findFirst({ where: { serialNo: n }, select: { patientName: true } }); return r && `Patients List (Excel) — ${r.patientName}`; },
   ];
   for (const c of checks) { const found = await c(); if (found) return found; }
-  return 'kisi record pe';
+  return 'another record';
 }
 
 // Keep numbers aside at once (the old software skipped them). numbers: one or
@@ -289,10 +289,10 @@ async function reserveNumbers(kind, numbers, actor = null) {
   const raw = Array.isArray(numbers) ? numbers : String(numbers ?? '').split(/[\s,;]+/);
   const typed = raw.map((v) => String(v).trim()).filter(Boolean);
   const bad = typed.filter((v) => asInt(v) == null);
-  if (bad.length) throw err(400, `Sahi number likhein: ${bad.join(', ')}`);
+  if (bad.length) throw err(400, `Enter valid numbers: ${bad.join(', ')}`);
   const nums = [...new Set(typed.map(asInt))].sort((a, b) => a - b);
-  if (!nums.length) throw err(400, 'Number likhein');
-  if (nums.length > 50) throw err(400, 'Ek dafa me 50 se zyada nahi');
+  if (!nums.length) throw err(400, 'Enter a number');
+  if (nums.length > 50) throw err(400, 'Not more than 50 at a time');
   return prisma.$transaction(async (tx) => {
     await lockCounter(tx, kind); // no number can be given while these are kept aside
     const shift = shiftAt(await loadShifts(tx), new Date());
@@ -301,7 +301,7 @@ async function reserveNumbers(kind, numbers, actor = null) {
     const results = [];
     for (const n of nums) {
       const r = before.get(n);
-      if (r) { results.push({ number: n, status: r.status === 'used' ? 'used' : 'already', note: r.status === 'used' ? (r.usedFor || 'istemal ho chuka') : 'pehle se reserved' }); continue; }
+      if (r) { results.push({ number: n, status: r.status === 'used' ? 'used' : 'already', note: r.status === 'used' ? (r.usedFor || 'already used') : 'already reserved' }); continue; }
       if (used.has(n)) { results.push({ number: n, status: 'taken', note: await holderOf(tx, kind, n) }); continue; }
       await tx.clinicReservedNumber.create({
         data: {
@@ -319,8 +319,8 @@ async function reserveNumbers(kind, numbers, actor = null) {
 // A number reserved by mistake goes back to normal — only while unused.
 async function releaseReserved(id) {
   const row = await prisma.clinicReservedNumber.findUnique({ where: { id: Number(id) || 0 } });
-  if (!row) throw err(404, 'Reserved number nahi mila');
-  if (row.status !== 'free') throw err(400, `${KIND_LABEL[row.kind]} ${row.number} istemal ho chuka — wapas nahi ho sakta`);
+  if (!row) throw err(404, 'Reserved number not found');
+  if (row.status !== 'free') throw err(400, `${KIND_LABEL[row.kind]} ${row.number} has been used — it cannot be released`);
   await prisma.clinicReservedNumber.deleteMany({ where: { id: row.id, status: 'free' } });
   return { id: row.id, number: row.number, kind: row.kind };
 }
@@ -343,7 +343,7 @@ function antenatalYearOf(date) {
   const m = String(date || '').match(/^(\d{4})-\d{2}-\d{2}/);
   const year = m ? Number(m[1])
     : Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric' }).format(date ? new Date(date) : new Date()));
-  if (!(year >= 2000 && year <= 2100)) throw err(400, 'Antenatal ki date sahi nahi');
+  if (!(year >= 2000 && year <= 2100)) throw err(400, 'Antenatal date is not valid');
   return year;
 }
 
@@ -362,13 +362,13 @@ async function freeAntenatal(client, year, yearNo, overall) {
   let o = overall;
   let y = yearNo;
   for (let i = 0; ; i++) {
-    if (i > 100000) throw err(500, 'Antenatal #: agla khali number nahi mila');
+    if (i > 100000) throw err(500, 'Antenatal #: no free next number found');
     const [hit] = await client.$queryRaw`SELECT 1 AS x FROM "ClinicAntenatal" WHERE "antenatalNo" LIKE ${`%/${o}`} LIMIT 1`;
     if (!hit) break;
     o++;
   }
   for (let i = 0; ; i++) {
-    if (i > 100000) throw err(500, 'Antenatal #: agla khali number nahi mila');
+    if (i > 100000) throw err(500, 'Antenatal #: no free next number found');
     const [hit] = await client.$queryRaw`SELECT 1 AS x FROM "ClinicAntenatal" WHERE "antenatalNo" LIKE ${`${year}/${String(y).padStart(5, '0')}/%`} LIMIT 1`;
     if (!hit) break;
     y++;
@@ -383,7 +383,7 @@ async function drawAntenatalNo(tx, year) {
   await tx.$executeRaw`INSERT INTO "ClinicNumberCounter" ("kind", "nextValue", "updatedAt") VALUES (${yk}, ${start}, NOW()) ON CONFLICT ("kind") DO NOTHING`;
   // Same order every time (overall, then the year), so two saves never wait on each other.
   const [o] = await tx.$queryRaw`SELECT "nextValue" FROM "ClinicNumberCounter" WHERE "kind" = ${ANT_OVERALL} FOR UPDATE`;
-  if (!o) throw err(500, 'Antenatal # ka counter nahi mila — migration 092 chalayein');
+  if (!o) throw err(500, 'Antenatal # counter not found — run migration 092');
   const [y] = await tx.$queryRaw`SELECT "nextValue" FROM "ClinicNumberCounter" WHERE "kind" = ${yk} FOR UPDATE`;
   const { yearNo, overall } = await freeAntenatal(tx, year, Number(y.nextValue), Number(o.nextValue));
   await tx.clinicNumberCounter.update({ where: { kind: ANT_OVERALL }, data: { nextValue: overall + 1 } });
@@ -396,7 +396,7 @@ async function drawAntenatalNo(tx, year) {
 async function peekAntenatal(date) {
   const year = antenatalYearOf(date);
   const o = await prisma.clinicNumberCounter.findUnique({ where: { kind: ANT_OVERALL } });
-  if (!o) throw err(500, 'Antenatal # ka counter nahi mila — migration 092 chalayein');
+  if (!o) throw err(500, 'Antenatal # counter not found — run migration 092');
   const y = await prisma.clinicNumberCounter.findUnique({ where: { kind: antYearKind(year) } });
   const yearStart = y ? y.nextValue : (await maxAntenatalYearNo(prisma, year)) + 1;
   const { yearNo, overall } = await freeAntenatal(prisma, year, yearStart, o.nextValue);
@@ -414,20 +414,20 @@ async function updateAntenatalCounter({ year, yearNext, overallNext } = {}, acto
   const data = {};
   if (yearNext !== undefined && yearNext !== '') {
     const n = asInt(yearNext);
-    if (!n) throw err(400, `${yr} ka agla number sahi likhein`);
+    if (!n) throw err(400, `Enter a valid next number for ${yr}`);
     data.yearNext = n;
   }
   if (overallNext !== undefined && overallNext !== '') {
     const n = asInt(overallNext);
-    if (!n) throw err(400, 'Overall agla number sahi likhein');
+    if (!n) throw err(400, 'Enter a valid overall next number');
     data.overallNext = n;
   }
-  if (!Object.keys(data).length) throw err(400, 'Koi number nahi likha');
+  if (!Object.keys(data).length) throw err(400, 'No number entered');
   return prisma.$transaction(async (tx) => {
     const stamp = { updatedAt: new Date(), updatedByName: actor?.name || null };
     if (data.overallNext) {
       const [o] = await tx.$queryRaw`SELECT "nextValue" FROM "ClinicNumberCounter" WHERE "kind" = ${ANT_OVERALL} FOR UPDATE`;
-      if (!o) throw err(500, 'Antenatal # ka counter nahi mila — migration 092 chalayein');
+      if (!o) throw err(500, 'Antenatal # counter not found — run migration 092');
       await tx.clinicNumberCounter.update({ where: { kind: ANT_OVERALL }, data: { nextValue: data.overallNext, ...stamp } });
     }
     if (data.yearNext) {

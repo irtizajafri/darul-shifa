@@ -56,7 +56,7 @@ export default function WardWisePaymentDistributionFilter() {
   };
 
   const handlePreview = () => {
-    if (!selectedWards.size) { toast.error('Kam az kam ek Ward tick karein'); return; }
+    if (!selectedWards.size) { toast.error('Tick at least one Ward'); return; }
     const params = new URLSearchParams({
       admissionFrom, admissionTo, dateFrom, dateTo,
       wardIds: [...selectedWards].join(','),
@@ -128,7 +128,7 @@ export default function WardWisePaymentDistributionFilter() {
 
             <div className="wpd-ptype" role="radiogroup" aria-label="Patient Type">
               <span className="cwf-lbl">Patient Type</span>
-              {[['cash', 'Cash'], ['panel', 'Panel'], ['both', 'Dono (Cash + Panel)']].map(([v, label]) => (
+              {[['cash', 'Cash'], ['panel', 'Panel'], ['both', 'Both (Cash + Panel)']].map(([v, label]) => (
                 <label key={v} className="cwf-chk-label">
                   <input type="radio" name="wpd-patient-type" value={v} checked={patientType === v} onChange={() => setPatientType(v)} />
                   {label}

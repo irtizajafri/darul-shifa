@@ -249,7 +249,7 @@ export default function PatientsListReport() {
   useEffect(() => { fetchData(); checkDuplicates(); }, [fetchData, checkDuplicates]);
 
   const handleRemoveDuplicates = async () => {
-    if (!window.confirm(`${duplicatesFound} duplicate record(s) mil gaye hain. Inhein permanently delete karein?`)) return;
+    if (!window.confirm(`${duplicatesFound} duplicate record(s) found. Delete them permanently?`)) return;
     setDedupBusy(true);
     try {
       const params = new URLSearchParams({ fromDate, toDate });
@@ -320,13 +320,13 @@ export default function PatientsListReport() {
     if (!file) return;
     const ext = file.name.split('.').pop().toLowerCase();
     if (!['xlsx','xls'].includes(ext)) {
-      toast.error('Sirf Excel file upload karo (.xlsx / .xls)');
+      toast.error('Upload an Excel file only (.xlsx / .xls)');
       e.target.value = ''; return;
     }
     setUploading(true);
     try {
       const rows = await parseExcelFile(file);
-      if (!rows.length) { toast.error('File mein valid data nahi mila'); return; }
+      if (!rows.length) { toast.error('No valid data in the file'); return; }
 
       // Same choice as the filter screen: if these dates already hold data,
       // Replace (this file's slips swap out their old lines) or Merge (only
@@ -342,19 +342,19 @@ export default function PatientsListReport() {
       if (datesWithData.length) {
         const totalExisting = datesWithData.reduce((sum, d) => sum + countsJson.data[d], 0);
         const choice = await confirmDialog({
-          title: 'Data pehle se mojood hai',
+          title: 'Data already exists',
           message:
-            `${datesWithData.join(', ')} ka data pehle se mojood hai (${totalExisting} lines).\n\n` +
-            `  Replace = is file ke Slip # ki purani lines hata kar file wali lines dalo\n` +
-            `  Merge = purana waisa rahe, sirf naye Slip # add karo\n` +
-            `  Cancel = kuch mat karo`,
+            `Data for ${datesWithData.join(', ')} already exists (${totalExisting} lines).\n\n` +
+            `  Replace = remove the old lines of this file's Slip #s and add the file's lines\n` +
+            `  Merge = keep the old data, add only new Slip #s\n` +
+            `  Cancel = do nothing`,
           choices: [
             { label: 'Replace', value: 'R', danger: true },
             { label: 'Merge', value: 'M' },
           ],
           cancelLabel: 'Cancel',
         });
-        if (!choice) { toast('Upload cancel — purana data waisa hi hai'); return; }
+        if (!choice) { toast('Upload cancelled — the old data is unchanged'); return; }
         if (choice === 'R') replaceDates = datesWithData;
         else mergeDates = datesWithData;
       }
@@ -368,7 +368,7 @@ export default function PatientsListReport() {
       if (!res.ok) throw new Error(json.message);
       const d = json.data || {};
       toast.success(
-        [`${d.inserted} lines import`, d.deleted ? `${d.deleted} purani lines replace` : '', d.autoDeduped ? `${d.autoDeduped} duplicate hataye` : '']
+        [`${d.inserted} lines import`, d.deleted ? `${d.deleted} old lines replaced` : '', d.autoDeduped ? `${d.autoDeduped} duplicate hataye` : '']
           .filter(Boolean).join(' · '),
         { duration: 6000 },
       );
@@ -417,7 +417,7 @@ export default function PatientsListReport() {
   // on-screen/print ke liye hai) — grouped multi-sheet export alag, bara
   // scope hoga, filhal isko chhoda hai.
   const handleExportExcel = () => {
-    if (!filteredVisits.length) { toast.error('Koi data nahi export karne ke liye'); return; }
+    if (!filteredVisits.length) { toast.error('No data to export'); return; }
 
     const header = [
       ['DARUL SHIFA IMAM KHOMEINI (q.s.)'],
@@ -592,7 +592,7 @@ export default function PatientsListReport() {
           {duplicatesFound > 0 && (
             <>
               <div className="plr-tool-sep" />
-              <span className="plr-dup-badge" title="Same visit legacy Excel import aur new system slip, dono mein mila">
+              <span className="plr-dup-badge" title="The same visit is in both the legacy Excel import and a new-system slip">
                 <AlertTriangle size={13} /> {duplicatesFound} duplicate{duplicatesFound > 1 ? 's' : ''} found
               </span>
               <button className="plr-tool-btn plr-tool-btn--danger" onClick={handleRemoveDuplicates} disabled={busy} title="Remove duplicate rows">
@@ -660,7 +660,7 @@ export default function PatientsListReport() {
           {/* Table(s) */}
           {noData ? (
             <div className="plr-empty">
-              {loading ? 'Loading data...' : hasSearch ? 'Search se koi match nahi mila' : 'No data — upload Excel or apply filters and click Refresh'}
+              {loading ? 'Loading data...' : hasSearch ? 'No match for the search' : 'No data — upload Excel or apply filters and click Refresh'}
             </div>
           ) : groupBy === 'without_users' ? (
             <>

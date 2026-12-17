@@ -43,11 +43,11 @@ export default function MedicineIssuanceFilter() {
 
   function handleView() {
     if (scopeMode === 'admission' && !admissionNo.trim()) {
-      toast.error('Admission # darj karein');
+      toast.error('Enter the Admission #');
       return;
     }
     if (scopeMode === 'date' && (!fromDate || !toDate)) {
-      toast.error('From/To date select karein');
+      toast.error('Select the From/To dates');
       return;
     }
     const q = new URLSearchParams({

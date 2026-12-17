@@ -25,7 +25,7 @@ import ECGReportForm from './ECGReportForm';
 // auto-printing from inside that handler meant clicking Cancel on the slip
 // silently opened a SECOND print dialog, which froze the main window the
 // same way the original bug did. Instead a blue bar appears with its own
-// "Print Form"/"Band Karein" buttons, so the second print only ever starts
+// "Print Form"/"Close" buttons, so the second print only ever starts
 // from a fresh, real user click — never automatically. Since the document is
 // never replaced/reloaded either, there's no risk of the popup closing
 // itself early the way replacing it with document.open()/write() a second
@@ -238,9 +238,9 @@ body.seq-print-stage-2 #seq-print-extra { display: block; }
 </head>
 <body>
 <div id="seq-next-bar">
-  <span>Form tayar hai — print karein ya band karein</span>
+  <span>The form is ready — print it or close</span>
   <button id="seq-btn-print" onclick="document.getElementById('seq-next-bar').style.display='none'; window.print();">Print Form</button>
-  <button id="seq-btn-close" onclick="window.close();">Band Karein</button>
+  <button id="seq-btn-close" onclick="window.close();">Close</button>
 </div>
 <div id="seq-print-slip">${slip.body}</div>
 <div id="seq-print-extra">${extra.body}</div>

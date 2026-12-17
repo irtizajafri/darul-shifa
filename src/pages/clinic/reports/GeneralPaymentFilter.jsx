@@ -23,7 +23,7 @@ export default function GeneralPaymentFilter() {
     fetch(`${API}/doctors?minimal=true`)
       .then(r => r.json())
       .then(j => setDoctors((j.data || []).filter(d => d.status !== 'inactive')))
-      .catch(() => toast.error('Consultants load nahi hue'));
+      .catch(() => toast.error('Could not load the consultants'));
   }, []);
 
   const handleOk = () => {

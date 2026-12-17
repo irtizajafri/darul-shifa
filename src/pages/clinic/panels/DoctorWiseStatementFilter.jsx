@@ -83,7 +83,7 @@ export default function DoctorWiseStatementFilter() {
                     className="cwf-input dws-lookup-input"
                     readOnly
                     value={selectedDoctor ? `${selectedDoctor.code} — ${selectedDoctor.name}` : ''}
-                    placeholder="Doctor select karein"
+                    placeholder="Select a doctor"
                     onClick={() => setShowDoctorPicker(true)}
                   />
                   {selectedDoctor && (
@@ -122,7 +122,7 @@ export default function DoctorWiseStatementFilter() {
 
             <div className="cwf-actions">
               <button type="button" className="cwf-btn dws-btn-icon" onClick={() => setShowImport(true)}><Upload size={13} /> Upload Excel</button>
-              <button type="button" className="cwf-btn cwf-btn--ok" onClick={handlePreview} disabled={!selectedDoctor} title={!selectedDoctor ? 'Doctor select karein' : ''}>
+              <button type="button" className="cwf-btn cwf-btn--ok" onClick={handlePreview} disabled={!selectedDoctor} title={!selectedDoctor ? 'Select a doctor' : ''}>
                 OK
               </button>
               <button type="button" className="cwf-btn" onClick={() => navigate(-1)}>Close</button>
@@ -173,7 +173,7 @@ function DoctorPickerModal({ doctors, onSelect, onClose }) {
         </div>
         <div className="dws-picker-list">
           {filtered.length === 0 ? (
-            <div className="dws-picker-empty">Koi doctor nahi mila</div>
+            <div className="dws-picker-empty">No doctor found</div>
           ) : filtered.map((d) => (
             <div key={d.id} className="dws-picker-row" onClick={() => onSelect(d)}>
               <span className="dws-picker-code">{d.code}</span>

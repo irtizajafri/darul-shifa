@@ -165,7 +165,7 @@ function AdmitPatientLookupModal({ onSelect, onClose, searchAdmissionsForAdjustm
                   </tr>
                 ))}
                 {!results.length && (
-                  <tr><td colSpan={2} className="gopd-modal-empty">Koi admit patient nahi mila</td></tr>
+                  <tr><td colSpan={2} className="gopd-modal-empty">No admitted patient found</td></tr>
                 )}
               </tbody>
             </table>

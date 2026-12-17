@@ -104,7 +104,7 @@ export default function BillComparisonReport() {
   }
 
   function handleExport() {
-    if (!rows.length) { toast.error('Koi data nahi'); return; }
+    if (!rows.length) { toast.error('No data'); return; }
     const data = [
       [`Bill Comparison Report — ${mode === 'opd' ? 'OPD' : 'Admission'} — ${fmtDay(from)} to ${fmtDay(to)} — Company: ${companyLabel} — ${BILLED_LABEL[billed] || 'ALL'}`],
       [],
@@ -133,7 +133,7 @@ export default function BillComparisonReport() {
 
         {rows.length === 0 ? (
           <div className="bcr-empty">
-            {loading ? 'Loading...' : 'Is filter mein koi record nahi'}
+            {loading ? 'Loading...' : 'No records for this filter'}
           </div>
         ) : (
           <table className="bcr-table">

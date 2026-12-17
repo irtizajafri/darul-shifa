@@ -91,7 +91,7 @@ function AdmissionLookupModal({ onSelect, onClose, searchAdmissionsForAdjustment
                   </tr>
                 ))}
                 {!rows.length && (
-                  <tr><td colSpan={3} className="aa-td-empty">Koi admit patient nahi mila</td></tr>
+                  <tr><td colSpan={3} className="aa-td-empty">No admitted patient found</td></tr>
                 )}
               </tbody>
             </table>
@@ -137,7 +137,7 @@ export default function SlipTransfer() {
     try {
       const res  = await fetch(`${API}/opd/slip-transfer/${row.source}/${row.id}`);
       const json = await res.json();
-      if (!res.ok) throw new Error(json.message || 'Slip load nahi hui');
+      if (!res.ok) throw new Error(json.message || 'Could not load the slip');
       setVisit(json.data);
       setNewAdmitNo(json.data.admitNo || '');
     } catch (e) {
@@ -164,8 +164,8 @@ export default function SlipTransfer() {
         body:    JSON.stringify({ admitNo: newAdmitNo }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.message || 'Transfer nahi ho saka');
-      toast.success(newAdmitNo ? 'Slip transfer ho gayi' : 'Admission link hata di gayi');
+      if (!res.ok) throw new Error(json.message || 'Could not transfer');
+      toast.success(newAdmitNo ? 'Slip transferred' : 'Admission link removed');
       setVisit(v => ({ ...v, admitNo: newAdmitNo || null }));
     } catch (e) {
       toast.error(e.message || 'Error transferring slip');
@@ -206,7 +206,7 @@ export default function SlipTransfer() {
                   value={searchTerm}
                   onChange={e => setSearchTerm(e.target.value)}
                   onKeyDown={e => e.key === 'Enter' && handleSearch()}
-                  placeholder="Slip # (Serial #) ya patient name likh kar search karein"
+                  placeholder="Search by Slip # (Serial #) or patient name"
                 />
                 <button onClick={handleSearch} disabled={searching} title="Search">
                   <Search size={15} />
@@ -241,7 +241,7 @@ export default function SlipTransfer() {
                   ))}
                   {!results.length && (
                     <tr>
-                      <td colSpan={5} className="sadj-td-empty">Koi match nahi mila</td>
+                      <td colSpan={5} className="sadj-td-empty">No match found</td>
                     </tr>
                   )}
                 </tbody>
@@ -274,12 +274,12 @@ export default function SlipTransfer() {
 
             <div className="sadj-separator" />
 
-            <div className="sadj-readonly-note">Sirf Admission # yahan transfer ho sakta hai — patient info, department, doctor aur amount edit nahi hote.</div>
+            <div className="sadj-readonly-note">Only the Admission # can be transferred here — patient info, department, doctor and amount cannot be edited.</div>
 
             <div className="st-transfer-row">
               <div className="st-transfer-field">
                 <label>Current Admission #</label>
-                <div className="st-current-value">{visit.admitNo || '— Koi link nahi —'}</div>
+                <div className="st-current-value">{visit.admitNo || '— No link —'}</div>
               </div>
               <div className="st-transfer-field">
                 <label>Correct Admission #</label>

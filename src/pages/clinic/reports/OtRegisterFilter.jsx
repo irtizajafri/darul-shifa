@@ -68,7 +68,7 @@ function PickerModal({ title, rows, onSelect, onClose }) {
               {filtered.map(r => (
                 <tr key={r.id} onClick={() => onSelect(r)}><td>{r.label}</td></tr>
               ))}
-              {!filtered.length && <tr><td className="otrf-td-empty">Koi record nahi mila</td></tr>}
+              {!filtered.length && <tr><td className="otrf-td-empty">No records found</td></tr>}
             </tbody>
           </table>
         </div>

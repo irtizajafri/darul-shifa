@@ -87,7 +87,7 @@ export default function FullSlipEdit() {
   async function handleSearch(e) {
     e?.preventDefault();
     const term = q.trim();
-    if (!term) return toast.error('Slip #, MR #, Admission # ya patient ka naam likhein');
+    if (!term) return toast.error('Enter a Slip #, MR #, Admission # or patient name');
     setSearching(true);
     try {
       const data = await api(`/slip-edit/search?q=${encodeURIComponent(term)}`);
@@ -172,7 +172,7 @@ export default function FullSlipEdit() {
 
   function removeRow(row) {
     if (row.isPaid) {
-      toast.error('Is line ki doctor fee voucher se pay ho chuki hai — yeh line hataayi nahi ja sakti (amount badal sakte hain)');
+      toast.error('This line\'s doctor fee has been paid by voucher — the line cannot be removed (the amount can be changed)');
       return;
     }
     setRows((rs) => rs.filter((r) => r.key !== row.key));
@@ -204,21 +204,21 @@ export default function FullSlipEdit() {
   const amountOnly = Boolean(original) && original.doctors.length === 0 && rows.length === 0;
 
   async function handleSave() {
-    if (!form.patientName.trim()) return toast.error('Patient name zaroori hai');
-    if (!form.serialNo.trim()) return toast.error('Slip # zaroori hai');
-    if (!rows.length && !amountOnly) return toast.error('Kam az kam ek test/doctor zaroori hai');
-    if (amountOnly && (baseAmount === '' || !(Number(baseAmount) >= 0))) return toast.error('Amount sahi likhein');
+    if (!form.patientName.trim()) return toast.error('Patient name is required');
+    if (!form.serialNo.trim()) return toast.error('Slip # is required');
+    if (!rows.length && !amountOnly) return toast.error('At least one test/doctor is required');
+    if (amountOnly && (baseAmount === '' || !(Number(baseAmount) >= 0))) return toast.error('Enter a valid amount');
     const bad = rows.find((r) => !(Number(r.amount) >= 0) || r.amount === '');
-    if (bad) return toast.error(`${bad.subDeptName}: amount sahi likhein`);
+    if (bad) return toast.error(`${bad.subDeptName}: enter a valid amount`);
 
-    if (dateChanged && !form.slipDateTime) return toast.error('Slip ki date / time likhein');
+    if (dateChanged && !form.slipDateTime) return toast.error('Enter the slip date / time');
     const changeLine = `Total ${fmt(original.totalAmount)} → ${fmt(totals.total)},  Received ${fmt(original.receive)} → ${fmt(receive)}`;
     const dateLines = dateChanged
       ? [`Date / Time: ${fmtPktInput(toPktInput(original.createdAt))} → ${fmtPktInput(form.slipDateTime)}`,
-        'Slip naye din ki reports me chali jayegi. Jis din ka income voucher pehle post ho chuka hai, woh khud nahi badlega.']
+        'The slip moves to the new day\'s reports. An income voucher already posted for a day does not change by itself.']
       : [];
     const ok = await confirmDialog({
-      title: warnings.length ? 'Warnings ke saath save karein?' : 'Slip save karein?',
+      title: warnings.length ? 'Save with these warnings?' : 'Save the slip?',
       message: [...warnings.map((w) => `• ${w.message}`), '', changeLine, ...dateLines].join('\n').trim(),
       confirmLabel: 'Save',
       danger: warnings.length > 0,
@@ -242,7 +242,7 @@ export default function FullSlipEdit() {
           doctors: rows.map((r) => ({ id: r.id, doctorId: r.doctorId, subDeptId: r.subDeptId, amount: Number(r.amount) || 0, quantity: r.quantity })),
         }),
       });
-      toast.success('Slip update ho gayi');
+      toast.success('Slip updated');
       await loadSlip(data.visit.id);
       setSavedOnce(true);
     } catch (err) {
@@ -296,7 +296,7 @@ export default function FullSlipEdit() {
         <div className="fse-head">
           <div>
             <h1 className="fse-title">Full Slip Edit</h1>
-            <p className="fse-sub">Har department ki slip, Excel ki purani slips, Admission ki receipts aur Antenatal — sirf Super Admin. Har save ki history rakhi jati hai.</p>
+            <p className="fse-sub">Slips of every department, old Excel slips, Admission receipts and Antenatal — Super Admin only. Every save is kept in the history.</p>
           </div>
         </div>
 
@@ -309,7 +309,7 @@ export default function FullSlipEdit() {
         {results && (
           <div className="fse-card">
             {results.length === 0 ? (
-              <p className="fse-empty">Koi slip nahi mili.</p>
+              <p className="fse-empty">No slip found.</p>
             ) : (
               <div className="table-wrap">
                 <table className="fse-table">
@@ -340,13 +340,13 @@ export default function FullSlipEdit() {
             <div className="fse-card fse-meta">
               <span><b>{original.department}</b> · Slip {original.serialNo}</span>
               <span>Bani: {fmtDateTime(original.createdAt)} · {original.createdByName || '-'}</span>
-              {original.adjustedAt && <span className="fse-chip">Pehle bhi adjust hui: {fmtDateTime(original.adjustedAt)}</span>}
+              {original.adjustedAt && <span className="fse-chip">Adjusted before: {fmtDateTime(original.adjustedAt)}</span>}
               {String(original.status).toLowerCase().startsWith('cancel') && <span className="fse-chip fse-chip--red">Cancelled</span>}
             </div>
 
             {warnings.length > 0 && (
               <div className="fse-warn" role="alert">
-                <div className="fse-warn__title"><AlertTriangle size={16} /> Dhyan dein — save ho sakti hai, lekin:</div>
+                <div className="fse-warn__title"><AlertTriangle size={16} /> Note — it can be saved, but:</div>
                 <ul>{warnings.map((w) => <li key={w.code}>{w.message}</li>)}</ul>
               </div>
             )}
@@ -358,7 +358,7 @@ export default function FullSlipEdit() {
                 {isSuperAdmin && (
                   <label>Slip Date &amp; Time
                     <input type="datetime-local" value={form.slipDateTime} max={toPktInput(new Date())} onChange={setF('slipDateTime')} />
-                    {dateChanged && <span className="fse-date-was">pehle {fmtPktInput(toPktInput(original.createdAt))}</span>}
+                    {dateChanged && <span className="fse-date-was">was {fmtPktInput(toPktInput(original.createdAt))}</span>}
                   </label>
                 )}
                 <label>MR #<input value={form.mrNo} onChange={setF('mrNo')} inputMode="numeric" /></label>
@@ -385,7 +385,7 @@ export default function FullSlipEdit() {
                     </select>
                   </label>
                 )}
-                <label>Admission #<input value={form.admitNo} onChange={setF('admitNo')} placeholder="(khali = admission nahi)" /></label>
+                <label>Admission #<input value={form.admitNo} onChange={setF('admitNo')} placeholder="(empty = no admission)" /></label>
                 <label className="fse-check">
                   <input type="checkbox" checked={form.adjustPayment} disabled={!form.admitNo} onChange={(e) => setForm((f) => ({ ...f, adjustPayment: e.target.checked }))} />
                   Adjust Payment (admission bill)
@@ -395,7 +395,7 @@ export default function FullSlipEdit() {
                 <p className="fse-note">
                   {original.panelCompanyName && <>Panel: <b>{original.panelCompanyName}</b>{original.panelEmployeeName ? ` / ${original.panelEmployeeName}` : ''}. </>}
                   {original.employeeName && <>Staff: <b>{original.employeeName}</b>. </>}
-                  Panel/Staff link yahan se nahi badla jata.
+                  The Panel/Staff link cannot be changed here.
                 </p>
               )}
             </div>
@@ -416,7 +416,7 @@ export default function FullSlipEdit() {
                   <tbody>
                     {rows.map((r) => (
                       <tr key={r.key}>
-                        <td>{r.subDeptName}{r.isPaid && <span className="fse-chip fse-chip--amber">Fee paid</span>}{!r.id && <span className="fse-chip">Nayi</span>}</td>
+                        <td>{r.subDeptName}{r.isPaid && <span className="fse-chip fse-chip--amber">Fee paid</span>}{!r.id && <span className="fse-chip">New</span>}</td>
                         <td>{r.doctorName}{r.adminEnabled ? <span className="fse-muted"> (+admin {fmt(r.adminRate)})</span> : null}</td>
                         <td className="r">
                           <input className="fse-num" type="number" min="1" value={r.quantity}
@@ -427,7 +427,7 @@ export default function FullSlipEdit() {
                             onChange={(e) => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, amount: e.target.value } : x)))} />
                         </td>
                         <td className="r">
-                          <button type="button" className="fse-icon-btn" onClick={() => removeRow(r)} aria-label={`Remove ${r.subDeptName}`} title={r.isPaid ? 'Fee paid — hataayi nahi ja sakti' : 'Remove'} disabled={r.isPaid}>
+                          <button type="button" className="fse-icon-btn" onClick={() => removeRow(r)} aria-label={`Remove ${r.subDeptName}`} title={r.isPaid ? 'Fee paid — cannot be removed' : 'Remove'} disabled={r.isPaid}>
                             <Trash2 size={15} />
                           </button>
                         </td>
@@ -446,15 +446,15 @@ export default function FullSlipEdit() {
                   onChange={(v) => addRow(v)}
                   getKey={(c) => c.id}
                   getLabel={(c) => `${c.subDept?.name || ''} — ${c.doctor?.name || ''} (${fmt(slipRate(c, original?.onCall, form?.paymentType === 'panel'))})`}
-                  placeholder={`${original.department} ka test / doctor add karein…`}
-                  emptyText="Koi test nahi mila"
+                  placeholder={`Add a ${original.department} test / doctor…`}
+                  emptyText="No test found"
                 />
               </div>
               )}
               <p className="fse-note">
                 {amountOnly
-                  ? 'Is slip mein test lines nahi hain (jaise Ambulance) — Slip Amount se total banta hai.'
-                  : 'Amount line ka poora total hai (quantity samet), jaise slip banate waqt hota hai.'}
+                  ? 'This slip has no test lines (e.g. Ambulance) — the total comes from the Slip Amount.'
+                  : 'Amount is the line\'s full total (including quantity), as when making a slip.'}
               </p>
             </div>
 
@@ -487,8 +487,8 @@ export default function FullSlipEdit() {
                 <div><span>Discount</span><b>− {fmt(totals.disc)}</b></div>
                 {totals.admin > 0 && <div><span>Administrative Expense</span><b>+ {fmt(totals.admin)}</b></div>}
                 {totals.cc > 0 && <div><span>Credit Card ({totals.pct}%)</span><b>+ {fmt(totals.cc)}</b></div>}
-                <div className="fse-totals__grand"><span>Slip Total</span><b>{fmt(totals.total)}</b><em>pehle {fmt(original.totalAmount)}</em></div>
-                <div><span>Received</span><b>{fmt(receive)}</b><em>pehle {fmt(original.receive)}</em></div>
+                <div className="fse-totals__grand"><span>Slip Total</span><b>{fmt(totals.total)}</b><em>was {fmt(original.totalAmount)}</em></div>
+                <div><span>Received</span><b>{fmt(receive)}</b><em>was {fmt(original.receive)}</em></div>
                 {totals.refund > 0 && <div><span>Refund</span><b>{fmt(totals.refund)}</b></div>}
                 {totals.balance > 0 && <div><span>Balance</span><b>{fmt(totals.balance)}</b></div>}
               </div>
@@ -499,7 +499,7 @@ export default function FullSlipEdit() {
                 <History size={15} /> History ({logs.length})
               </button>
               <button type="button" className="fse-btn fse-btn--ghost" onClick={handlePrint}>
-                <Printer size={15} /> {savedOnce ? 'Nayi slip print karein' : 'Print'}
+                <Printer size={15} /> {savedOnce ? 'Print the new slip' : 'Print'}
               </button>
               <button type="button" className="fse-btn" onClick={handleSave} disabled={saving}>
                 {saving ? 'Saving…' : 'Save Slip'}
@@ -509,7 +509,7 @@ export default function FullSlipEdit() {
             {showLogs && (
               <div className="fse-card">
                 <h2 className="fse-h2">Edit History</h2>
-                {logs.length === 0 ? <p className="fse-empty">Is slip ki koi edit history nahi.</p> : (
+                {logs.length === 0 ? <p className="fse-empty">This slip has no edit history.</p> : (
                   <div className="table-wrap">
                     <table className="fse-table">
                       <thead><tr><th>Kab</th><th>Kis ne</th><th className="r">Total</th><th className="r">Received</th><th>Slip Date</th><th>Tests</th></tr></thead>

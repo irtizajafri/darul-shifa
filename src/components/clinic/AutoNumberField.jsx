@@ -59,7 +59,7 @@ export default function AutoNumberField({ kind = 'slip', value = '', onChange, r
 
   const reserveButton = canReserve && (
     <>
-      <button type="button" className="anf-pick" onClick={() => setReserving(true)} title={`${LABEL[kind]} reserve karein (purane software ne chhora)`}>
+      <button type="button" className="anf-pick" onClick={() => setReserving(true)} title={`Reserve a ${LABEL[kind]} (skipped by the old software)`}>
         <Lock size={13} />
       </button>
       {reserving && <ReserveBox kind={kind} onClose={() => setReserving(false)} onDone={() => setFocusTick((t) => t + 1)} />}
@@ -76,7 +76,7 @@ export default function AutoNumberField({ kind = 'slip', value = '', onChange, r
           value={next}
           readOnly
           tabIndex={-1}
-          title={`${LABEL[kind]} khud lagega — Save pe yahi (ya agla) number milega`}
+          title={`${LABEL[kind]} is set automatically — Save gives this (or the next) number`}
         />
         {reserveButton}
       </>
@@ -93,7 +93,7 @@ export default function AutoNumberField({ kind = 'slip', value = '', onChange, r
         placeholder={next}
         onChange={(e) => onChange?.(e.target.value.trim())}
         onFocus={() => setFocusTick((t) => t + 1)}
-        title={`Khali chhorein to ${LABEL[kind]} khud lagega (${next || '…'}). Reserved number ke liye list kholein.`}
+        title={`Leave empty to set the ${LABEL[kind]} automatically (${next || '…'}). Open the list for a reserved number.`}
       />
       <button type="button" className="anf-pick" onClick={() => setPicking(true)} title={`Reserved ${LABEL[kind]} — list`}>
         <ListOrdered size={13} />
@@ -112,10 +112,10 @@ export default function AutoNumberField({ kind = 'slip', value = '', onChange, r
 }
 
 const RESULT_TEXT = {
-  reserved: 'reserved ho gaya',
-  already: 'pehle se reserved',
-  used: 'reserved tha, istemal ho chuka',
-  taken: 'reserve nahi hua — pehle se',
+  reserved: 'reserved',
+  already: 'already reserved',
+  used: 'was reserved, already used',
+  taken: 'not reserved — already',
 };
 
 // Keep aside numbers the old software skipped — one or more at once.
@@ -143,7 +143,7 @@ export function ReserveBox({ kind, onClose, onDone }) {
         body: JSON.stringify({ kind, numbers: text }),
       });
       const j = await res.json().catch(() => ({}));
-      if (!res.ok || j?.ok === false) throw new Error(j?.message || 'Reserve nahi hua');
+      if (!res.ok || j?.ok === false) throw new Error(j?.message || 'Could not reserve');
       setResults(j.data?.results || []);
       setText('');
       onDone?.();
@@ -159,9 +159,9 @@ export function ReserveBox({ kind, onClose, onDone }) {
       <div className="anf-modal" role="dialog" aria-modal="true" aria-label={`Reserve ${LABEL[kind]}`}>
         <div className="anf-modal__head">
           <strong>Reserve {LABEL[kind]}</strong>
-          <button type="button" className="anf-modal__close" onClick={onClose} aria-label="Band karein"><X size={16} /></button>
+          <button type="button" className="anf-modal__close" onClick={onClose} aria-label="Close"><X size={16} /></button>
         </div>
-        <p className="anf-modal__hint">Purane software ne jo {LABEL[kind]} chhora, woh likhein — HMS usay foran chhor dega. Kai number hon to comma se.</p>
+        <p className="anf-modal__hint">Enter the {LABEL[kind]} the old software skipped — HMS skips it at once. Separate several numbers with commas.</p>
         <form className="anf-reserve" onSubmit={save}>
           <input
             autoFocus
@@ -207,11 +207,11 @@ function ReservedPicker({ kind, backDate, onClose, onPick }) {
       .then((r) => r.json().then((j) => ({ ok: r.ok, j })))
       .then(({ ok, j }) => {
         if (!live) return;
-        if (!ok) { setError(j?.message || 'List nahi khuli'); setRows([]); return; }
+        if (!ok) { setError(j?.message || 'Could not open the list'); setRows([]); return; }
         setRows(j.data?.rows || []);
         setShift(j.data?.backDateShift || null);
       })
-      .catch(() => { if (live) { setError('Server se rabta nahi'); setRows([]); } });
+      .catch(() => { if (live) { setError('Cannot reach the server'); setRows([]); } });
     return () => { live = false; };
   }, [kind, backDate]);
 
@@ -226,20 +226,20 @@ function ReservedPicker({ kind, backDate, onClose, onPick }) {
       <div className="anf-modal" role="dialog" aria-modal="true" aria-label={`Reserved ${LABEL[kind]}`}>
         <div className="anf-modal__head">
           <strong>Reserved {LABEL[kind]}</strong>
-          <button type="button" className="anf-modal__close" onClick={onClose} aria-label="Band karein"><X size={16} /></button>
+          <button type="button" className="anf-modal__close" onClick={onClose} aria-label="Close"><X size={16} /></button>
         </div>
         <p className="anf-modal__hint">
           {shift
-            ? <>Back date ki shift (<b>{fmtDate(shift.date)}, {shift.name}</b>) ke number upar hain.</>
-            : <>Back date lagayein to us din / shift ke number upar aa jayenge.</>}
-          {' '}Number pe click karein.
+            ? <>Numbers of the back-dated shift (<b>{fmtDate(shift.date)}, {shift.name}</b>) are on top.</>
+            : <>Set a back date to show that day's / shift's numbers on top.</>}
+          {' '}Click a number.
         </p>
         {error && <p className="anf-modal__error">{error}</p>}
         <div className="anf-modal__body">
           {rows === null ? (
-            <p className="anf-modal__empty">Load ho raha hai…</p>
+            <p className="anf-modal__empty">Loading…</p>
           ) : rows.length === 0 ? (
-            <p className="anf-modal__empty">Koi reserved number khali nahi.</p>
+            <p className="anf-modal__empty">No free reserved number.</p>
           ) : (
             <table className="anf-table">
               <thead><tr><th>{LABEL[kind]}</th><th>Date</th><th>Shift</th></tr></thead>

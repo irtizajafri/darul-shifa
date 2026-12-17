@@ -44,7 +44,7 @@ export default function AntenatalNoField({ value = '', onChange, date = '', refr
         value={next}
         readOnly
         tabIndex={-1}
-        title="Antenatal # khud lagega — Save pe yahi (ya agla) number milega"
+        title="Antenatal # is set automatically — Save gives this (or the next) number"
       />
     );
   }
@@ -56,7 +56,7 @@ export default function AntenatalNoField({ value = '', onChange, date = '', refr
       placeholder={next}
       onChange={(e) => onChange?.(e.target.value.trim())}
       onFocus={() => setTick((t) => t + 1)}
-      title={`Khali chhorein to Antenatal # khud lagega (${next || '…'})`}
+      title={`Leave empty to set the Antenatal # automatically (${next || '…'})`}
     />
   );
 }

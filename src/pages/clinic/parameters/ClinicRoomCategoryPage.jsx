@@ -119,7 +119,7 @@ export default function ClinicRoomCategoryPage() {
                   <th>Code</th>
                   <th>Name</th>
                   <th>Rate (Rs.)</th>
-                  <th title="Bed vacate hone ke 6 ghante baad khud available">Auto-Release</th>
+                  <th title="Available by itself 6 hours after the bed is vacated">Auto-Release</th>
                   <th className="cpp-actions-col">Actions</th>
                 </tr>
               </thead>
@@ -177,7 +177,7 @@ export default function ClinicRoomCategoryPage() {
               checked={form.autoReleaseEnabled}
               onChange={(e) => setForm((f) => ({ ...f, autoReleaseEnabled: e.target.checked }))}
             />
-            Auto-available after 6 hours (is category ke beds vacate hone ke 6 ghante baad khud available ho jayen)
+            Auto-available after 6 hours (beds of this category become available by themselves 6 hours after they are vacated)
           </label>
           <div className="flex justify-end gap-2">
             <Button label="Cancel" variant="secondary" onClick={closeModal} />

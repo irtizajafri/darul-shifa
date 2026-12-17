@@ -81,7 +81,7 @@ function parseOtRegisterExcel(file) {
           if (map.admitNo != null && map.opDate != null) { colMap = map; headerRowIdx = i; break; }
         }
 
-        if (!colMap) { reject(new Error('Header row (AdmitNo, OPDate...) Excel mein nahi mila')); return; }
+        if (!colMap) { reject(new Error('Header row (AdmitNo, OPDate...) not found in the Excel file')); return; }
 
         const rows = [];
         for (let i = headerRowIdx + 1; i < raw.length; i++) {
@@ -150,12 +150,12 @@ export default function OtRegisterReport() {
     const file = e.target.files[0];
     if (!file) return;
     if (!['xlsx', 'xls'].includes(file.name.split('.').pop().toLowerCase())) {
-      toast.error('Sirf Excel file (.xlsx/.xls) upload karo'); e.target.value = ''; return;
+      toast.error('Upload an Excel file (.xlsx/.xls) only'); e.target.value = ''; return;
     }
     setUploading(true);
     try {
       const parsed = await parseOtRegisterExcel(file);
-      if (!parsed.length) { toast.error('Excel mein valid rows nahi mile (AdmitNo/OPDate check karein)'); return; }
+      if (!parsed.length) { toast.error('No valid rows in the Excel file (check AdmitNo/OPDate)'); return; }
 
       const res = await fetch(`${API}/reports/ot-register/import`, {
         method: 'POST',

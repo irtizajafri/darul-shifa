@@ -43,15 +43,15 @@ export default function PanelChequePostingReport() {
   const [loading, setLoading] = useState(true);
 
   const handlePreview = useCallback(async () => {
-    if (!fromDate || !toDate) { toast.error('From aur To date dono chunein'); setLoading(false); return; }
-    if (fromDate > toDate) { toast.error('From date, To date se pehle honi chahiye'); setLoading(false); return; }
+    if (!fromDate || !toDate) { toast.error('Choose both the From and To dates'); setLoading(false); return; }
+    if (fromDate > toDate) { toast.error('From date must be before To date'); setLoading(false); return; }
     setLoading(true);
     try {
       const res = await fetchPanelChequePostingReport({ from: fromDate, to: toDate, basis });
       setData(res);
       setApplied({ from: fromDate, to: toDate });
     } catch (e) {
-      toast.error(e.message || 'Report load nahi hui');
+      toast.error(e.message || 'Could not load the report');
     } finally {
       setLoading(false);
     }
@@ -62,14 +62,14 @@ export default function PanelChequePostingReport() {
   const cheques = data?.cheques || [];
 
   function handlePrint() {
-    if (!cheques.length) { toast.error('Print ke liye koi data nahi'); return; }
+    if (!cheques.length) { toast.error('No data to print'); return; }
     printElementInPopup(reportRef.current, { title: 'Panel Cheque Posting Report', page: 'A4 portrait', margin: '8mm' });
   }
 
   // Same lines as the preview: cheque header row (cheque # + amount), its
   // posting lines underneath, grand total last.
   function handleExport() {
-    if (!cheques.length) { toast.error('Export ke liye koi data nahi'); return; }
+    if (!cheques.length) { toast.error('No data to export'); return; }
     const aoa = [
       ['Panel Cheque Posting Report'],
       [`From : ${fmtIso(fromDate)}   To : ${fmtIso(toDate)}`],
@@ -103,9 +103,9 @@ export default function PanelChequePostingReport() {
             </div>
 
             {!data ? (
-              <div className="pcpr-empty">{loading ? 'Loading…' : 'Report load nahi hui — Refresh dabayein.'}</div>
+              <div className="pcpr-empty">{loading ? 'Loading…' : 'Could not load the report — press Refresh.'}</div>
             ) : !cheques.length ? (
-              <div className="pcpr-empty">Is date mein koi cheque post nahi hua.</div>
+              <div className="pcpr-empty">No cheque was posted on this date.</div>
             ) : (
               <table className="pcpr-table">
                 <tbody>

@@ -47,13 +47,13 @@ export default function PanelReprint() {
   async function assertPanelFile(no) {
     const res = await fetch(`${API}/admission/by-number/${encodeURIComponent(no)}`);
     const json = await res.json().catch(() => ({}));
-    if (!res.ok || !json.data) throw new Error(json.message || 'Is Admission # ka koi record nahi mila');
-    if (json.data.patientCategory !== 'panel') throw new Error(`Admission # ${no} panel file nahi hai`);
+    if (!res.ok || !json.data) throw new Error(json.message || 'No record found for this Admission #');
+    if (json.data.patientCategory !== 'panel') throw new Error(`Admission # ${no} is not a panel file`);
   }
 
   async function handleView() {
     const no = admitNo.trim();
-    if (!no) { toast.error('Admission # daalo'); return; }
+    if (!no) { toast.error('Enter the Admission #'); return; }
     const type = DOC_TYPES.find((d) => d.value === docType);
 
     if (type.panel) {
@@ -63,7 +63,7 @@ export default function PanelReprint() {
         const bill = await fetchPanelAdmissionBilling(no, { report: true });
         setViewer({ bill, reports: [docType] });
       } catch (err) {
-        toast.error(err.message || `${type.label} load nahi hua`);
+        toast.error(err.message || `Could not load ${type.label}`);
       } finally {
         setBusy(false);
       }
@@ -75,11 +75,11 @@ export default function PanelReprint() {
       setBusy(true);
       try {
         const d = await fetchPanelDummyDischargeCert(no);
-        if (!d.saved) throw new Error('Is file ka Billing wala Discharge Certificate abhi print nahi hua — Panels → Billing se pehle print karein');
+        if (!d.saved) throw new Error('This file\'s Billing Discharge Certificate has not been printed yet — print it from Panels → Billing first');
         printPanelDummyDischargeCert(d.saved, d.admissionNo, user?.name || user?.username || user?.email || '', w);
       } catch (err) {
         w.close();
-        toast.error(err.message || 'Reprint nahi ho saka');
+        toast.error(err.message || 'Could not reprint');
       } finally {
         setBusy(false);
       }
@@ -97,7 +97,7 @@ export default function PanelReprint() {
       w.document.close();
     } catch (err) {
       w.close();
-      toast.error(err.message || `${type.label} reprint nahi ho saka`);
+      toast.error(err.message || `Could not reprint ${type.label}`);
     } finally {
       setBusy(false);
     }

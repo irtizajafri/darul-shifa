@@ -96,7 +96,7 @@ export default function ReceivingAgainstAdmission() {
       setAdmission(json.data);
       setReceivingDate(fmtDateTime(new Date()));
     } catch (e) {
-      if (seq === loadSeqRef.current) toast.error(e.message || 'Admission load nahi hui');
+      if (seq === loadSeqRef.current) toast.error(e.message || 'Could not load the admission');
     } finally {
       if (seq === loadSeqRef.current) setLoadingAdmission('');
     }
@@ -111,9 +111,9 @@ export default function ReceivingAgainstAdmission() {
   }
 
   async function submitPayment(confirmNotDuplicate = false) {
-    if (!admission) { toast.error('Pehle admission select karein'); return null; }
+    if (!admission) { toast.error('Select an admission first'); return null; }
     const amt = Number(amount);
-    if (!amt || amt <= 0) { toast.error('Amount 0 se zyada honi chahiye'); return null; }
+    if (!amt || amt <= 0) { toast.error('Amount must be more than 0'); return null; }
 
     const res = await fetch(`${API}/admission/receiving/${admission.id}/pay`, {
       method:  'POST',
@@ -125,14 +125,14 @@ export default function ReceivingAgainstAdmission() {
     // another Slip # — likely the same receipt with a mistyped number.
     if (res.status === 409 && json.code === 'POSSIBLE_DUPLICATE_RECEIPT') {
       const ok = await confirmDialog({
-        title: 'Yeh receipt pehle se to nahi?',
-        message: `${json.message}\n\nNayi (alag) receipt hai to "Haan, nayi receipt hai" dabayein.`,
-        confirmLabel: 'Haan, nayi receipt hai',
+        title: 'Is this receipt already entered?',
+        message: `${json.message}\n\nIf it is a new (separate) receipt, press "Yes, it is a new receipt".`,
+        confirmLabel: 'Yes, it is a new receipt',
       });
       if (!ok) return null;
       return submitPayment(true);
     }
-    if (!res.ok) throw new Error(json.message || 'Payment save nahi hui');
+    if (!res.ok) throw new Error(json.message || 'Could not save the payment');
     return json.data;
   }
 
@@ -146,7 +146,7 @@ export default function ReceivingAgainstAdmission() {
     try {
       const data = await submitPayment();
       if (!data) return;
-      toast.success('Payment receive ho gayi');
+      toast.success('Payment received');
       resetForm();
     } catch (e) {
       toast.error(e.message || 'Error saving payment');
@@ -176,7 +176,7 @@ export default function ReceivingAgainstAdmission() {
       w.document.write(html);
       w.document.close();
 
-      toast.success('Payment receive ho gayi');
+      toast.success('Payment received');
       resetForm();
     } catch (e) {
       if (!w.filled) w.close();
@@ -222,7 +222,7 @@ export default function ReceivingAgainstAdmission() {
               </span>
             )}
             {!admission && loadingAdmission && (
-              <span className="raa-inline-patient">Admission load ho raha hai…</span>
+              <span className="raa-inline-patient">Loading admission…</span>
             )}
             <label className="raa-check-label raa-check-label--closed">
               <input type="checkbox" disabled />

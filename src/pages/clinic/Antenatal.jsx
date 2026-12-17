@@ -327,7 +327,7 @@ export default function Antenatal() {
     (async () => {
       try {
         const record = await fetchAntenatalByNo(antenatalNo);
-        if (!record) { toast.error('Is Antenatal # ka koi record nahi mila'); return; }
+        if (!record) { toast.error('No record found for this Antenatal #'); return; }
         // fetchDoctors() fills the store but returns nothing — read the list
         // back from the store (a fresh tab opened with ?autoprint used to crash here).
         if (!doctors.length) await fetchDoctors();

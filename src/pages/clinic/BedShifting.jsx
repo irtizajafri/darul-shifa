@@ -88,7 +88,7 @@ function AdmissionLookupModal({ onSelect, onClose, searchAdmissionsForAdjustment
                   </tr>
                 ))}
                 {!rows.length && (
-                  <tr><td colSpan={3} className="aa-td-empty">Koi admit patient nahi mila</td></tr>
+                  <tr><td colSpan={3} className="aa-td-empty">No admitted patient found</td></tr>
                 )}
               </tbody>
             </table>
@@ -163,7 +163,7 @@ export default function BedShifting() {
       }
       await loadHistory(rec.id);
     } catch (e) {
-      toast.error(e.message || 'Admission load nahi hui');
+      toast.error(e.message || 'Could not load the admission');
       setShowLookup(true);
     } finally {
       setLoading(false);
@@ -191,18 +191,18 @@ export default function BedShifting() {
   }
 
   async function handleShift() {
-    if (!newBedId) return toast.error('Naya Bed select karna zaroori hai');
+    if (!newBedId) return toast.error('Select the new bed');
     setSaving(true);
     try {
       const updated = await shiftAdmissionBed(admission.id, { newBedId, shiftedBy });
-      toast.success('Bed shift ho gaya');
+      toast.success('Bed shifted');
       setAdmission(updated);
       setNewRoomCategoryId(updated.roomCategoryId != null ? String(updated.roomCategoryId) : '');
       setNewBedId('');
       setNewRoomBeds(await fetchAvailableBeds(updated.roomCategoryId, updated.id));
       await loadHistory(updated.id);
     } catch (err) {
-      toast.error(err.message || 'Bed shift nahi hua');
+      toast.error(err.message || 'Could not shift the bed');
     } finally {
       setSaving(false);
     }
@@ -310,7 +310,7 @@ export default function BedShifting() {
                     </tr>
                   ))}
                   {!history.length && (
-                    <tr><td colSpan={5} className="bsh-history-empty">Abhi tak koi bed shift nahi hua</td></tr>
+                    <tr><td colSpan={5} className="bsh-history-empty">No bed shifts yet</td></tr>
                   )}
                 </tbody>
               </table>

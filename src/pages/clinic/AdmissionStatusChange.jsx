@@ -106,7 +106,7 @@ function AdmissionLookupModal({ onSelect, onClose, searchAdmissions }) {
                   </tr>
                 ))}
                 {!rows.length && (
-                  <tr><td colSpan={3} className="aa-td-empty">Koi admit patient nahi mila</td></tr>
+                  <tr><td colSpan={3} className="aa-td-empty">No admitted patient found</td></tr>
                 )}
               </tbody>
             </table>
@@ -163,7 +163,7 @@ export default function AdmissionStatusChange() {
       setFileStatus(rec.status || 'active');
       setReason('');
     } catch (e) {
-      toast.error(e.message || 'Admission load nahi hui');
+      toast.error(e.message || 'Could not load the admission');
       setShowLookup(true);
     } finally {
       setLoading(false);
@@ -178,18 +178,18 @@ export default function AdmissionStatusChange() {
   }
 
   async function handleSave() {
-    if (fileStatus === 'wipeout' && !reason) return toast.error('Reason select karna zaroori hai');
+    if (fileStatus === 'wipeout' && !reason) return toast.error('Select a reason');
     if (fileStatus !== 'wipeout' && fileStatus !== admission.status && !reason.trim()) {
-      return toast.error('Reason likhna zaroori hai');
+      return toast.error('A reason is required');
     }
     setSaving(true);
     try {
       await updateAdmissionStatus(admission.id, { status: fileStatus, reason, changedBy });
       if (fileStatus === 'wipeout') {
-        toast.success('Admission wiped out — poori detail delete ho gayi');
+        toast.success('Admission wiped out — all its details were deleted');
         resetToLookup();
       } else {
-        toast.success('File Status update ho gaya');
+        toast.success('File Status updated');
         setAdmission(a => ({ ...a, status: fileStatus }));
       }
     } catch (err) {
@@ -308,7 +308,7 @@ export default function AdmissionStatusChange() {
                       className="asc-status-select"
                       value={reason}
                       onChange={e => setReason(e.target.value)}
-                      placeholder="Status kyun badla ja raha hai…"
+                      placeholder="Why is the status being changed…"
                     />
                   </>
                 )}
@@ -316,7 +316,7 @@ export default function AdmissionStatusChange() {
 
               {fileStatus === 'wipeout' && (
                 <div className="asc-wipeout-warning">
-                  Wipeout is se yeh admission ki poori detail permanently delete ho jayegi. Sirf report mein snapshot reh jayega.
+                  Wipeout permanently deletes all details of this admission. Only a snapshot stays in the report.
                 </div>
               )}
             </div>

@@ -72,8 +72,8 @@ export default function PanelBillingDetailReport() {
   const [shown, setShown] = useState(false);
 
   const fetchReport = useCallback(async () => {
-    if (!fromDate || !toDate) { toast.error('Month From aur To dono chunein'); setLoading(false); return; }
-    if (fromDate > toDate) { toast.error('From date, To date se pehle honi chahiye'); setLoading(false); return; }
+    if (!fromDate || !toDate) { toast.error('Choose both Month From and To'); setLoading(false); return; }
+    if (fromDate > toDate) { toast.error('From date must be before To date'); setLoading(false); return; }
     setLoading(true);
     try {
       const q = new URLSearchParams({ from: fromDate, to: toDate, panelCompanyId: companyId, panelEmployeeId: employeeId, consultantId });
@@ -83,7 +83,7 @@ export default function PanelBillingDetailReport() {
       setData(json.data || { rows: [], totals: {}, period: null, count: 0 });
       setShown(true);
     } catch (err) {
-      toast.error(err.message || 'Report load nahi hui');
+      toast.error(err.message || 'Could not load the report');
     } finally {
       setLoading(false);
     }
@@ -95,12 +95,12 @@ export default function PanelBillingDetailReport() {
     const file = e.target.files[0];
     if (!file) return;
     if (!isExcelFile(file)) {
-      toast.error('Sirf Excel file (.xlsx / .xls)'); e.target.value = ''; return;
+      toast.error('Excel files only (.xlsx / .xls)'); e.target.value = ''; return;
     }
     setUploading(true);
     try {
       const msg = await importBillingExcel(file);
-      if (msg === null) { toast.error('Excel mein valid data nahi mila'); return; }
+      if (msg === null) { toast.error('No valid data found in the Excel file'); return; }
       toast.success(msg);
       fetchReport();
     } catch (err) {
@@ -114,13 +114,13 @@ export default function PanelBillingDetailReport() {
   const { rows, totals, period } = data;
 
   function handlePrint() {
-    if (!shown || !rows.length) { toast.error('Print ke liye koi data nahi'); return; }
+    if (!shown || !rows.length) { toast.error('No data to print'); return; }
     printBillingDetailReport(reportRef.current);
   }
 
   // Same rows / columns / totals as the preview table
   function handleExport() {
-    if (!shown || !rows.length) { toast.error('Export ke liye koi data nahi'); return; }
+    if (!shown || !rows.length) { toast.error('No data to export'); return; }
     const aoa = [
       ['PANEL BILLING REPORT'],
       [`From : ${fmtDate(period?.from)}   To : ${fmtDate(period?.to)}`],
@@ -161,9 +161,9 @@ export default function PanelBillingDetailReport() {
           </div>
 
           {!shown ? (
-            <div className="pbd-empty">{loading ? 'Loading…' : 'Report load nahi hui — Refresh dabayein.'}</div>
+            <div className="pbd-empty">{loading ? 'Loading…' : 'Could not load the report — press Refresh.'}</div>
           ) : !rows.length ? (
-            <div className="pbd-empty">Is filter par koi bill nahi mila.</div>
+            <div className="pbd-empty">No bills found for this filter.</div>
           ) : (
             <div className="pbd-table-wrap">
               <table className="pbd-table">

@@ -118,7 +118,7 @@ export default function ReceptionAssets() {
           {loading ? (
             <p className="cpp-empty">Loading...</p>
           ) : filtered.length === 0 ? (
-            <p className="cpp-empty">No items found. "Add Item" se Reception ka saman list mein daalein.</p>
+            <p className="cpp-empty">No items found. Use "Add Item" to list the Reception items.</p>
           ) : (
             <table className="cpp-table">
               <thead>

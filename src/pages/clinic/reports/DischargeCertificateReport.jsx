@@ -111,7 +111,7 @@ export default function DischargeCertificateReport() {
           {loading ? (
             <div className="dcgr-empty">Loading…</div>
           ) : rows.length === 0 ? (
-            <div className="dcgr-empty">Is date range mein koi Discharge Certificate nahi mila.</div>
+            <div className="dcgr-empty">No Discharge Certificates in this date range.</div>
           ) : (
             <table className="dcgr-table">
               <thead>

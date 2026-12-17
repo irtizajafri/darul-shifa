@@ -88,7 +88,7 @@ export default function UploadPatientDocument() {
   }
 
   async function handleUpload() {
-    if (!file) return toast.error('File select karna zaroori hai');
+    if (!file) return toast.error('Select a file');
     setUploading(true);
     try {
       const formData = new FormData();
@@ -97,13 +97,13 @@ export default function UploadPatientDocument() {
       if (documentTypeId) formData.append('documentTypeId', documentTypeId);
       formData.append('uploadedBy', uploadedBy);
       await uploadPatientDocument(formData);
-      toast.success('Document upload ho gaya');
+      toast.success('Document uploaded');
       setDocumentTypeId('');
       setFile(null);
       if (fileInputRef.current) fileInputRef.current.value = '';
       await loadDocs(admission.id);
     } catch (err) {
-      toast.error(err.message || 'Upload fail ho gaya');
+      toast.error(err.message || 'Upload failed');
     } finally {
       setUploading(false);
     }
@@ -131,7 +131,7 @@ export default function UploadPatientDocument() {
                   value={searchTerm}
                   onChange={e => setSearchTerm(e.target.value)}
                   onKeyDown={e => e.key === 'Enter' && handleSearch()}
-                  placeholder="MR #, Phone #, Patient Name, ya Admission # likh kar search karein"
+                  placeholder="Search by MR #, Phone #, Patient Name or Admission #"
                 />
                 <button onClick={handleSearch} disabled={searching} title="Search">
                   <Search size={15} />
@@ -161,7 +161,7 @@ export default function UploadPatientDocument() {
                     </tr>
                   ))}
                   {!results.length && (
-                    <tr><td colSpan={5} className="upd-td-empty">Koi match nahi mila</td></tr>
+                    <tr><td colSpan={5} className="upd-td-empty">No match found</td></tr>
                   )}
                 </tbody>
               </table>
@@ -227,7 +227,7 @@ export default function UploadPatientDocument() {
                   </tr>
                 ))}
                 {!docs.length && (
-                  <tr><td colSpan={5} className="upd-td-empty">Abhi tak koi document upload nahi hua</td></tr>
+                  <tr><td colSpan={5} className="upd-td-empty">No documents uploaded yet</td></tr>
                 )}
               </tbody>
             </table>

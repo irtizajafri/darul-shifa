@@ -109,7 +109,7 @@ function SlipLookupModal({ onSelect, onClose }) {
                   </tr>
                 ))}
                 {!loading && !rows.length && (
-                  <tr><td colSpan={4} className="apt-td-empty">Koi slip nahi mila</td></tr>
+                  <tr><td colSpan={4} className="apt-td-empty">No slip found</td></tr>
                 )}
               </tbody>
             </table>
@@ -141,7 +141,7 @@ export default function Appointment() {
       setNextAppointmentDate(toDateInput(appt?.nextAppointmentDate));
       setPhoneNo(appt?.phoneNo || json.data.visit.phoneNo || '');
     } catch (e) {
-      toast.error(e.message || 'Slip load nahi hui');
+      toast.error(e.message || 'Could not load the slip');
     }
   }
 
@@ -153,7 +153,7 @@ export default function Appointment() {
   }
 
   async function handleSave() {
-    if (!visit) { toast.error('Pehle slip select karein'); return; }
+    if (!visit) { toast.error('Select a slip first'); return; }
     setSaving(true);
     try {
       const res = await fetch(`${API}/appointment/save`, {
@@ -166,8 +166,8 @@ export default function Appointment() {
         }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.message || 'Save nahi hui');
-      toast.success('Appointment save ho gayi');
+      if (!res.ok) throw new Error(json.message || 'Could not save');
+      toast.success('Appointment saved');
       resetForm();
     } catch (e) {
       toast.error(e.message || 'Error saving');

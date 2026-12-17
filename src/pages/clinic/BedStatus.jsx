@@ -58,14 +58,14 @@ export default function BedStatus() {
   }
 
   async function handleSave() {
-    if (!bedId) return toast.error('Bed select karna zaroori hai');
+    if (!bedId) return toast.error('Select a bed');
     setSaving(true);
     try {
       await setBedStatus(bedId, status);
-      toast.success('Bed status update ho gaya');
+      toast.success('Bed status updated');
       await fetchBeds();
     } catch (err) {
-      toast.error(err.message || 'Bed status update nahi hua');
+      toast.error(err.message || 'Could not update the bed status');
     } finally {
       setSaving(false);
     }

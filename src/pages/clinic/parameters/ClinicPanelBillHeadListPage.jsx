@@ -94,7 +94,7 @@ export default function ClinicPanelBillHeadListPage() {
   }
 
   async function handleSave() {
-    if (!description.trim()) return toast.error('Naam zaroori hai');
+    if (!description.trim()) return toast.error('Name is required');
     setSaving(true);
     try {
       if (editing) {
@@ -105,7 +105,7 @@ export default function ClinicPanelBillHeadListPage() {
         const created = await createPanelBillHead({ description, kind });
         if (kind === 'package') {
           setEditing(created); // stay open to add medicines immediately
-          toast.success('Head banaya — ab medicines add karo');
+          toast.success('Head created — now add medicines');
         } else {
           toast.success('Head banaya');
           closeModal();
@@ -139,9 +139,9 @@ export default function ClinicPanelBillHeadListPage() {
   }
 
   async function handleAddMedicine() {
-    if (!medName.trim()) return toast.error('Medicine ka naam likho');
+    if (!medName.trim()) return toast.error('Enter the medicine name');
     const rate = Number(medRate);
-    if (!Number.isFinite(rate) || rate < 0) return toast.error('Rate valid honi chahiye');
+    if (!Number.isFinite(rate) || rate < 0) return toast.error('Rate must be valid');
     setAddingMed(true);
     try {
       const row = await addPanelBillHeadItem(editing.id, { medicine: medName, rate });
@@ -276,7 +276,7 @@ export default function ClinicPanelBillHeadListPage() {
               <div className="pbh-package-add-row">
                 <div className="pbh-combo">
                   <input
-                    placeholder="Medicine name — Medicine List se search karo"
+                    placeholder="Medicine name — search the Medicine List"
                     value={medName}
                     onChange={(e) => handleMedNameChange(e.target.value)}
                     onFocus={() => handleMedNameChange(medName)}
@@ -297,7 +297,7 @@ export default function ClinicPanelBillHeadListPage() {
               </div>
               <div className="pbh-package-list">
                 {editing.packageItems.length === 0 ? (
-                  <div className="pbh-package-empty">Abhi koi medicine nahi — upar se add karo.</div>
+                  <div className="pbh-package-empty">No medicines yet — add them above.</div>
                 ) : editing.packageItems.map((it) => (
                   <div key={it.id} className="pbh-package-row">
                     <span className="pbh-med-name">{it.medicine}</span>
@@ -319,7 +319,7 @@ export default function ClinicPanelBillHeadListPage() {
       <Modal isOpen={!!confirmDelete} onClose={() => setConfirmDelete(null)} title="Remove Bill Head" size="sm">
         <p className="text-sm text-gray-600 mb-4">
           Remove <strong>{confirmDelete?.description}</strong>{confirmDelete?.kind === 'package' ? ` (${confirmDelete.packageItems.length} medicines) ` : ' '}
-          — pehle se kisi bill me manually add ki hui rows par asar nahi padega (wo apni jagah rehti hain), sirf yeh head aage select nahi ho sakega.
+          — rows already added by hand to a bill are not affected (they stay as they are); only this head can no longer be selected.
         </p>
         <div className="flex justify-end gap-2">
           <Button label="Cancel" variant="secondary" onClick={() => setConfirmDelete(null)} />

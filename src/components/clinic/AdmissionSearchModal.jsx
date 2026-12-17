@@ -49,14 +49,14 @@ export default function AdmissionSearchModal({ onSelect, onClose, title = 'Selec
       const res = await fetch(`${API}/admission/receiving/search?${qs}`);
       const json = await res.json().catch(() => ({}));
       if (gen !== genRef.current) return;
-      if (!res.ok) throw new Error(json.message || 'List load nahi hui');
+      if (!res.ok) throw new Error(json.message || 'Could not load the list');
       const d = json.data || {};
       setRows((prev) => (pageNo === 1 ? (d.rows || []) : [...prev, ...(d.rows || [])]));
       setTotal(Number(d.total) || 0);
       setPage(pageNo);
       setHasMore(!!d.hasMore);
     } catch (e) {
-      if (gen === genRef.current) setError(e.message || 'List load nahi hui');
+      if (gen === genRef.current) setError(e.message || 'Could not load the list');
     } finally {
       if (gen === genRef.current) {
         loadingRef.current = false;
@@ -101,10 +101,10 @@ export default function AdmissionSearchModal({ onSelect, onClose, title = 'Selec
         </div>
         <div className="asm-info">
           {total == null
-            ? 'Load ho raha hai…'
+            ? 'Loading…'
             : term
-              ? `"${term}": ${total.toLocaleString('en-PK')} mile${rows.length < total ? ` — ${rows.length.toLocaleString('en-PK')} dikh rahe, neeche scroll karein` : ''}`
-              : `Kul ${total.toLocaleString('en-PK')} admissions — sab se nayi pehle. Admission # ya naam likh kar dhoondein, ya neeche scroll karein.`}
+              ? `"${term}": ${total.toLocaleString('en-PK')} mile${rows.length < total ? ` — ${rows.length.toLocaleString('en-PK')} shown; scroll down for more` : ''}`
+              : `${total.toLocaleString('en-PK')} admissions in all — newest first. Search by Admission # or name, or scroll down.`}
         </div>
         <div className="asm-body" onScroll={onScroll}>
           <table className="asm-tbl">
@@ -126,11 +126,11 @@ export default function AdmissionSearchModal({ onSelect, onClose, title = 'Selec
                 </tr>
               ))}
               {!loading && !error && total === 0 && (
-                <tr><td colSpan={4} className="asm-empty">Koi admission nahi mila</td></tr>
+                <tr><td colSpan={4} className="asm-empty">No admission found</td></tr>
               )}
             </tbody>
           </table>
-          {loading && <div className="asm-loading">{rows.length ? 'Aur admissions aa rahe hain…' : 'Loading…'}</div>}
+          {loading && <div className="asm-loading">{rows.length ? 'Loading more admissions…' : 'Loading…'}</div>}
           {error && <div className="asm-error">{error}</div>}
         </div>
       </div>

@@ -16,7 +16,7 @@ export function genderForPatientType(patientType) {
 export function validateAdmissionNo(admissionNo) {
   const a = String(admissionNo || '').trim();
   if (!a) return 'Admission # is required';
-  if (!/^[0-9]{6}$/.test(a)) return 'Admission # sirf digits mein aur exactly 6 digits ka hona chahiye';
+  if (!/^[0-9]{6}$/.test(a)) return 'Admission # must be exactly 6 digits';
   return null;
 }
 
@@ -25,9 +25,9 @@ export function validateAdmissionNo(admissionNo) {
 // 03XXXXXXXXX mobile formats).
 export function validatePhoneNo(phone) {
   const p = String(phone || '').trim();
-  if (!p) return 'Phone number likhna zaroori hai';
+  if (!p) return 'Phone number is required';
   if (!/^[0-9]{7,11}$/.test(p)) {
-    return 'Phone number sirf digits mein aur 7-11 digits ka hona chahiye';
+    return 'Phone number must be digits only, 7-11 digits long';
   }
   return null;
 }
@@ -42,9 +42,9 @@ export function validateAge(age, ageMonths, ageDays) {
   const y = yBlank ? 0 : Number(age);
   const m = ageMonths === '' || ageMonths == null ? 0 : Number(ageMonths);
   const d = ageDays === '' || ageDays == null ? 0 : Number(ageDays);
-  if (yBlank && m === 0 && d === 0) return 'Patient ki Age daalo (Years, Months ya Days mein se koi ek)';
-  if (!Number.isFinite(y) || y < 0 || y > 120) return 'Age (Years) 0-120 ke darmiyan honi chahiye';
-  if (!Number.isFinite(m) || m < 0 || m > 11) return 'Age (Months) 0-11 ke darmiyan honi chahiye';
-  if (!Number.isFinite(d) || d < 0 || d > 31) return 'Age (Days) 0-31 ke darmiyan honi chahiye';
+  if (yBlank && m === 0 && d === 0) return 'Enter the patient\'s age (Years, Months or Days)';
+  if (!Number.isFinite(y) || y < 0 || y > 120) return 'Age (Years) must be between 0 and 120';
+  if (!Number.isFinite(m) || m < 0 || m > 11) return 'Age (Months) must be between 0 and 11';
+  if (!Number.isFinite(d) || d < 0 || d > 31) return 'Age (Days) must be between 0 and 31';
   return null;
 }

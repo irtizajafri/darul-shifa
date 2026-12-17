@@ -90,7 +90,7 @@ function AdmissionLookupModal({ onSelect, onClose, searchAdmissions, category, o
             onChange={e => handleQueryChange(e.target.value)}
           />
           {!opd && (
-            <label className="pb-lookup-all" title="Discharge aur Close ho chuki files bhi list mein dikhayein">
+            <label className="pb-lookup-all" title="Also show discharged and closed files in the list">
               <input type="checkbox" checked={withDischarged} onChange={(e) => setWithDischarged(e.target.checked)} />
               Discharge / Close bhi
             </label>
@@ -124,7 +124,7 @@ function AdmissionLookupModal({ onSelect, onClose, searchAdmissions, category, o
                     <td>{fmtDateTime(r.createdAt)}</td>
                     <td>
                       {r.source === 'pv'
-                        ? <span className="pb-src-badge" title="Yeh slip Patients List (Excel) se aayi hai — select karne par pehle asli slip banegi">Patients List</span>
+                        ? <span className="pb-src-badge" title="This slip came from the Patients List (Excel) — selecting it first makes a real slip">Patients List</span>
                         : ({ active: 'Open', closed: 'Closed' }[r.status] || '—')}
                     </td>
                   </tr>
@@ -137,7 +137,7 @@ function AdmissionLookupModal({ onSelect, onClose, searchAdmissions, category, o
                   </tr>
                 )))}
                 {!rows.length && (
-                  <tr><td colSpan={opd ? 5 : (withDischarged ? 4 : 3)} className="aa-td-empty">{opd ? 'Koi panel General / Consultant slip nahi mili' : 'Koi admit patient nahi mila'}</td></tr>
+                  <tr><td colSpan={opd ? 5 : (withDischarged ? 4 : 3)} className="aa-td-empty">{opd ? 'No panel General / Consultant slip found' : 'No admitted patient found'}</td></tr>
                 )}
               </tbody>
             </table>
@@ -190,16 +190,13 @@ function ConvertSlipModal({ row, preview, panelCompanies, onCancel, onConfirm })
             <div className="aa-modal-loading">Loading…</div>
           ) : !preview.canConvert ? (
             <div className="pb-convert-blockers">
-              <p>Is slip ka OPD Bill nahi khul sakta:</p>
+              <p>The OPD Bill for this slip cannot be opened:</p>
               <ul>{preview.blockers.map((b, i) => <li key={i}>{b}</li>)}</ul>
             </div>
           ) : (
             <>
               <div className="pb-convert-note">
-                Yeh slip Patients List (Excel) se aayi hai. OPD Bill ke liye pehle isko asli panel
-                OPD slip banaya jayega — Patients List se yeh line hat kar naye system mein chali
-                jayegi. Patient ka count aur received (Rs. {Number(preview.received || 0).toFixed(2)})
-                waise hi rahenge; company ka waajib amount balance mein aayega.
+                This slip came from the Patients List (Excel). For the OPD Bill it will first become a real panel OPD slip — the line moves out of the Patients List into the new system. The patient count and received (Rs. {Number(preview.received || 0).toFixed(2)}) stay the same; the amount due from the company goes to the balance.
               </div>
 
               <table className="pb-convert-tbl">
@@ -209,13 +206,13 @@ function ConvertSlipModal({ row, preview, panelCompanies, onCancel, onConfirm })
                   <tr>
                     <th>Department</th>
                     <td>{preview.department?.name}
-                      {preview.fileDepartment !== preview.department?.name && <span className="pb-convert-from"> (file mein: “{preview.fileDepartment}”)</span>}
+                      {preview.fileDepartment !== preview.department?.name && <span className="pb-convert-from"> (in the file: “{preview.fileDepartment}”)</span>}
                     </td>
                   </tr>
                   <tr>
                     <th>Doctor</th>
                     <td>{preview.doctor?.name}
-                      {preview.fileDoctor !== preview.doctor?.name && <span className="pb-convert-from"> (file mein: “{preview.fileDoctor}”)</span>}
+                      {preview.fileDoctor !== preview.doctor?.name && <span className="pb-convert-from"> (in the file: “{preview.fileDoctor}”)</span>}
                     </td>
                   </tr>
                 </tbody>
@@ -226,13 +223,13 @@ function ConvertSlipModal({ row, preview, panelCompanies, onCancel, onConfirm })
                 <select value={subDeptId} onChange={(e) => setSubDeptId(e.target.value)}>
                   <option value="">— Select —</option>
                   {subDepts.map((s) => (
-                    <option key={s.id} value={s.id}>{s.name}{s.rate ? ` — Rs. ${s.rate}` : ' — rate nahi'}</option>
+                    <option key={s.id} value={s.id}>{s.name}{s.rate ? ` — Rs. ${s.rate}` : ' — no rate'}</option>
                   ))}
                 </select>
                 <span className="pb-convert-from">
-                  file mein: “{preview.fileSubDepartment || '—'}”
-                  {preview.subDept?.proposedBy === 'doctor-rate' && ' — doctor ke rate se chuna gaya'}
-                  {preview.subDept?.proposedBy === 'name' && ' — naam se mila'}
+                  in the file: “{preview.fileSubDepartment || '—'}”
+                  {preview.subDept?.proposedBy === 'doctor-rate' && ' — chosen from the doctor\'s rate'}
+                  {preview.subDept?.proposedBy === 'name' && ' — matched by name'}
                 </span>
               </div>
 
@@ -251,21 +248,21 @@ function ConvertSlipModal({ row, preview, panelCompanies, onCancel, onConfirm })
                   const emp = candidates.find((x) => String(x.id) === e.target.value);
                   if (emp?.companyId) setCompanyId(String(emp.companyId));
                 }}>
-                  <option value="">— Koi nahi (sirf company + patient name) —</option>
+                  <option value="">— None (company + patient name only) —</option>
                   {employeesOfCompany.map((e) => (
                     <option key={e.id} value={e.id}>{e.empCode ? `${e.empCode} — ` : ''}{e.name}{e.company ? ` (${e.company.name})` : ''}</option>
                   ))}
                 </select>
                 <span className="pb-convert-from">
                   {candidates.length
-                    ? `patient ke naam se ${candidates.length} milte-julte employee — sahi wala chunein, warna company + naam se bill banega`
-                    : 'patient ke naam se koi employee nahi mila'}
+                    ? `${candidates.length} employees with a similar name — pick the right one, otherwise the bill is made with company + name`
+                    : 'no employee found with the patient\'s name'}
                 </span>
               </div>
 
               {chosen && !chosen.rate && (
                 <div className="pb-convert-warn">
-                  {preview.doctor?.name} ka {chosen.name} ka rate set nahi hai — Consultant Rates mein daalna parega.
+                  No rate is set for {preview.doctor?.name} — {chosen.name}; it has to be added in Consultant Rates.
                 </div>
               )}
             </>
@@ -278,7 +275,7 @@ function ConvertSlipModal({ row, preview, panelCompanies, onCancel, onConfirm })
             onClick={handleConfirm}
             disabled={saving || !preview?.canConvert || !companyId || !subDeptId || !chosen?.rate}
           >
-            {saving ? 'Ban rahi hai…' : 'Slip banayein aur OPD Bill kholein'}
+            {saving ? 'Making…' : 'Make the slip and open the OPD Bill'}
           </button>
         </div>
       </div>
@@ -314,13 +311,13 @@ function WardChangeModal({ mode, detail, roomCategories, fetchAvailableBeds, onS
   const shownBeds = needsBed && wardId ? beds : [];
 
   async function handleSave() {
-    if (!wardId) return toast.error('Ward chunein');
-    if (needsBed && !bedId) return toast.error('Bed chunein');
+    if (!wardId) return toast.error('Choose a ward');
+    if (needsBed && !bedId) return toast.error('Choose a bed');
     setSaving(true);
     try {
       await onSave({ roomCategoryId: Number(wardId), bedId: bedId ? Number(bedId) : null, shiftedAt: isShift ? new Date(when).toISOString() : undefined });
     } catch (e) {
-      toast.error(e.message || 'Save nahi hua');
+      toast.error(e.message || 'Could not save');
       setSaving(false);
     }
   }
@@ -329,19 +326,19 @@ function WardChangeModal({ mode, detail, roomCategories, fetchAvailableBeds, onS
     <div className="pb-overlay" onClick={onClose}>
       <div className="pb-info-modal pb-ward-modal" onClick={e => e.stopPropagation()}>
         <div className="pb-info-hdr">
-          <span>{isShift ? 'Bed Shift' : 'Ward Theek Karein'}</span>
+          <span>{isShift ? 'Bed Shift' : 'Correct Ward'}</span>
           <button className="pb-info-close" onClick={onClose}><X size={15} /></button>
         </div>
         <div className="pb-info-body pb-ward-body">
-          <p className="pb-ward-now">Abhi: <b>{detail.roomCategory?.name || '— (ward nahi)'}</b>{detail.bed?.name ? ` · Bed ${detail.bed.name}` : ''}</p>
-          <label>{isShift ? 'Naya Ward' : 'Sahi Ward'}</label>
+          <p className="pb-ward-now">Now: <b>{detail.roomCategory?.name || '— (no ward)'}</b>{detail.bed?.name ? ` · Bed ${detail.bed.name}` : ''}</p>
+          <label>{isShift ? 'New Ward' : 'Correct Ward'}</label>
           <SearchableSelect
             options={roomCategories}
             value={wardId}
             onChange={(v) => { setWardId(v ? String(v) : ''); setBedId(''); }}
             getKey={(r) => String(r.id)}
             getLabel={(r) => `${r.code ? `${r.code} - ` : ''}${r.name}`}
-            placeholder="— Ward chunein —"
+            placeholder="— Choose a ward —"
             size="sm"
           />
           {needsBed && (
@@ -353,7 +350,7 @@ function WardChangeModal({ mode, detail, roomCategories, fetchAvailableBeds, onS
                 onChange={(v) => setBedId(v ? String(v) : '')}
                 getKey={(b) => String(b.id)}
                 getLabel={(b) => b.name}
-                placeholder={wardId ? (shownBeds.length ? '— Bed chunein —' : 'Is ward mein khaali bed nahi') : 'Pehle ward chunein'}
+                placeholder={wardId ? (shownBeds.length ? '— Choose a bed —' : 'No free bed in this ward') : 'Choose a ward first'}
                 disabled={!wardId}
                 size="sm"
               />
@@ -367,10 +364,10 @@ function WardChangeModal({ mode, detail, roomCategories, fetchAvailableBeds, onS
           )}
           <p className="pb-ward-hint">
             {isShift
-              ? 'Shift se pehle ke din purane ward, us ke baad naye ward ke rate se Room Charges lagenge. Purana bed khaali ho jayega.'
+              ? 'Room Charges use the old ward\'s rate for the days before the shift and the new ward\'s rate after it. The old bed will be freed.'
               : needsBed
-                ? 'Poore stay ka ward yehi ho jayega (koi shift history nahi). Purana bed khaali ho jayega.'
-                : 'File discharge/close hai — sirf ward set hoga, bed nahi. Final Bill pehle ban chuka ho to us ke Room Charges nahi badlenge.'}
+                ? 'This becomes the ward for the whole stay (no shift history). The old bed will be freed.'
+                : 'The file is discharged/closed — only the ward is set, not the bed. If the Final Bill is already made, its Room Charges will not change.'}
           </p>
           <button className="pb-save-header-btn" onClick={handleSave} disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
         </div>
@@ -405,7 +402,7 @@ function PatientInfoModal({ detail, onClose }) {
                 <tr key={i}><td>{fmtDateTime(p.date)}</td><td>{p.slipNo}</td><td className="r">{fmt2(p.amount)}</td></tr>
               ))}
               {!patientInfo.paymentHistory.length && (
-                <tr><td colSpan={3} className="pb-info-empty">Koi payment nahi mila</td></tr>
+                <tr><td colSpan={3} className="pb-info-empty">No payments found</td></tr>
               )}
             </tbody>
           </table>
@@ -536,15 +533,15 @@ function MedicineAutocomplete({ value, onTextChange, onSelect }) {
         }}
         onFocus={() => setOpen(true)}
         onKeyDown={handleKeyDown}
-        placeholder="Medicine naam likhein ya list se select karein"
+        placeholder="Type a medicine name or select from the list"
         autoComplete="off"
       />
       {open && search.trim() && (
         <div className="pb-med-auto__list" ref={listRef}>
           {loading ? (
-            <div className="pb-med-auto__empty">Search ho raha hai…</div>
+            <div className="pb-med-auto__empty">Searching…</div>
           ) : results.length === 0 ? (
-            <div className="pb-med-auto__empty">Koi match nahi — free text ke tor pe likh sakte hain</div>
+            <div className="pb-med-auto__empty">No match — you can type it as free text</div>
           ) : results.map((m, idx) => (
             <div
               key={m.id}
@@ -571,8 +568,8 @@ const TABS = ['Provisional Bill', 'Diagnostic Bill', 'Pharmacy Bill'];
 // files only. A file of the other kind — typed, from the Bed screen or a
 // link — is refused with a message pointing to the right menu.
 const wrongProvisionalDoorMessage = (isPanelFile, panel) => {
-  if (isPanelFile && !panel) return 'Yeh panel file hai — Panels → Transaction → Provisional Bill se kholein';
-  if (!isPanelFile && panel) return 'Yeh panel file nahi — Billing → Provisional Bill se kholein';
+  if (isPanelFile && !panel) return 'This is a panel file — open it from Panels → Transaction → Provisional Bill';
+  if (!isPanelFile && panel) return 'This is not a panel file — open it from Billing → Provisional Bill';
   return null;
 };
 
@@ -744,7 +741,7 @@ export default function ProvisionalBill({ panel = false, opd = false }) {
       }
       return d;
     } catch (e) {
-      toast.error(e.message || 'Provisional Bill load nahi hui');
+      toast.error(e.message || 'Could not load the Provisional Bill');
       return null;
     } finally {
       setLoading(false);
@@ -754,10 +751,10 @@ export default function ProvisionalBill({ panel = false, opd = false }) {
   async function handleWardChange({ roomCategoryId, bedId, shiftedAt }) {
     if (wardModal === 'shift') {
       await shiftAdmissionBed(admissionId, { newBedId: bedId, shiftedBy: printedBy, shiftedAt });
-      toast.success('Bed shift ho gaya');
+      toast.success('Bed shifted');
     } else {
       await correctAdmissionWard(admissionId, { roomCategoryId, bedId });
-      toast.success('Ward update ho gaya');
+      toast.success('Ward updated');
     }
     setWardModal(null);
     await loadDetail(admissionId, true);
@@ -791,7 +788,7 @@ export default function ProvisionalBill({ panel = false, opd = false }) {
       previewPatientVisitAsOpdSlip(rowSel.id)
         .then(setConvertPreview)
         .catch((e) => {
-          toast.error(e.message || 'Slip ki tafseel nahi mili');
+          toast.error(e.message || 'Slip details not found');
           setConvertRow(null);
           setShowLookup(true);
         });
@@ -802,7 +799,7 @@ export default function ProvisionalBill({ panel = false, opd = false }) {
       try {
         id = (await openPanelOpdBill(rowSel.admissionNo, printedBy)).id;
       } catch (e) {
-        toast.error(e.message || 'OPD Bill nahi khula');
+        toast.error(e.message || 'Could not open the OPD Bill');
         setShowLookup(true);
         return;
       }
@@ -820,7 +817,7 @@ export default function ProvisionalBill({ panel = false, opd = false }) {
       try {
         const rows = await searchAdmissionsForProvisionalBill(admissionNo);
         const match = rows.find(r => r.admissionNo === admissionNo) || rows[0];
-        if (!match) { toast.error('Is Admission # ka koi record nahi mila'); return; }
+        if (!match) { toast.error('No record found for this Admission #'); return; }
         setShowLookup(false);
         const d = await loadDetail(match.id, true);
         if (autoprint && d) { setIsDuplicate(true); setReprintReady(true); }
@@ -860,7 +857,7 @@ export default function ProvisionalBill({ panel = false, opd = false }) {
       toast.success('Updated');
       await loadDetail(admissionId);
     } catch (e) {
-      toast.error(e.message || 'Update fail ho gaya');
+      toast.error(e.message || 'Update failed');
     } finally {
       setSavingHeader(false);
     }
@@ -879,7 +876,7 @@ export default function ProvisionalBill({ panel = false, opd = false }) {
   }
 
   async function handleAddRow() {
-    if (!row.billHeadId) return toast.error('Heads select karo');
+    if (!row.billHeadId) return toast.error('Select the heads');
     setAddingRow(true);
     try {
       if (editingItemId) {
@@ -892,7 +889,7 @@ export default function ProvisionalBill({ panel = false, opd = false }) {
       setRow({ roomCategoryId: row.roomCategoryId, patientType: row.patientType, billHeadId: '', qty: '1', rate: '', remarks: '' });
       await loadDetail(admissionId);
     } catch (e) {
-      toast.error(e.message || (editingItemId ? 'Row update nahi hui' : 'Row add nahi hui'));
+      toast.error(e.message || (editingItemId ? 'Could not update the row' : 'Could not add the row'));
     } finally {
       setAddingRow(false);
     }
@@ -926,15 +923,15 @@ export default function ProvisionalBill({ panel = false, opd = false }) {
   async function handleAddFromModal() {
     if (!slipModal) return;
     const amt = parseFloat(slipAmount);
-    if (isNaN(amt) || amt < 0) { toast.error('Valid amount enter karo'); return; }
+    if (isNaN(amt) || amt < 0) { toast.error('Enter a valid amount'); return; }
     setAddingSlip(true);
     try {
       await api.addItemFromVisit(admissionId, slipModal.id, amt);
-      toast.success('Slip Provisional Bill mein add ho gayi');
+      toast.success('Slip added to the Provisional Bill');
       setSlipModal(null);
       await loadDetail(admissionId);
     } catch (e) {
-      toast.error(e.message || 'Add nahi ho saka');
+      toast.error(e.message || 'Could not add');
     } finally {
       setAddingSlip(false);
     }
@@ -945,15 +942,15 @@ export default function ProvisionalBill({ panel = false, opd = false }) {
       await api.deleteItem(itemId);
       await loadDetail(admissionId);
     } catch (e) {
-      toast.error(e.message || 'Row delete nahi hui');
+      toast.error(e.message || 'Could not delete the row');
     }
   }
 
   async function handleAddPharmacyItem() {
     // Outside-store medicine always belongs to a store (owner, 2026-10-22).
-    if (!pharmRow.storeId) return toast.error('Pehle Medical Store select karein');
-    if (!pharmRow.medicine.trim()) return toast.error('Medicine naam zaroori hai');
-    if (!pharmRow.medDate) return toast.error('Date select karo');
+    if (!pharmRow.storeId) return toast.error('Select a Medical Store first');
+    if (!pharmRow.medicine.trim()) return toast.error('Medicine name is required');
+    if (!pharmRow.medDate) return toast.error('Select a date');
     setAddingPharmRow(true);
     try {
       await api.addPharmacyItem(admissionId, {
@@ -966,7 +963,7 @@ export default function ProvisionalBill({ panel = false, opd = false }) {
       setPharmRow(r => ({ ...emptyPharmRow, storeId: r.storeId, medDate: r.medDate }));
       await loadDetail(admissionId);
     } catch (e) {
-      toast.error(e.message || 'Medicine add nahi hui');
+      toast.error(e.message || 'Could not add the medicine');
     } finally {
       setAddingPharmRow(false);
     }
@@ -977,7 +974,7 @@ export default function ProvisionalBill({ panel = false, opd = false }) {
       await api.deletePharmacyItem(itemId);
       await loadDetail(admissionId);
     } catch (e) {
-      toast.error(e.message || 'Row delete nahi hui');
+      toast.error(e.message || 'Could not delete the row');
     }
   }
 
@@ -1015,30 +1012,30 @@ export default function ProvisionalBill({ panel = false, opd = false }) {
   async function handleCloseOpdBill() {
     const ok = await confirmDialog({
       title: 'Close OPD Bill',
-      message: `OPD Bill (Slip # ${detail.admission.admissionNo}) close karein? Is ke baad is patient ki nayi slips is bill mein nahi aayengi — agla OPD Bill nayi General / Consultant slip se khulega.`,
+      message: `Close the OPD Bill (Slip # ${detail.admission.admissionNo})? After this, the patient's new slips will not come into this bill — the next OPD Bill opens from a new General / Consultant slip.`,
       confirmLabel: 'Close OPD Bill',
     });
     if (!ok) return;
     try {
       await closePanelOpdBill(admissionId, printedBy);
-      toast.success('OPD Bill close ho gaya');
+      toast.success('OPD Bill closed');
       await loadDetail(admissionId);
     } catch (e) {
-      toast.error(e.message || 'OPD Bill close nahi hua');
+      toast.error(e.message || 'Could not close the OPD Bill');
     }
   }
 
   async function handleAddStore() {
-    if (!newStoreName.trim()) return toast.error('Store naam zaroori hai');
+    if (!newStoreName.trim()) return toast.error('Store name is required');
     setAddingStore(true);
     try {
       const store = await createPharmacyStore({ name: newStoreName.trim() });
       setPharmRow(r => ({ ...r, storeId: store.id }));
       setNewStoreName('');
       setShowAddStore(false);
-      toast.success('Store add ho gaya');
+      toast.success('Store added');
     } catch (e) {
-      toast.error(e.message || 'Store add nahi hua');
+      toast.error(e.message || 'Could not add the store');
     } finally {
       setAddingStore(false);
     }
@@ -1078,11 +1075,11 @@ export default function ProvisionalBill({ panel = false, opd = false }) {
               const res = await convertPatientVisitToOpdBill(convertRow.id, { ...payload, createdByName: printedBy });
               setConvertRow(null);
               setConvertPreview(null);
-              toast.success(`Slip # ${res.serialNo} ab asli panel OPD slip hai — OPD Bill khul gaya`);
+              toast.success(`Slip # ${res.serialNo} is now a real panel OPD slip — OPD Bill opened`);
               const d = await loadDetail(res.id, true);
               if (!d) setShowLookup(true);
             } catch (e) {
-              toast.error(e.message || 'Slip nahi ban saki');
+              toast.error(e.message || 'Could not make the slip');
             }
           }}
         />
@@ -1168,11 +1165,11 @@ export default function ProvisionalBill({ panel = false, opd = false }) {
               {!opd && (<>
               <div className="pb-hdr-row">
                 <label className="pb-hdr-lbl">Ward</label>
-                <div className="pb-hdr-value">{detail.roomCategory?.name || '— (ward nahi)'}</div>
+                <div className="pb-hdr-value">{detail.roomCategory?.name || '— (no ward)'}</div>
                 <label className="pb-hdr-lbl">Bed</label>
                 <div className="pb-hdr-value">{detail.bed?.name || '—'}</div>
                 {['active', 'discharge', 'closed'].includes(detail.admission.status) && (
-                  <button className="pb-info-btn" onClick={() => setWardModal('correct')}>Ward Theek Karein</button>
+                  <button className="pb-info-btn" onClick={() => setWardModal('correct')}>Correct Ward</button>
                 )}
                 {detail.admission.status === 'active' && (
                   <button className="pb-info-btn" onClick={() => setWardModal('shift')}>Bed Shift</button>
@@ -1220,7 +1217,7 @@ export default function ProvisionalBill({ panel = false, opd = false }) {
 
               {detail.pendingSlips.length > 0 && (
                 <div className="pb-pending-box">
-                  <div className="pb-pending-title">Pending Slips — is patient ke naam par aur bhi slips mili hain (double-click to add)</div>
+                  <div className="pb-pending-title">Pending Slips — more slips found in this patient's name (double-click to add)</div>
                   <table className="pb-pending-tbl">
                     <thead>
                       <tr><th>Department</th><th>Date</th><th className="r">Amount</th></tr>
@@ -1356,7 +1353,7 @@ export default function ProvisionalBill({ panel = false, opd = false }) {
                         </tr>
                       ))}
                       {!detail.billItems.length && !detail.pharmacyAmount && !detail.diagnosticAmount && (
-                        <tr><td colSpan={8} className="pb-empty">Koi row add nahi hui</td></tr>
+                        <tr><td colSpan={8} className="pb-empty">No row added</td></tr>
                       )}
                       {detail.diagnosticAmount > 0 && !detail.diagnosticBillExcluded && (
                         <tr className="pb-row--auto">
@@ -1441,7 +1438,7 @@ export default function ProvisionalBill({ panel = false, opd = false }) {
                         </tr>
                       ))}
                       {!detail.diagnosticRows.length && (
-                        <tr><td colSpan={5} className="pb-empty">Koi diagnostic test admit no se link nahi hua</td></tr>
+                        <tr><td colSpan={5} className="pb-empty">No diagnostic test is linked to this admit no</td></tr>
                       )}
                     </tbody>
                     <tfoot>
@@ -1469,7 +1466,7 @@ export default function ProvisionalBill({ panel = false, opd = false }) {
                         </tr>
                       ))}
                       {!detail.pharmacyRows.some(r => r.source === 'hospital') && (
-                        <tr><td colSpan={5} className="pb-empty">Is admission # ke against koi Sales Invoice nahi mili</td></tr>
+                        <tr><td colSpan={5} className="pb-empty">No Sales Invoice found against this admission #</td></tr>
                       )}
                     </tbody>
                     <tfoot>
@@ -1561,7 +1558,7 @@ export default function ProvisionalBill({ panel = false, opd = false }) {
                         </tr>
                       ))}
                       {!detail.pharmacyRows.some(r => r.source === 'outside') && (
-                        <tr><td colSpan={8} className="pb-empty">Koi outside-store medicine add nahi hui</td></tr>
+                        <tr><td colSpan={8} className="pb-empty">No outside-store medicine added</td></tr>
                       )}
                     </tbody>
                     <tfoot>

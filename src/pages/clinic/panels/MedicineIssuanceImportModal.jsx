@@ -133,7 +133,7 @@ export default function MedicineIssuanceImportModal({ onClose }) {
     setParsing(true);
     try {
       const data = await parsePanelMedicineIssuanceExcel(file);
-      if (!data.admissions.length) { toast.error('Excel mein koi valid admission nahi mili'); return; }
+      if (!data.admissions.length) { toast.error('No valid admission found in the Excel file'); return; }
       const admissionNos = data.admissions.map((a) => a.admissionNo);
       const companyNames = [...new Set(data.admissions.map((a) => a.companyName).filter(Boolean))];
       const prev = await previewPanelMedicineIssuanceTxnImport({
@@ -146,7 +146,7 @@ export default function MedicineIssuanceImportModal({ onClose }) {
       setNewCodes(codes);
       setStep('preview');
     } catch (err) {
-      toast.error(err.message || 'File parse/preview nahi hui');
+      toast.error(err.message || 'Could not read/preview the file');
     } finally {
       setParsing(false);
       e.target.value = '';
@@ -160,7 +160,7 @@ export default function MedicineIssuanceImportModal({ onClose }) {
       for (const name of preview.unmatchedCompanies) {
         const key = name.trim().toLowerCase();
         const code = (newCodes[key] || suggestCode(name)).trim();
-        if (!code) { toast.error(`"${name}" ke liye code zaroori hai`); setStep('preview'); return; }
+        if (!code) { toast.error(`A code is required for "${name}"`); setStep('preview'); return; }
         const company = await createPanelCompany({ code, name: name.trim(), status: 'active' });
         companyNameMap[key] = company.id;
       }
@@ -182,9 +182,9 @@ export default function MedicineIssuanceImportModal({ onClose }) {
       }
       setResult(totals);
       setStep('done');
-      toast.success(`${totals.imported + totals.refreshed} patient record(s), ${totals.itemsCreated} medicine rows import ho gaye`);
+      toast.success(`${totals.imported + totals.refreshed} patient record(s), ${totals.itemsCreated} medicine rows imported`);
     } catch (err) {
-      toast.error(err.message || 'Import fail ho gaya');
+      toast.error(err.message || 'Import failed');
       setStep('preview');
     }
   }
@@ -202,7 +202,7 @@ export default function MedicineIssuanceImportModal({ onClose }) {
         <div className="mrp-modal-body">
           {step === 'pick' && (
             <div className="mrp-import-pick">
-              <p>"MADICAL ISSUANCE REPORT FOR PANEL" jaisa .xls file select karein — patient/company/medicine structure khud detect ho jayega.</p>
+              <p>Select a .xls file like "MADICAL ISSUANCE REPORT FOR PANEL" — the patient/company/medicine layout is detected automatically.</p>
               <input ref={fileRef} type="file" accept=".xls,.xlsx" style={{ display: 'none' }} onChange={handlePickFile} />
               <button className="mrp-btn mrp-btn--upload" onClick={() => fileRef.current?.click()} disabled={parsing}>
                 <Upload size={14} /> {parsing ? 'Parsing…' : 'Select File'}
@@ -216,14 +216,12 @@ export default function MedicineIssuanceImportModal({ onClose }) {
 
               {parsed.truncated && (
                 <div className="mrp-import-warning">
-                  Yeh file 65,535 rows pe cut ho gayi hai — purane .xls format ki hard limit hai. Ho sakta hai
-                  is se aage ka data is export mein shamil na ho — agar zaroorat ho to .xlsx format mein
-                  dobara export kar ke check kar lein.
+                  This file is cut off at 65,535 rows — the hard limit of the old .xls format. Data beyond it may be missing from this export — if needed, export again as .xlsx and check.
                 </div>
               )}
               {parsed.corruptDates > 0 && (
                 <div className="mrp-import-warning">
-                  {parsed.corruptDates} admission(s) ki Admit Date parse nahi hui (corrupt source data) — yeh skip ho jayengi.
+                  {parsed.corruptDates} admission(s) have an unreadable Admit Date (corrupt source data) — they will be skipped.
                 </div>
               )}
 
@@ -237,7 +235,7 @@ export default function MedicineIssuanceImportModal({ onClose }) {
 
               {preview.unmatchedCompanies.length > 0 && (
                 <div className="mrp-import-unmatched">
-                  <div className="mrp-import-unmatched-title">Ye company naam DB mein nahi milay — nayi company banegi is code ke sath:</div>
+                  <div className="mrp-import-unmatched-title">These company names were not found in the database — a new company will be made with this code:</div>
                   {preview.unmatchedCompanies.map((name) => {
                     const key = name.trim().toLowerCase();
                     return (
@@ -258,7 +256,7 @@ export default function MedicineIssuanceImportModal({ onClose }) {
 
           {step === 'importing' && (
             <div className="mrp-import-progress">
-              <p>Import ho raha hai — batch {progress.done} / {progress.total}…</p>
+              <p>Importing — batch {progress.done} / {progress.total}…</p>
               <div className="mrp-import-progress-bar">
                 <div className="mrp-import-progress-fill" style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }} />
               </div>

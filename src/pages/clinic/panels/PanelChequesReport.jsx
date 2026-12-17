@@ -67,7 +67,7 @@ export default function PanelChequesReport() {
       setData(res);
       setShown(true);
     } catch (e) {
-      toast.error(e.message || 'Report load nahi hui');
+      toast.error(e.message || 'Could not load the report');
     } finally {
       setLoading(false);
     }
@@ -79,13 +79,13 @@ export default function PanelChequesReport() {
   const grandTotal = data?.grandTotal;
 
   function handlePrint() {
-    if (!shown || !companies.length) { toast.error('Print ke liye koi data nahi'); return; }
+    if (!shown || !companies.length) { toast.error('No data to print'); return; }
     printChequesReport(reportRef.current);
   }
 
   // Same rows / columns / totals the preview shows for the chosen layout
   function handleExport() {
-    if (!shown || !companies.length) { toast.error('Export ke liye koi data nahi'); return; }
+    if (!shown || !companies.length) { toast.error('No data to export'); return; }
     const aoa = [
       ['PANEL IPD SUMMARY REPORT'],
       [`From : ${appliedFrom ? fmtDate(appliedFrom) : '—'}   To : ${appliedTo ? fmtDate(appliedTo) : '—'}`],
@@ -140,9 +140,9 @@ export default function PanelChequesReport() {
           </div>
 
           {!shown ? (
-            <div className="pcqr-empty">{loading ? 'Loading…' : 'Report load nahi hui — Refresh dabayein.'}</div>
+            <div className="pcqr-empty">{loading ? 'Loading…' : 'Could not load the report — press Refresh.'}</div>
           ) : !companies.length ? (
-            <div className="pcqr-empty">Is filter par koi record nahi mila.</div>
+            <div className="pcqr-empty">No records found for this filter.</div>
           ) : summary ? (
             <div className="pcqr-table-wrap">
               <table className="pcqr-table">

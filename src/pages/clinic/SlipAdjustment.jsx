@@ -93,7 +93,7 @@ export default function SlipAdjustment() {
     try {
       const res  = await fetch(`${API}/opd/adjustment/${row.source}/${row.id}`);
       const json = await res.json();
-      if (!res.ok) throw new Error(json.message || 'Slip load nahi hui');
+      if (!res.ok) throw new Error(json.message || 'Could not load the slip');
       setVisit(json.data);
     } catch (e) {
       toast.error(e.message || 'Error loading slip');
@@ -133,8 +133,8 @@ export default function SlipAdjustment() {
   }
 
   async function handleSave() {
-    if (!form.serialNo.trim()) return toast.error('Serial # khali nahi ho sakta');
-    if (!form.patientName.trim()) return toast.error('Patient Name khali nahi ho sakta');
+    if (!form.serialNo.trim()) return toast.error('Serial # cannot be empty');
+    if (!form.patientName.trim()) return toast.error('Patient Name cannot be empty');
 
     setSaving(true);
     try {
@@ -144,8 +144,8 @@ export default function SlipAdjustment() {
         body:    JSON.stringify(form),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.message || 'Update nahi ho saka');
-      toast.success('Slip update ho gayi');
+      if (!res.ok) throw new Error(json.message || 'Could not update');
+      toast.success('Slip updated');
       setVisit({ ...visit, ...json.data });
       setEditing(false);
     } catch (e) {
@@ -162,7 +162,7 @@ export default function SlipAdjustment() {
 
   async function handleSaveAmount(row) {
     const amt = Number(amountValue);
-    if (!Number.isFinite(amt) || amt < 0) { toast.error('Valid amount daalein'); return; }
+    if (!Number.isFinite(amt) || amt < 0) { toast.error('Enter a valid amount'); return; }
     if (amt === Number(row.amount)) { setEditingAmountId(null); return; }
 
     setSavingAmount(true);
@@ -173,7 +173,7 @@ export default function SlipAdjustment() {
         body:    JSON.stringify({ doctorRowId: row.id, amount: amt }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.message || 'Amount update nahi ho saka');
+      if (!res.ok) throw new Error(json.message || 'Could not update the amount');
       // Total Amount/Received shift by the same delta server-side — mirror
       // that here so the summary below updates without a full reload.
       setVisit((v) => ({
@@ -182,7 +182,7 @@ export default function SlipAdjustment() {
         receive:     json.data.receive,
         doctors: v.doctors.map((d) => (d.id === row.id ? { ...d, amount: json.data.amount } : d)),
       }));
-      toast.success('Amount update ho gaya');
+      toast.success('Amount updated');
       setEditingAmountId(null);
     } catch (e) {
       toast.error(e.message || 'Error updating amount');
@@ -207,12 +207,12 @@ export default function SlipAdjustment() {
         body:    JSON.stringify({ doctorRowId: row.id, doctorId }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.message || 'Doctor update nahi ho saka');
+      if (!res.ok) throw new Error(json.message || 'Could not update the doctor');
       setVisit((v) => ({
         ...v,
         doctors: v.doctors.map((d) => (d.id === row.id ? { ...d, doctor: json.data.doctor } : d)),
       }));
-      toast.success('Doctor update ho gaya');
+      toast.success('Doctor updated');
       setEditingDoctorId(null);
     } catch (e) {
       toast.error(e.message || 'Error updating doctor');
@@ -245,7 +245,7 @@ export default function SlipAdjustment() {
                   value={searchTerm}
                   onChange={e => setSearchTerm(e.target.value)}
                   onKeyDown={e => e.key === 'Enter' && handleSearch()}
-                  placeholder="Serial # ya patient name likh kar search karein"
+                  placeholder="Search by Serial # or patient name"
                 />
                 <button onClick={handleSearch} disabled={searching} title="Search">
                   <Search size={15} />
@@ -280,7 +280,7 @@ export default function SlipAdjustment() {
                   ))}
                   {!results.length && (
                     <tr>
-                      <td colSpan={5} className="sadj-td-empty">Koi match nahi mila</td>
+                      <td colSpan={5} className="sadj-td-empty">No match found</td>
                     </tr>
                   )}
                 </tbody>
@@ -388,7 +388,7 @@ export default function SlipAdjustment() {
 
             <div className="sadj-separator" />
 
-            <div className="sadj-readonly-note">Department aur Sub Department yahan edit nahi ho sakte — Amount aur Doctor click karke edit ho sakte hain.</div>
+            <div className="sadj-readonly-note">Department and Sub Department cannot be edited here — click Amount or Doctor to edit them.</div>
 
             <table className="sadj-doc-tbl">
               <thead>

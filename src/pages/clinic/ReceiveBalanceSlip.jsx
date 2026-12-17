@@ -141,8 +141,8 @@ export default function ReceiveBalanceSlip() {
   async function handleAdd() {
     if (!slip) return toast.error('Please select a slip first');
     const amt = parseFloat(receiveAmt);
-    if (!amt || amt <= 0)          return toast.error('Balance Amount mein amount enter karein (0 nahi)');
-    if (amt > slip.balance + 0.01) return toast.error(`Maximum ${fmt2(slip.balance)} receive ho sakta hai`);
+    if (!amt || amt <= 0)          return toast.error('Enter an amount in Balance Amount (not 0)');
+    if (amt > slip.balance + 0.01) return toast.error(`At most ${fmt2(slip.balance)} can be received`);
 
     // The receipt (owner, 2026-12-03) — its window is opened on the click,
     // before the save (popup blockers); this PC's normal printer when set.
@@ -163,7 +163,7 @@ export default function ReceiveBalanceSlip() {
       try {
         const pr = await fetch(`${API}/opd/balance-payment/${data.data?.paymentId}/print`);
         const pj = await pr.json().catch(() => ({}));
-        if (!pr.ok) throw new Error(pj.message || 'Receipt nahi mili');
+        if (!pr.ok) throw new Error(pj.message || 'Receipt not found');
         const html = buildBalanceReceiptHtml({ payment: pj.data.payment, visit: pj.data.visit, printedBy });
         if (w.isServerPrint) {
           w.serverPrint([{ html, target: 'normal' }]);
@@ -173,7 +173,7 @@ export default function ReceiveBalanceSlip() {
         }
       } catch (pe) {
         w.close();
-        toast.error(`Balance save ho gaya, magar parcha nahi bana (${pe.message}) — Reports → Reprint me Slip # ${receiptNo || ''} se nikal lein`, { duration: 9000 });
+        toast.error(`Balance saved, but the receipt was not made (${pe.message}) — print it from Reports → Reprint with Slip # ${receiptNo || ''}`, { duration: 9000 });
       }
       setNumKey((k) => k + 1);
       // reset

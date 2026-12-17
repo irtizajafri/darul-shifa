@@ -124,7 +124,7 @@ export default function UserDateSummaryReport() {
                 <span>Shift: <strong>{data.shiftUsed || shift}</strong></span>
               </div>
 
-              {data.groups.length === 0 && <div className="dpr-empty">Is user/date/shift ke liye koi record nahi mila.</div>}
+              {data.groups.length === 0 && <div className="dpr-empty">No records for this user/date/shift.</div>}
 
               {data.groups.length > 0 && (
                 <table className="dpr-table">

@@ -94,12 +94,12 @@ export default function MedicineIssuanceTransaction() {
 
   const handleView = useCallback(async () => {
     if (scopeMode === 'admission' && !admissionNo) {
-      toast.error('Admission # darj karein');
+      toast.error('Enter the Admission #');
       setLoading(false);
       return;
     }
     if (scopeMode === 'date' && (!fromDate || !toDate)) {
-      toast.error('From/To date select karein');
+      toast.error('Select the From/To dates');
       setLoading(false);
       return;
     }
@@ -117,7 +117,7 @@ export default function MedicineIssuanceTransaction() {
       setData(res);
       setShown(true);
     } catch (err) {
-      toast.error(err.message || 'Report load nahi hui');
+      toast.error(err.message || 'Could not load the report');
     } finally {
       setLoading(false);
     }
@@ -129,7 +129,7 @@ export default function MedicineIssuanceTransaction() {
   let patientNo = 0;
 
   function handlePrint() {
-    if (!hasRows) { toast.error('Print ke liye koi data nahi'); return; }
+    if (!hasRows) { toast.error('No data to print'); return; }
     printMedicineIssuanceTxn(reportRef.current, data, appliedFilters);
   }
 
@@ -137,7 +137,7 @@ export default function MedicineIssuanceTransaction() {
   // admission + Grand Total; Details: one row per medicine line with its day
   // / patient, then the patient TOTAL, DAY WISE TOTAL and Grand Total rows.
   function handleExport() {
-    if (!hasRows) { toast.error('Export ke liye koi data nahi'); return; }
+    if (!hasRows) { toast.error('No data to export'); return; }
     const aoa = [
       ['MEDICINE ISSUANCE REPORT FOR CASH'],
       [`${scopeText}  |  Medical Store : ${storeLabel}`],
@@ -198,9 +198,9 @@ export default function MedicineIssuanceTransaction() {
           {loading ? (
             <div className="mrp-empty">Loading…</div>
           ) : !shown ? (
-            <div className="mrp-empty">Report load nahi hui — Refresh dabayein.</div>
+            <div className="mrp-empty">Could not load the report — press Refresh.</div>
           ) : !hasRows ? (
-            <div className="mrp-empty">Is filter par koi record nahi mila.</div>
+            <div className="mrp-empty">No records found for this filter.</div>
           ) : data.mode === 'summary' ? (
             <div className="mrp-table-wrap">
               <table className="mrp-rpt-table">

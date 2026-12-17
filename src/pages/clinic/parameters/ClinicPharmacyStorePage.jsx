@@ -180,8 +180,7 @@ export default function ClinicPharmacyStorePage() {
 
       <Modal isOpen={!!confirmDelete} onClose={() => setConfirmDelete(null)} title="Remove Pharmacy Store" size="sm">
         <p className="text-sm text-gray-600 mb-4">
-          Remove <strong>{confirmDelete?.name}</strong>? Agar ye kisi outside-pharmacy entry se
-          linked hui to remove nahi hogi — pehle "Disable" istemal karein.
+          Remove <strong>{confirmDelete?.name}</strong>? If it is linked to an outside-pharmacy entry it will not be removed — use "Disable" instead.
         </p>
         <div className="flex justify-end gap-2">
           <Button label="Cancel" variant="secondary" onClick={() => setConfirmDelete(null)} />

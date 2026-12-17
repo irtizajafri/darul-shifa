@@ -32,8 +32,8 @@ function MiscQtyPriceModal({ item, onConfirm, onClose }) {
   const [price, setPrice] = useState(item.priceEditable ? '' : String(item.normalCharges || 0));
 
   function handleConfirm() {
-    if (item.priceEditable && !(Number(price) > 0)) { toast.error('Rate daalo'); return; }
-    if (item.quantityEditable && !(Number(quantity) > 0)) { toast.error('Quantity daalo'); return; }
+    if (item.priceEditable && !(Number(price) > 0)) { toast.error('Enter a rate'); return; }
+    if (item.quantityEditable && !(Number(quantity) > 0)) { toast.error('Enter the quantity'); return; }
     onConfirm({ quantity, price });
   }
 
@@ -325,7 +325,7 @@ function AdmitPatientLookupModal({ onSelect, onClose, searchAdmissionsForAdjustm
                   </tr>
                 ))}
                 {!results.length && (
-                  <tr><td colSpan={2} className="gopd-modal-empty">Koi admit patient nahi mila</td></tr>
+                  <tr><td colSpan={2} className="gopd-modal-empty">No admitted patient found</td></tr>
                 )}
               </tbody>
             </table>
@@ -747,8 +747,8 @@ export default function GeneralOPD({ departmentName = 'General OPD', layout = 'd
     if (phoneErr) { toast.error(phoneErr); return; }
     const ageErr = validateAge(form.age, form.ageMonths, form.ageDays);
     if (ageErr) { toast.error(ageErr); return; }
-    if (askReferredBy && !form.referredBy?.trim()) { toast.error('Refered By (referral doctor) select karo — slip iske bina nahi banegi'); return; }
-    if (rightDoctors.length === 0) { toast.error('Kam az kam ek doctor/test select karo — bina selection ke slip nahi banegi'); return; }
+    if (askReferredBy && !form.referredBy?.trim()) { toast.error('Select Refered By (referral doctor) — the slip cannot be made without it'); return; }
+    if (rightDoctors.length === 0) { toast.error('Select at least one doctor/test — a slip cannot be made without one'); return; }
     // Direct printing: the slip to this PC's thermal / normal printer, an
     // ECG / CRF form to the normal one (printRelay — dialog if not set up).
     // "Thermal & Save" prints the thermal slip only — no A4 form (owner,

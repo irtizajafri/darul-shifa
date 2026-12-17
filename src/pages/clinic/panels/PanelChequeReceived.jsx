@@ -73,7 +73,7 @@ export default function PanelChequeReceived() {
       setSearched(true);
       setSelectedMonth(null);
     } catch (e) {
-      toast.error(e.message || 'Load nahi hua');
+      toast.error(e.message || 'Could not load');
     } finally {
       setLoading(false);
     }
@@ -95,7 +95,7 @@ export default function PanelChequeReceived() {
   }
 
   function handleCompanyDoubleClick(row) {
-    if (!row.panelCompanyId) { toast.error('Is row ki company set nahi hai'); return; }
+    if (!row.panelCompanyId) { toast.error('This row has no company set'); return; }
     setChequeTarget({ panelCompanyId: row.panelCompanyId, company: row.company, month: row.month, year: row.year, monthName: row.monthName });
   }
 
@@ -142,12 +142,12 @@ export default function PanelChequeReceived() {
               {!searched ? (
                 <tr><td className="pcr-empty" colSpan={MONTH_COLS.length}>From / To date select karke <b>Search</b> dabao.</td></tr>
               ) : !monthRows.length ? (
-                <tr><td className="pcr-empty" colSpan={MONTH_COLS.length}>Is date range mein koi posted bill nahi mila.</td></tr>
+                <tr><td className="pcr-empty" colSpan={MONTH_COLS.length}>No posted bills found in this date range.</td></tr>
               ) : monthRows.map((r, i) => (
                 <tr key={i}
                   className={`pcr-row-clickable ${selectedMonth?.month === r.month && selectedMonth?.year === r.year ? 'pcr-row-selected' : ''}`}
                   onDoubleClick={() => handleMonthDoubleClick(r)}
-                  title="Double-click — company-wise breakdown dekhein">
+                  title="Double-click — see the company-wise breakdown">
                   <td className="pcr-l">{r.monthName}</td>
                   <td className="pcr-l">{r.year}</td>
                   <td className="pcr-r">{fmt(r.ipdAmt)}</td>
@@ -183,12 +183,12 @@ export default function PanelChequeReceived() {
             </thead>
             <tbody>
               {!selectedMonth ? (
-                <tr><td className="pcr-empty" colSpan={COMPANY_COLS.length}>Upar wale grid mein kisi month ki row <b>double-click</b> karo — us month ki company-wise breakdown yahan aayegi.</td></tr>
+                <tr><td className="pcr-empty" colSpan={COMPANY_COLS.length}>In the grid above, <b>double-click</b> a month's row — that month's company-wise breakdown shows here.</td></tr>
               ) : !visibleCompanyRows.length ? (
-                <tr><td className="pcr-empty" colSpan={COMPANY_COLS.length}>{selectedMonth.monthName} {selectedMonth.year} ke liye koi company record nahi mila.</td></tr>
+                <tr><td className="pcr-empty" colSpan={COMPANY_COLS.length}>{selectedMonth.monthName} {selectedMonth.year} — no company records found.</td></tr>
               ) : visibleCompanyRows.map((r, i) => (
                 <tr key={i} className="pcr-row-clickable" onDoubleClick={() => handleCompanyDoubleClick(r)}
-                  title="Double-click — cheque receive karein">
+                  title="Double-click — receive the cheque">
                   <td className="pcr-l">{r.monthName}</td>
                   <td className="pcr-l">{r.year}</td>
                   <td className="pcr-l">{r.company}</td>
@@ -255,7 +255,7 @@ function ChequeReceiveModal({ target, onClose, onSaved }) {
     setLoading(true);
     fetchUnpaidPanelAdmissions({ panelCompanyId: target.panelCompanyId, month: target.month, year: target.year })
       .then((data) => { if (!cancelled) setRows(data || []); })
-      .catch((e) => { if (!cancelled) toast.error(e.message || 'Load nahi hua'); })
+      .catch((e) => { if (!cancelled) toast.error(e.message || 'Could not load'); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [target, fetchUnpaidPanelAdmissions]);
@@ -282,10 +282,10 @@ function ChequeReceiveModal({ target, onClose, onSaved }) {
   const deduction = totalAmount - receivedAmount;
 
   async function handleSave() {
-    if (!checkedRows.length) return toast.error('Kam az kam ek bill select karo');
-    if (!chequeNo.trim()) return toast.error('Cheque # zaroori hai');
-    if (!chequeDate) return toast.error('Cheque Date zaroori hai');
-    if (amuont === '' || Number.isNaN(receivedAmount) || receivedAmount < 0) return toast.error('Amuont valid number honi chahiye');
+    if (!checkedRows.length) return toast.error('Select at least one bill');
+    if (!chequeNo.trim()) return toast.error('Cheque # is required');
+    if (!chequeDate) return toast.error('Cheque Date is required');
+    if (amuont === '' || Number.isNaN(receivedAmount) || receivedAmount < 0) return toast.error('Amount must be a valid number');
     setSaving(true);
     try {
       await receivePanelCheque({
@@ -302,10 +302,10 @@ function ChequeReceiveModal({ target, onClose, onSaved }) {
         bankAccountId: bankAccountId ? Number(bankAccountId) : null,
         depositDate: bankAccountId && depositDate ? depositDate : null,
       });
-      toast.success('Cheque receive ho gaya');
+      toast.success('Cheque received');
       onSaved();
     } catch (e) {
-      toast.error(e.message || 'Save nahi hua');
+      toast.error(e.message || 'Could not save');
     } finally {
       setSaving(false);
     }
@@ -331,7 +331,7 @@ function ChequeReceiveModal({ target, onClose, onSaved }) {
               {loading ? (
                 <tr><td className="pcr-empty" colSpan={5}>Loading…</td></tr>
               ) : !rows.length ? (
-                <tr><td className="pcr-empty" colSpan={5}>Is company/month ke liye koi unpaid bill nahi mila.</td></tr>
+                <tr><td className="pcr-empty" colSpan={5}>No unpaid bills found for this company/month.</td></tr>
               ) : rows.map((r) => (
                 <tr key={r.id} className={checked.has(r.id) ? 'pcr-modal-row-checked' : ''}>
                   <td><input type="checkbox" checked={checked.has(r.id)} onChange={() => toggle(r.id)} /></td>

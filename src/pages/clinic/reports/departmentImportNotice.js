@@ -17,22 +17,22 @@ export function showImportedDepartments(info) {
   const block = (rows, head) => {
     if (!rows.length) return '';
     const lines = rows.slice(0, MAX);
-    if (rows.length > MAX) lines.push(`… aur ${rows.length - MAX}`);
+    if (rows.length > MAX) lines.push(`… and ${rows.length - MAX} more`);
     return `${head}\n${lines.join('\n')}`;
   };
 
   const message = [
     block(created.map((n) => `• ${n}`),
-      `${created.length} naya department bana (Parameters > Departments mein dekh lein — agar yeh asal mein sub-department ya test ka naam hai to wahan se theek karwayein):`),
+      `${created.length} new department(s) created (check Parameters > Departments — if it is really a sub-department or test name, correct it there):`),
     block(reused.map((r) => `• "${r.fileName}" → ${r.department}`),
-      `${reused.length} spelling pehle se mojood department se mila di gayi:`),
+      `${reused.length} spelling(s) matched to an existing department:`),
   ].filter(Boolean).join('\n\n');
 
   confirmDialog({
     title: 'Upload ke departments',
     message,
-    confirmLabel: 'Theek hai',
-    cancelLabel: 'Band karein',
+    confirmLabel: 'OK',
+    cancelLabel: 'Close',
     danger: created.length > 0,
   });
 }

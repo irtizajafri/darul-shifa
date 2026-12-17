@@ -58,11 +58,11 @@ export default function MedicineReportFilter() {
 
   function handleView() {
     if (scopeMode === 'admission' && !admissionNo.trim()) {
-      toast.error('Admission # darj karein');
+      toast.error('Enter the Admission #');
       return;
     }
     if ((scopeMode === 'date' || (isOpd && !slipNo.trim())) && (!fromDate || !toDate)) {
-      toast.error('From/To date select karein');
+      toast.error('Select the From/To dates');
       return;
     }
     const q = new URLSearchParams({
@@ -108,7 +108,7 @@ export default function MedicineReportFilter() {
                 value={slipNo}
                 onChange={(e) => setSlipNo(e.target.value)}
                 disabled={!isOpd}
-                placeholder={isOpd ? 'Khali ho to Date se' : ''}
+                placeholder={isOpd ? 'If empty, by Date' : ''}
               />
             </div>
 
@@ -239,7 +239,7 @@ function CompanyPickerModal({ companies, onSelect, onClose }) {
         </div>
         <div className="mrp-picker-list">
           {filtered.length === 0 ? (
-            <div className="mrp-picker-empty">Koi company nahi mili</div>
+            <div className="mrp-picker-empty">No company found</div>
           ) : filtered.map((c) => (
             <div key={c.id} className="mrp-picker-row" onClick={() => onSelect(c)}>
               <span className="mrp-picker-code">{c.code}</span>

@@ -243,7 +243,7 @@ export default function ClinicBillHeadFormPage() {
               />
             </div>
             <div className="bh-field bh-field--sm">
-              <label className="bh-label" title="Panel Billing screen mein is row ka number — chhota number pehle aata hai. Khaali chhodein to woh sabse aakhir mein aayega.">Panel Sequence</label>
+              <label className="bh-label" title="This row's number on the Panel Billing screen — a lower number comes first. Leave it empty to put it last.">Panel Sequence</label>
               <input
                 className="bh-input"
                 type="number"

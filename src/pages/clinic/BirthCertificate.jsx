@@ -87,7 +87,7 @@ function AdmissionLookupModal({ onSelect, onClose }) {
                   </tr>
                 ))}
                 {!filtered.length && (
-                  <tr><td colSpan={3} className="bc-td-empty">Koi admission nahi mila</td></tr>
+                  <tr><td colSpan={3} className="bc-td-empty">No admission found</td></tr>
                 )}
               </tbody>
             </table>
@@ -162,10 +162,10 @@ export default function BirthCertificate() {
           address: adm.address || '',
           remarks: json.data.surgeryType?.name || '',
         });
-        if (autoprint) toast.error('Is admission ke liye Birth Certificate abhi tak save nahi hui — pehle save karein');
+        if (autoprint) toast.error('No Birth Certificate is saved for this admission yet — save it first');
       }
     } catch (e) {
-      toast.error(e.message || 'Admission load nahi hui');
+      toast.error(e.message || 'Could not load the admission');
     }
   }
 
@@ -201,7 +201,7 @@ export default function BirthCertificate() {
   }
 
   async function handleSave() {
-    if (!admission) { toast.error('Pehle admission select karein'); return; }
+    if (!admission) { toast.error('Select an admission first'); return; }
     if (!form.motherName.trim()) { toast.error('Mother Name is required'); return; }
     const printWin = openPrintWindow('width=700,height=900');
     setSaving(true);
@@ -217,8 +217,8 @@ export default function BirthCertificate() {
         }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.message || 'Save nahi hui');
-      toast.success('Birth Certificate save ho gaya');
+      if (!res.ok) throw new Error(json.message || 'Could not save');
+      toast.success('Birth Certificate saved');
       openBirthCertificatePopup(json.data, printWin);
       resetForm();
     } catch (e) {
@@ -307,7 +307,7 @@ export default function BirthCertificate() {
                   className="bc-input bc-input--wide"
                   value={form.remarks}
                   onChange={e => set('remarks', e.target.value)}
-                  placeholder={admissionSurgery ? '' : 'Neeche se surgery chunein'}
+                  placeholder={admissionSurgery ? '' : 'Choose a surgery below'}
                 />
               </div>
               {/* No surgery on the admission — pick it here. */}

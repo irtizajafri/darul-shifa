@@ -41,7 +41,7 @@ export default function BillPrintOrderModal({ billHeads, onClose }) {
   };
 
   const close = async () => {
-    if (dirty && !(await confirmDialog({ title: 'Tarteeb save nahi hui', message: 'Jo tabdeeli ki hai woh save nahi hui. Band kar dein?', confirmLabel: 'Band karein', danger: true }))) return;
+    if (dirty && !(await confirmDialog({ title: 'Could not save the order', message: 'Your changes are not saved. Close anyway?', confirmLabel: 'Close', danger: true }))) return;
     onClose();
   };
 
@@ -49,7 +49,7 @@ export default function BillPrintOrderModal({ billHeads, onClose }) {
     setSaving(true);
     try {
       await saveOrder(rows.map((r) => r.id));
-      toast.success('Print Order save ho gaya — bill ki print isi tarteeb se aayegi');
+      toast.success('Print Order saved — the bill prints in this order');
       onClose();
     } catch (err) {
       toast.error(err.message);
@@ -61,7 +61,7 @@ export default function BillPrintOrderModal({ billHeads, onClose }) {
   return (
     <Modal isOpen onClose={close} title="Bill Print Order" size="lg">
       <p className="cpp-order-note">
-        Medical Bill aur Discharge Bill ki <strong>print</strong> mein rows is tarteeb se aayengi. Sirf print badalti hai — bill ki screen aur amounts wahi rehte hain.
+        In the Medical Bill and Discharge Bill <strong>print</strong> the rows come in this order. Only the print changes — the bill screen and amounts stay the same.
       </p>
       <div className="cpp-order-list">
         <table className="cpp-table">
@@ -80,7 +80,7 @@ export default function BillPrintOrderModal({ billHeads, onClose }) {
                 <td><strong>{h.headCode}</strong></td>
                 <td>
                   {h.description}
-                  {!Number.isInteger(h.billPrintOrder) && <span className="cpp-order-new" title="Is head ki jagah abhi save nahi hui">naya</span>}
+                  {!Number.isInteger(h.billPrintOrder) && <span className="cpp-order-new" title="This head's position is not saved yet">new</span>}
                 </td>
                 <td className="cpp-order-move">
                   <div className="cpp-order-btns">

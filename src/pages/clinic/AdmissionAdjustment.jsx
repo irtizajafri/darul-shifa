@@ -310,7 +310,7 @@ function AdmissionLookupModal({ onSelect, onClose, searchAdmissionsForAdjustment
                   </tr>
                 ))}
                 {!rows.length && (
-                  <tr><td colSpan={3} className="aa-td-empty">Koi admit patient nahi mila</td></tr>
+                  <tr><td colSpan={3} className="aa-td-empty">No admitted patient found</td></tr>
                 )}
               </tbody>
             </table>
@@ -479,7 +479,7 @@ export default function AdmissionAdjustment() {
         setAvailableBeds([]);
       }
     } catch (e) {
-      toast.error(e.message || 'Admission load nahi hui');
+      toast.error(e.message || 'Could not load the admission');
       setShowLookup(true);
     } finally {
       setLoading(false);
@@ -512,7 +512,7 @@ export default function AdmissionAdjustment() {
     setForm(f => ({ ...f, panelCompanyId, panelEmployeeId, panelDependentId, patientName, panelLabel, ...panelRelation(pick, f.relationType), ...(patientTitle ? { patientTitle } : {}), ...(gender ? { gender } : {}) }));
     setShowPanelModal(false);
     // "Baby" doesn't say boy or girl, and panel records mostly keep "male".
-    if (checkGender) toast(`Baby — Sex check karein (panel record: ${gender === 'female' ? 'Female' : 'Male'})`, { icon: '⚠️', duration: 6000 });
+    if (checkGender) toast(`Baby — check the Sex (panel record: ${gender === 'female' ? 'Female' : 'Male'})`, { icon: '⚠️', duration: 6000 });
   }
 
   async function handleRoomChange(roomCategoryId) {
@@ -536,8 +536,8 @@ export default function AdmissionAdjustment() {
   async function handleSave() {
     if (!form.admissionNo.trim()) return toast.error('Admission # is required');
     if (!form.patientName.trim()) return toast.error('Patient Name is required');
-    if (form.surgery == null) return toast.error('General Admission ya Surgery select karo');
-    if (form.surgery && !form.surgeryTypeId) return toast.error('Surgery Type select karo');
+    if (form.surgery == null) return toast.error('Select General Admission or Surgery');
+    if (form.surgery && !form.surgeryTypeId) return toast.error('Select the Surgery Type');
     setSaving(true);
     try {
       const updated = await updateAdmissionAdjustment(admissionId, { ...form, referralPatient: form.referralPatient === 'yes' });
@@ -841,13 +841,13 @@ export default function AdmissionAdjustment() {
                     {/* Super Admin only (owner, 2026-11-27); locked for everyone else. */}
                     {superAdmin ? (
                       <>
-                        <input type="number" min="0" step="0.01" value={form.advancePayment} onChange={e => set('advancePayment', e.target.value)} title="Sirf Super Admin badal sakta hai" />
-                        <span className="aa-locked-note">Sirf Super Admin — reports me yahi amount aayega</span>
+                        <input type="number" min="0" step="0.01" value={form.advancePayment} onChange={e => set('advancePayment', e.target.value)} title="Only the Super Admin can change this" />
+                        <span className="aa-locked-note">Super Admin only — reports use this amount</span>
                       </>
                     ) : (
                       <>
                         <input type="number" value={form.advancePayment} readOnly disabled className="aa-locked-input" title="Advance Payment is not editable here" />
-                        <span className="aa-locked-note">Yahan edit nahi ho sakti</span>
+                        <span className="aa-locked-note">Cannot be edited here</span>
                       </>
                     )}
                   </div>

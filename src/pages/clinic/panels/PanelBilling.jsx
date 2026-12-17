@@ -396,7 +396,7 @@ function PanelAdmissionLookupModal({ mode = 'admission', onSelect, onClose, sear
                   </tr>
                 ))}
                 {!rows.length && (
-                  <tr><td colSpan={4} className="aa-td-empty">Koi Panel patient nahi mila</td></tr>
+                  <tr><td colSpan={4} className="aa-td-empty">No Panel patient found</td></tr>
                 )}
               </tbody>
             </table>
@@ -554,9 +554,9 @@ export default function PanelBilling() {
     try {
       await setPanelBillingParty(isOpd ? 'opd' : 'admission', data.admission.id, next);
       await reload();
-      toast.success(field === 'company' ? 'Company save ho gayi' : 'Employee save ho gaya', { id: 'pnb-party' });
+      toast.success(field === 'company' ? 'Company saved' : 'Employee saved', { id: 'pnb-party' });
     } catch (e) {
-      toast.error(e.message || 'Save nahi hua');
+      toast.error(e.message || 'Could not save');
     }
   }
   useEffect(() => {
@@ -652,7 +652,7 @@ export default function PanelBilling() {
   // bill immediately, no need to leave this screen.
   async function handleCreateMedicine(payload) {
     const med = await createMedicine(payload);
-    toast.success('Medicine List mein add ho gayi');
+    toast.success('Added to the Medicine List');
     setCustomType('medicine');
     setCustomQuery(med.name);
     setCustomRate(med.retailPrice ? String(med.retailPrice) : '');
@@ -668,7 +668,7 @@ export default function PanelBilling() {
 
   async function handleConfirmPackage() {
     const checked = packagePicker.items.filter((it) => it.checked);
-    if (!checked.length) return toast.error('Kam az kam ek medicine select karo');
+    if (!checked.length) return toast.error('Select at least one medicine');
     setConfirmingPackage(true);
     try {
       const bulkAdd = isOpd ? addPanelOpdBillingItemsBulk : addPanelBillingItemsBulk;
@@ -684,7 +684,7 @@ export default function PanelBilling() {
       setPackagePicker(null);
       toast.success(`${rows.length} medicine bill me add ho gayin`);
     } catch (e) {
-      toast.error(e.message || 'Add nahi hua');
+      toast.error(e.message || 'Could not add');
     } finally {
       setConfirmingPackage(false);
     }
@@ -693,11 +693,11 @@ export default function PanelBilling() {
   async function handleAddCustom() {
     if (!data) return;
     const description = customQuery.trim();
-    if (!description) return toast.error('Item ka naam likho ya list se select karo');
+    if (!description) return toast.error('Type the item name or select it from the list');
     const qty = Number(customQty);
     const rate = Number(customRate);
-    if (!Number.isFinite(qty) || qty <= 0) return toast.error('Qty valid honi chahiye');
-    if (!Number.isFinite(rate) || rate < 0) return toast.error('Rate valid honi chahiye');
+    if (!Number.isFinite(qty) || qty <= 0) return toast.error('Qty must be valid');
+    if (!Number.isFinite(rate) || rate < 0) return toast.error('Rate must be valid');
     const mergeInto = CUSTOM_TYPES.find((t) => t.key === customType)?.mergeInto;
     const dosage = customType === 'medicine' ? customDose.trim() || undefined : undefined;
     const date = customDate || toInputDate(data.admission.admitDate) || undefined;
@@ -718,7 +718,7 @@ export default function PanelBilling() {
       setCustomRate('');
       setCustomDose('');
     } catch (e) {
-      toast.error(e.message || 'Add nahi hua');
+      toast.error(e.message || 'Could not add');
     } finally {
       setAddingCustom(false);
     }
@@ -736,7 +736,7 @@ export default function PanelBilling() {
     await addFn(data.admission.id, { description, qty, rate, mergeInto, dosage, date });
     await reload();
     setPopupNonce((n) => n + 1);
-    toast.success(`${description} add ho gaya`);
+    toast.success(`${description} added`);
   }
 
   async function handleDeleteCustom(row) {
@@ -749,7 +749,7 @@ export default function PanelBilling() {
         billingAmount: d.billingAmount - row.amount,
       }));
     } catch (e) {
-      toast.error(e.message || 'Delete nahi hua');
+      toast.error(e.message || 'Could not delete');
     }
   }
 
@@ -776,9 +776,9 @@ export default function PanelBilling() {
           billingAmount: d.billingAmount + rows.reduce((s, r) => s + Number(r.amount || 0), 0),
         }));
       }
-      toast.success(`${rows.length} item bill me add ho gaye`);
+      toast.success(`${rows.length} item(s) added to the bill`);
     } catch (e) {
-      toast.error(e.message || 'Add nahi hua');
+      toast.error(e.message || 'Could not add');
     } finally {
       setCopying(false);
     }
@@ -872,9 +872,9 @@ export default function PanelBilling() {
 
   async function handleGenerateReport() {
     const no = reportAdmitNo.trim();
-    if (!no) return toast.error(reportIsOpd ? 'Slip # daalo' : 'Admission # daalo');
+    if (!no) return toast.error(reportIsOpd ? 'Enter the Slip #' : 'Enter the Admission #');
     const type = REPORT_TYPES.find((t) => t.key === reportType);
-    if (!type?.ready) return toast.error('Yeh report abhi available nahi hai');
+    if (!type?.ready) return toast.error('This report is not available yet');
     // Opens in the Report Viewer (all three, or the one picked); printing
     // happens from its Print button.
     setReportLoading(true);
@@ -883,7 +883,7 @@ export default function PanelBilling() {
       setShowReports(false);
       setViewer({ bill: res, reports: reportType === 'all' ? SAVE_REPORTS : [reportType] });
     } catch (e) {
-      toast.error(e.message || 'Report load nahi hui');
+      toast.error(e.message || 'Could not load the report');
     } finally {
       setReportLoading(false);
     }
@@ -891,7 +891,7 @@ export default function PanelBilling() {
 
   function lookup() {
     const no = admitNo.trim();
-    if (!no) return toast.error(lookupMode === 'opd' ? 'Slip # daalo' : 'Admission # daalo');
+    if (!no) return toast.error(lookupMode === 'opd' ? 'Enter the Slip #' : 'Enter the Admission #');
     if (lookupMode === 'opd') loadBySlipNo(no);
     else loadByAdmitNo(no);
   }
@@ -942,7 +942,7 @@ export default function PanelBilling() {
 
   function handleDeclineCloseFile() {
     setShowCloseConfirm(false);
-    toast.success('Billing save ho gayi');
+    toast.success('Billing saved');
     showAllReports(data);
   }
 
@@ -953,10 +953,10 @@ export default function PanelBilling() {
       if (isOpd) {
         // Slip day-bill: Save locks it and stamps the Billing Date (Billed).
         await closePanelOpdBilling(data.admission.id, { closedBy: changedBy });
-        toast.success('Bill save ho gaya — Billing ab read-only hai');
+        toast.success('Bill saved — Billing is now read-only');
       } else {
         await finalizeDischarge(data.admission.id, { discountAmount: 0, changedBy });
-        toast.success('File close ho gayi — Billing ab read-only hai');
+        toast.success('File closed — Billing is now read-only');
       }
       setShowCloseConfirm(false);
       const fresh = isOpd
@@ -965,7 +965,7 @@ export default function PanelBilling() {
       setData(fresh);
       showAllReports(fresh);
     } catch (e) {
-      toast.error(e.message || 'File close nahi ho saki');
+      toast.error(e.message || 'Could not close the file');
     } finally {
       setClosingFile(false);
     }
@@ -1034,14 +1034,14 @@ export default function PanelBilling() {
         setData((d) => ({ ...d, rows: d.rows.map((r) => (r.id === updated.id ? { ...r, remarks: updated.remarks } : r)) }));
         moveOnFrom(savedId, savedField, null);
       } catch (e) {
-        toast.error(e.message || 'Remarks save nahi hue');
+        toast.error(e.message || 'Could not save the remarks');
       } finally {
         setSavingCell(null);
       }
       return;
     }
     const val = Number(cell.value);
-    if (!Number.isFinite(val) || val < 0) { toast.error('Valid number daalo'); return; }
+    if (!Number.isFinite(val) || val < 0) { toast.error('Enter a valid number'); return; }
     const rows = rowsRef.current;
     const row = rows.find((r) => r.id === savedId);
     if (!row) return;
@@ -1065,7 +1065,7 @@ export default function PanelBilling() {
         moveOnFrom(savedId, savedField, null);
       }
     } catch (e) {
-      toast.error(e.message || 'Save nahi hua');
+      toast.error(e.message || 'Could not save');
     } finally {
       setSavingCell(null);
     }
@@ -1085,7 +1085,7 @@ export default function PanelBilling() {
         return { ...d, admission: { ...d.admission, admitDate, dischargeDate, days, serialNo } };
       });
     } catch (e) {
-      toast.error(e.message || 'Date save nahi hui');
+      toast.error(e.message || 'Could not save the date');
     }
   }
 
@@ -1098,7 +1098,7 @@ export default function PanelBilling() {
       const updateHeaderFn = isOpd ? updatePanelOpdBillingHeader : updatePanelBillingHeader;
       await updateHeaderFn(data.admission.id, { [field]: value });
     } catch (e) {
-      toast.error(e.message || 'Save nahi hua');
+      toast.error(e.message || 'Could not save');
     }
   }
 
@@ -1111,7 +1111,7 @@ export default function PanelBilling() {
       const updateHeaderFn = isOpd ? updatePanelOpdBillingHeader : updatePanelBillingHeader;
       await updateHeaderFn(data.admission.id, { [field]: value });
     } catch (e) {
-      toast.error(e.message || 'Save nahi hua');
+      toast.error(e.message || 'Could not save');
     }
   }
 
@@ -1173,7 +1173,7 @@ export default function PanelBilling() {
         admission: { ...d.admission, snoSeq: updated.snoSeq, serialNo: formatBillingSno(updated.snoSeq, d.admission.admitDate) || d.admission.serialNo },
       }));
     } catch (e) {
-      toast.error(e.message || 'Sno save nahi hua');
+      toast.error(e.message || 'Could not save the Sno');
     }
   }
 
@@ -1270,7 +1270,7 @@ export default function PanelBilling() {
                     size="sm"
                     enterAdvances
                   />
-                  <button type="button" className="pnb-party-new" tabIndex={-1} title="List mein nahi? Nayi company likhein" onClick={() => setNewParty('company')}><Plus size={13} /></button>
+                  <button type="button" className="pnb-party-new" tabIndex={-1} title="Not in the list? Type a new company" onClick={() => setNewParty('company')}><Plus size={13} /></button>
                 </div>
               ) : (
                 <div className="pnb-val pnb-val--blue">{data?.company ? `${data.company.code} — ${data.company.name}` : '—'}</div>
@@ -1290,8 +1290,8 @@ export default function PanelBilling() {
                     size="sm"
                     enterAdvances
                   />
-                  <button type="button" className="pnb-party-new" tabIndex={-1} title="List mein nahi? Naya employee likhein"
-                    onClick={() => (data.company ? setNewParty('employee') : toast.error('Pehle Company chunein'))}><Plus size={13} /></button>
+                  <button type="button" className="pnb-party-new" tabIndex={-1} title="Not in the list? Type a new employee"
+                    onClick={() => (data.company ? setNewParty('employee') : toast.error('Choose the Company first'))}><Plus size={13} /></button>
                 </div>
               ) : (
                 <div className="pnb-val">{data?.employee ? `${data.employee.empCode} — ${data.employee.name}` : '—'}</div>
@@ -1317,7 +1317,7 @@ export default function PanelBilling() {
                     onFocus={() => setShowConsultantOptions(true)}
                     onBlur={(e) => setTimeout(() => { setShowConsultantOptions(false); saveConsultant(e.target.value); }, 150)}
                     onKeyDown={consultantKeys.onKeyDown}
-                    placeholder="Naam type karo ya list se select karo…"
+                    placeholder="Type a name or select from the list…"
                     disabled={readOnly}
                   />
                   {showConsultantOptions && filteredConsultantOptions.length > 0 && (
@@ -1342,7 +1342,7 @@ export default function PanelBilling() {
                     onFocus={() => setShowDiagnosisOptions(true)}
                     onBlur={(e) => setTimeout(() => { setShowDiagnosisOptions(false); saveDiagnosis(e.target.value); }, 150)}
                     onKeyDown={diagnosisKeys.onKeyDown}
-                    placeholder="Naam type karo ya list se select karo…"
+                    placeholder="Type a name or select from the list…"
                     disabled={readOnly}
                   />
                   {showDiagnosisOptions && filteredDiagnosisOptions.length > 0 && (
@@ -1424,7 +1424,7 @@ export default function PanelBilling() {
                     onFocus={() => handleCustomQueryChange(customQuery)}
                     onBlur={() => setTimeout(() => setShowCustomOptions(false), 150)}
                     onKeyDown={customKeys.onKeyDown}
-                    placeholder="Naam type karo ya list se select karo…"
+                    placeholder="Type a name or select from the list…"
                   />
                   {showCustomOptions && customOptions.length > 0 && (
                     <div className="pnb-combo-list">
@@ -1487,7 +1487,7 @@ export default function PanelBilling() {
               </thead>
               <tbody>
                 {!data ? (
-                  <tr><td colSpan={6} className="pnb-empty">{lookupMode === 'opd' ? 'Slip # lookup karo — Panel OPD visit ka data yahan aayega.' : 'Admission # lookup karo — Panel patient ka Provisional Bill data yahan aayega.'}</td></tr>
+                  <tr><td colSpan={6} className="pnb-empty">{lookupMode === 'opd' ? 'Look up a Slip # — the Panel OPD visit data shows here.' : 'Look up an Admission # — the Panel patient\'s Provisional Bill data shows here.'}</td></tr>
                 ) : data.rows.map((r) => {
                   // Medicine / Lab / Radiology / Ultrasound line items show
                   // only in the double-click detail popup, not under the row
@@ -1522,12 +1522,12 @@ export default function PanelBilling() {
                 Bill) — Admission and Slip day-bills alike. */}
             <button className="pnb-btn" onClick={openReports}>Reports</button>
             {data && !isOpd && (
-              <button className="pnb-btn" onClick={() => setDummyCertNo(data.admission.admissionNo)} title="Sirf print ke liye — asal Discharge Certificate se koi taluq nahi">
+              <button className="pnb-btn" onClick={() => setDummyCertNo(data.admission.admissionNo)} title="For printing only — not linked to the real Discharge Certificate">
                 Discharge Certificate
               </button>
             )}
             {readOnly ? (
-              <span className="pnb-closed-badge" title={isOpd ? 'Yeh bill save (lock) ho chuka hai — ab sirf dekhne/print ke liye hai' : 'Is admission ki file close ho chuki hai — Billing ab sirf dekhne/print ke liye hai'}>{isOpd ? 'Bill Saved' : 'File Closed'}</span>
+              <span className="pnb-closed-badge" title={isOpd ? 'This bill is saved (locked) — it is now for viewing/printing only' : 'This admission\'s file is closed — Billing is now for viewing/printing only'}>{isOpd ? 'Bill Saved' : 'File Closed'}</span>
             ) : (
               <button className="pnb-btn pnb-btn--save" onClick={handleSaveClick} disabled={!data}>Save</button>
             )}
@@ -1709,7 +1709,7 @@ function HeadAddRow({ typeKey, subDepartments, fetchMedicineList, createMedicine
 
   async function handleNewMedicine(payload) {
     const med = await createMedicine(payload);
-    toast.success('Medicine List mein add ho gayi');
+    toast.success('Added to the Medicine List');
     setQuery(med.name);
     setRate(med.retailPrice ? String(med.retailPrice) : '');
     setShowNewMed(false);
@@ -1717,16 +1717,16 @@ function HeadAddRow({ typeKey, subDepartments, fetchMedicineList, createMedicine
 
   async function handleAdd() {
     const description = query.trim();
-    if (!description) return toast.error('Item ka naam likho ya list se select karo');
+    if (!description) return toast.error('Type the item name or select it from the list');
     const q = Number(qty);
     const r = Number(rate);
-    if (!Number.isFinite(q) || q <= 0) return toast.error('Qty valid honi chahiye');
-    if (!Number.isFinite(r) || r < 0) return toast.error('Rate valid honi chahiye');
+    if (!Number.isFinite(q) || q <= 0) return toast.error('Qty must be valid');
+    if (!Number.isFinite(r) || r < 0) return toast.error('Rate must be valid');
     setAdding(true);
     try {
       await onAdd({ description, qty: q, rate: r, dosage: isMedicine ? dose.trim() || undefined : undefined, date: date || minDate || undefined });
     } catch (e) {
-      toast.error(e.message || 'Add nahi hua');
+      toast.error(e.message || 'Could not add');
       setAdding(false);
     }
   }
@@ -1742,7 +1742,7 @@ function HeadAddRow({ typeKey, subDepartments, fetchMedicineList, createMedicine
             onFocus={() => search(query)}
             onBlur={() => setTimeout(() => setShowOptions(false), 150)}
             onKeyDown={comboKeys.onKeyDown}
-            placeholder="Naam type karo ya list se select karo…"
+            placeholder="Type a name or select from the list…"
           />
           {showOptions && options.length > 0 && (
             <div className="pnb-combo-list">
@@ -1806,17 +1806,17 @@ function NewPartyModal({ kind, company, onClose, onSaved }) {
   const [saving, setSaving] = useState(false);
 
   async function handleSave() {
-    if (!code.trim()) return toast.error('Code likhein');
-    if (!name.trim()) return toast.error('Naam likhein');
+    if (!code.trim()) return toast.error('Enter a code');
+    if (!name.trim()) return toast.error('Enter a name');
     setSaving(true);
     try {
       const created = isCompany
         ? await createPanelCompany({ code: code.trim().toUpperCase(), name: name.trim(), status: 'active' })
         : await createPanelEmployee({ companyId: company.id, empCode: code.trim(), name: name.trim() });
-      toast.success(isCompany ? 'Nayi company ban gayi' : 'Naya employee ban gaya');
+      toast.success(isCompany ? 'New company created' : 'New employee created');
       await onSaved(created);
     } catch (e) {
-      toast.error(e.message || 'Save nahi hua');
+      toast.error(e.message || 'Could not save');
       setSaving(false);
     }
   }
@@ -1825,7 +1825,7 @@ function NewPartyModal({ kind, company, onClose, onSaved }) {
     <div className="pnb-modal-overlay" onMouseDown={onClose}>
       <div className="pnb-modal pnb-modal--sm" onMouseDown={(e) => e.stopPropagation()} onKeyDown={(e) => { if (e.key === 'Escape') onClose(); else billingKeyNav(e); }}>
         <div className="pnb-modal-head">
-          <span>{isCompany ? 'Nayi Panel Company' : `Naya Employee — ${company?.code || ''}`}</span>
+          <span>{isCompany ? 'New Panel Company' : `New Employee — ${company?.code || ''}`}</span>
           <button onClick={onClose}><X size={16} /></button>
         </div>
         <div className="pnb-modal-body pnb-party-form">
@@ -1838,7 +1838,7 @@ function NewPartyModal({ kind, company, onClose, onSaved }) {
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder={isCompany ? 'Company ka naam' : 'Employee ka naam'} />
           </div>
           <button className="pnb-add-btn" onClick={handleSave} disabled={saving} data-enter-submit tabIndex={-1}>
-            {saving ? 'Saving…' : 'Save & Lagayein'}
+            {saving ? 'Saving…' : 'Save & Use'}
           </button>
         </div>
       </div>
@@ -1855,8 +1855,8 @@ function QuickAddMedicineModal({ onClose, onCreate }) {
   }
 
   async function handleSubmit() {
-    if (!form.code.trim()) return toast.error('Code zaroori hai');
-    if (!form.name.trim()) return toast.error('Naam zaroori hai');
+    if (!form.code.trim()) return toast.error('Code is required');
+    if (!form.name.trim()) return toast.error('Name is required');
     setSaving(true);
     try {
       await onCreate({
@@ -1867,7 +1867,7 @@ function QuickAddMedicineModal({ onClose, onCreate }) {
         tradePrice: Number(form.tradePrice) || 0,
       });
     } catch (e) {
-      toast.error(e.message || 'Add nahi hui');
+      toast.error(e.message || 'Could not add');
     } finally {
       setSaving(false);
     }
@@ -1912,18 +1912,18 @@ function CloseFileConfirmModal({ isOpd, onYes, onNo, onClose, loading }) {
         <div className="pnb-modal-body pnb-close-confirm-body">
           {isOpd ? (
             <>
-              <p>Kya aap is bill ko <b>save (lock)</b> karna chahte hain?</p>
+              <p>Do you want to <b>save (lock)</b> this bill?</p>
               <p className="pnb-close-confirm-hint">
-                Yes — bill Billed ho jayega (Billing Date lag jayegi), Billing hamesha ke liye read-only ho jayegi.<br />
-                No — bas save ho jayegi, aap update karte reh sakte hain.
+                Yes — the bill becomes Billed (the Billing Date is set) and Billing becomes read-only for good.<br />
+                No — it is just saved; you can keep updating it.
               </p>
             </>
           ) : (
             <>
-              <p>Kya aap is file ko <b>close</b> karna chahte hain?</p>
+              <p>Do you want to <b>close</b> this file?</p>
               <p className="pnb-close-confirm-hint">
-                Yes — real Admission File close ho jayegi (sirf tab kaamyaab hogi jab Balance Amount pehle se clear ho), Billing hamesha ke liye read-only ho jayegi.<br />
-                No — bas save ho jayegi, aap update karte reh sakte hain.
+                Yes — the real Admission File is closed (works only when the Balance Amount is already clear) and Billing becomes read-only for good.<br />
+                No — it is just saved; you can keep updating it.
               </p>
             </>
           )}
@@ -2025,15 +2025,15 @@ function useDetailRows({ selections, setSelections, mergeInto, nameOf, fields, o
     if (row.locked) return;
     const patch = pick(row);
     if (row.saved && same(patch, row.saved)) return;
-    if (patch.qty < 0 || patch.rate < 0) return toast.error('Qty / Rate minus nahi ho sakti');
+    if (patch.qty < 0 || patch.rate < 0) return toast.error('Qty / Rate cannot be negative');
     setSavingKey(row.key);
     try {
       if (row.isManual) await onSaveRow(row.key, patch);
       else await onOverrideRow(row.key, mergeInto, row.originalAmount, nameOf(row), patch);
       setSelections((s) => s.map((r) => (r.key === row.key ? { ...r, saved: patch } : r)));
-      toast.success('Save ho gaya', { id: 'pnb-autosave', duration: 1200 });
+      toast.success('Saved', { id: 'pnb-autosave', duration: 1200 });
     } catch (e) {
-      toast.error(e.message || 'Save nahi hua');
+      toast.error(e.message || 'Could not save');
     } finally {
       setSavingKey(null);
     }
@@ -2048,8 +2048,8 @@ function useDetailRows({ selections, setSelections, mergeInto, nameOf, fields, o
 
   async function deleteSelected() {
     const targets = selections.filter((r) => r.checked && !r.locked);
-    if (!targets.length) return toast.error('Kam az kam ek row select karo');
-    if (!(await confirmDialog({ title: 'Delete from bill', message: `${targets.length} line(s) bill se delete karni hain?`, confirmLabel: 'Delete', danger: true }))) return;
+    if (!targets.length) return toast.error('Select at least one row');
+    if (!(await confirmDialog({ title: 'Delete from bill', message: `Delete ${targets.length} line(s) from the bill?`, confirmLabel: 'Delete', danger: true }))) return;
     setDeleting(true);
     let done = 0;
     try {
@@ -2060,7 +2060,7 @@ function useDetailRows({ selections, setSelections, mergeInto, nameOf, fields, o
       }
       toast.success(`${done} line(s) delete ho gayin`);
     } catch (e) {
-      toast.error(`${done} delete hui, phir: ${e.message || 'Delete nahi hua'}`);
+      toast.error(`${done} delete hui, phir: ${e.message || 'Could not delete'}`);
     } finally {
       setDeleting(false);
     }
@@ -2098,7 +2098,7 @@ function PharmacyDetailModal({ rows, onClose, onConfirmAdd, onSaveRow, onOverrid
   const checkedTotal = checked.reduce((s, r) => s + (Number(r.qty) || 0) * (Number(r.rate) || 0), 0);
 
   function handleAdd() {
-    if (!checked.length) return toast.error('Kam az kam ek medicine select karo');
+    if (!checked.length) return toast.error('Select at least one medicine');
     onConfirmAdd(checked.map((r) => ({
       description: r.medicine, dosage: r.dosage, qty: Number(r.qty) || 0, rate: Number(r.rate) || 0, date: r.date, mergeInto: 'Medicine',
     })));
@@ -2108,8 +2108,8 @@ function PharmacyDetailModal({ rows, onClose, onConfirmAdd, onSaveRow, onOverrid
   // originals stay on their own date (owner, 2026-10-23: same 3 medicines
   // given on 10 Aug again on 12 Aug). "Move" below changes the originals.
   function handleCopyToDate() {
-    if (!bulkDate) return toast.error('Date select karo');
-    if (!checked.length) return toast.error('Kam az kam ek medicine select karo');
+    if (!bulkDate) return toast.error('Select a date');
+    if (!checked.length) return toast.error('Select at least one medicine');
     onConfirmAdd(checked.map((r) => ({
       description: r.medicine, dosage: r.dosage, qty: Number(r.qty) || 0, rate: Number(r.rate) || 0, date: bulkDate, mergeInto: 'Medicine',
     })));
@@ -2120,9 +2120,9 @@ function PharmacyDetailModal({ rows, onClose, onConfirmAdd, onSaveRow, onOverrid
   // only override for a live entry, direct update for a manual one), just
   // looped over the whole selection instead of one row at a time.
   async function handleBulkDate() {
-    if (!bulkDate) return toast.error('Date select karo');
+    if (!bulkDate) return toast.error('Select a date');
     const targets = checked;
-    if (!targets.length) return toast.error('Kam az kam ek row select karo');
+    if (!targets.length) return toast.error('Select at least one row');
     setBulkApplying(true);
     try {
       for (const row of targets) {
@@ -2131,9 +2131,9 @@ function PharmacyDetailModal({ rows, onClose, onConfirmAdd, onSaveRow, onOverrid
         else await onOverrideRow(row.key, 'Medicine', row.originalAmount, row.medicine, patch);
       }
       setSelections((s) => s.map((r) => (r.checked ? { ...r, date: bulkDate } : r)));
-      toast.success(`${targets.length} row ki date update ho gayi`);
+      toast.success(`Date updated on ${targets.length} row(s)`);
     } catch (e) {
-      toast.error(e.message || 'Bulk date update nahi hui');
+      toast.error(e.message || 'Could not update the dates');
     } finally {
       setBulkApplying(false);
     }
@@ -2145,14 +2145,14 @@ function PharmacyDetailModal({ rows, onClose, onConfirmAdd, onSaveRow, onOverrid
   // onDeleteRow/excludeLiveDetailItem.
   async function handleDeleteOne(key) {
     const row = selections.find((s) => s.key === key);
-    if (!(await confirmDialog({ title: 'Delete from bill', message: `"${row.medicine}" ko bill se delete karna hai?`, confirmLabel: 'Delete', danger: true }))) return;
+    if (!(await confirmDialog({ title: 'Delete from bill', message: `Delete "${row.medicine}" from the bill?`, confirmLabel: 'Delete', danger: true }))) return;
     setDeletingKey(key);
     try {
       await onDeleteRow(key, 'Medicine', row.originalAmount);
       setSelections((s) => s.filter((r) => r.key !== key));
-      toast.success('Delete ho gaya');
+      toast.success('Deleted');
     } catch (e) {
-      toast.error(e.message || 'Delete nahi hua');
+      toast.error(e.message || 'Could not delete');
     } finally {
       setDeletingKey(null);
     }
@@ -2173,11 +2173,11 @@ function PharmacyDetailModal({ rows, onClose, onConfirmAdd, onSaveRow, onOverrid
             <div className="pnb-bulk-date-row">
               <input type="date" value={bulkDate} onChange={(e) => setBulkDate(e.target.value)} disabled={bulkApplying} />
               <button className="pnb-btn" onClick={handleCopyToDate} disabled={confirming || bulkApplying || !checked.length}
-                title="Select ki hui lines is date par dobara add hon — purani apni date par rahein">
+                title="Add the selected lines again on this date — the old ones stay on their own date">
                 {confirming ? 'Copying…' : `Copy to Date (${checked.length})`}
               </button>
               <button className="pnb-btn" onClick={handleBulkDate} disabled={bulkApplying || !checked.length}
-                title="Select ki hui lines ki date badal jaye — purani date se hat jayengi">
+                title="Change the date of the selected lines — they move off the old date">
                 {bulkApplying ? 'Moving…' : `Move to Date (${checked.length})`}
               </button>
               <button className="pnb-btn pnb-btn--danger" onClick={deleteSelected} disabled={deleting || !checked.length}>
@@ -2187,11 +2187,11 @@ function PharmacyDetailModal({ rows, onClose, onConfirmAdd, onSaveRow, onOverrid
           )}
           <table className="pnb-table">
             <thead>
-              <tr><th><input type="checkbox" checked={allChecked} onChange={toggleAll} disabled={readOnly || !hasSelectable} title="Sab select karein" /></th><th>Date</th><th>Medicine</th><th>Dose</th><th className="r">Qty</th><th className="r">Rate</th><th className="r">Amount</th><th></th></tr>
+              <tr><th><input type="checkbox" checked={allChecked} onChange={toggleAll} disabled={readOnly || !hasSelectable} title="Select all" /></th><th>Date</th><th>Medicine</th><th>Dose</th><th className="r">Qty</th><th className="r">Rate</th><th className="r">Amount</th><th></th></tr>
             </thead>
             <tbody>
               {selections.length === 0 ? (
-                <tr><td colSpan={8} className="pnb-empty">Koi record nahi mila</td></tr>
+                <tr><td colSpan={8} className="pnb-empty">No records found</td></tr>
               ) : selections.map((r) => (
                 <tr key={r.key} className={r.checked ? 'pnb-pkg-row-selected' : ''}>
                   <td><input type="checkbox" checked={r.checked} onChange={() => toggle(r.key)} disabled={readOnly || r.locked} /></td>
@@ -2199,7 +2199,7 @@ function PharmacyDetailModal({ rows, onClose, onConfirmAdd, onSaveRow, onOverrid
                     <input type="date" className="pnb-mini-input" value={r.date}
                       onChange={(e) => { updateField(r.key, 'date', e.target.value); autoSave({ ...r, date: e.target.value }); }} disabled={readOnly || r.locked} />
                   </td>
-                  <td>{r.medicine}{r.locked && <span className="pnb-locked-tag" title="Inventory GIN se — MRN se theek karein"> (Store)</span>}</td>
+                  <td>{r.medicine}{r.locked && <span className="pnb-locked-tag" title="From an Inventory GIN — correct it with an MRN"> (Store)</span>}</td>
                   <td>
                     <input className="pnb-mini-input" value={r.dosage} placeholder="e.g. 1 tab"
                       onChange={(e) => updateField(r.key, 'dosage', e.target.value)} onBlur={() => autoSave(r)} disabled={readOnly || r.locked} />
@@ -2216,7 +2216,7 @@ function PharmacyDetailModal({ rows, onClose, onConfirmAdd, onSaveRow, onOverrid
                   <td>
                     {!readOnly && !r.locked && (
                       <div className="pnb-row-actions">
-                        {savingKey === r.key && <span className="pnb-autosave-dot" title="Save ho raha hai">…</span>}
+                        {savingKey === r.key && <span className="pnb-autosave-dot" title="Saving">…</span>}
                         <button className="pnb-del-row-btn" onClick={() => handleDeleteOne(r.key)} disabled={savingKey === r.key || deletingKey === r.key}
                           title={r.isManual ? 'Delete this entry' : 'Delete from this bill (Provisional Bill stays as-is)'}>
                           {deletingKey === r.key ? '…' : '✕'}
@@ -2285,24 +2285,24 @@ function DiagnosticDetailModal({ title, rows, onClose, onConfirmAdd, onSaveRow, 
   }
 
   function handleAdd() {
-    if (!checked.length) return toast.error('Kam az kam ek test select karo');
+    if (!checked.length) return toast.error('Select at least one test');
     onConfirmAdd(checked.map((r) => ({ description: r.particulars, qty: Number(r.qty) || 0, rate: Number(r.rate) || 0, date: r.date, mergeInto: title })));
   }
 
   // Copy every checked test onto the picked date as new rows — originals
   // stay on their own date (see PharmacyDetailModal's handleCopyToDate).
   function handleCopyToDate() {
-    if (!bulkDate) return toast.error('Date select karo');
-    if (!checked.length) return toast.error('Kam az kam ek test select karo');
+    if (!bulkDate) return toast.error('Select a date');
+    if (!checked.length) return toast.error('Select at least one test');
     onConfirmAdd(checked.map((r) => ({ description: r.particulars, qty: Number(r.qty) || 0, rate: Number(r.rate) || 0, date: bulkDate, mergeInto: title })));
   }
 
   // Change the Date on every checked row at once — same save path each
   // row's own "Save" button uses, looped over the whole selection.
   async function handleBulkDate() {
-    if (!bulkDate) return toast.error('Date select karo');
+    if (!bulkDate) return toast.error('Select a date');
     const targets = checked;
-    if (!targets.length) return toast.error('Kam az kam ek row select karo');
+    if (!targets.length) return toast.error('Select at least one row');
     setBulkApplying(true);
     try {
       for (const row of targets) {
@@ -2311,9 +2311,9 @@ function DiagnosticDetailModal({ title, rows, onClose, onConfirmAdd, onSaveRow, 
         else await onOverrideRow(row.key, title, row.originalAmount, row.particulars, patch);
       }
       setSelections((s) => s.map((r) => (r.checked ? { ...r, date: bulkDate } : r)));
-      toast.success(`${targets.length} row ki date update ho gayi`);
+      toast.success(`Date updated on ${targets.length} row(s)`);
     } catch (e) {
-      toast.error(e.message || 'Bulk date update nahi hui');
+      toast.error(e.message || 'Could not update the dates');
     } finally {
       setBulkApplying(false);
     }
@@ -2325,14 +2325,14 @@ function DiagnosticDetailModal({ title, rows, onClose, onConfirmAdd, onSaveRow, 
   // onDeleteRow/excludeLiveDetailItem.
   async function handleDeleteOne(key) {
     const row = selections.find((s) => s.key === key);
-    if (!(await confirmDialog({ title: 'Delete from bill', message: `"${row.particulars}" ko bill se delete karna hai?`, confirmLabel: 'Delete', danger: true }))) return;
+    if (!(await confirmDialog({ title: 'Delete from bill', message: `Delete "${row.particulars}" from the bill?`, confirmLabel: 'Delete', danger: true }))) return;
     setDeletingKey(key);
     try {
       await onDeleteRow(key, title, row.originalAmount);
       setSelections((s) => s.filter((r) => r.key !== key));
-      toast.success('Delete ho gaya');
+      toast.success('Deleted');
     } catch (e) {
-      toast.error(e.message || 'Delete nahi hua');
+      toast.error(e.message || 'Could not delete');
     } finally {
       setDeletingKey(null);
     }
@@ -2353,11 +2353,11 @@ function DiagnosticDetailModal({ title, rows, onClose, onConfirmAdd, onSaveRow, 
             <div className="pnb-bulk-date-row">
               <input type="date" value={bulkDate} onChange={(e) => setBulkDate(e.target.value)} disabled={bulkApplying} />
               <button className="pnb-btn" onClick={handleCopyToDate} disabled={confirming || bulkApplying || !checked.length}
-                title="Select ki hui lines is date par dobara add hon — purani apni date par rahein">
+                title="Add the selected lines again on this date — the old ones stay on their own date">
                 {confirming ? 'Copying…' : `Copy to Date (${checked.length})`}
               </button>
               <button className="pnb-btn" onClick={handleBulkDate} disabled={bulkApplying || !checked.length}
-                title="Select ki hui lines ki date badal jaye — purani date se hat jayengi">
+                title="Change the date of the selected lines — they move off the old date">
                 {bulkApplying ? 'Moving…' : `Move to Date (${checked.length})`}
               </button>
               <button className="pnb-btn pnb-btn--danger" onClick={deleteSelected} disabled={deleting || !checked.length}>
@@ -2367,11 +2367,11 @@ function DiagnosticDetailModal({ title, rows, onClose, onConfirmAdd, onSaveRow, 
           )}
           <table className="pnb-table">
             <thead>
-              <tr><th><input type="checkbox" checked={allChecked} onChange={toggleAll} disabled={readOnly || !hasSelectable} title="Sab select karein" /></th><th>Date</th><th>Particulars</th><th className="r">Qty</th><th className="r">Rate</th><th className="r">Amount</th><th></th></tr>
+              <tr><th><input type="checkbox" checked={allChecked} onChange={toggleAll} disabled={readOnly || !hasSelectable} title="Select all" /></th><th>Date</th><th>Particulars</th><th className="r">Qty</th><th className="r">Rate</th><th className="r">Amount</th><th></th></tr>
             </thead>
             <tbody>
               {selections.length === 0 ? (
-                <tr><td colSpan={7} className="pnb-empty">Koi record nahi mila</td></tr>
+                <tr><td colSpan={7} className="pnb-empty">No records found</td></tr>
               ) : selections.map((r) => (
                 <tr key={r.key} className={r.checked ? 'pnb-pkg-row-selected' : ''}>
                   <td><input type="checkbox" checked={r.checked} onChange={() => toggle(r.key)} disabled={readOnly} /></td>
@@ -2392,7 +2392,7 @@ function DiagnosticDetailModal({ title, rows, onClose, onConfirmAdd, onSaveRow, 
                   <td>
                     {!readOnly && (
                       <div className="pnb-row-actions">
-                        {savingKey === r.key && <span className="pnb-autosave-dot" title="Save ho raha hai">…</span>}
+                        {savingKey === r.key && <span className="pnb-autosave-dot" title="Saving">…</span>}
                         <button className="pnb-del-row-btn" onClick={() => handleDeleteOne(r.key)} disabled={savingKey === r.key || deletingKey === r.key}
                           title={r.isManual ? 'Delete this entry' : 'Delete from this bill (Provisional Bill stays as-is)'}>
                           {deletingKey === r.key ? '…' : '✕'}
@@ -2409,7 +2409,7 @@ function DiagnosticDetailModal({ title, rows, onClose, onConfirmAdd, onSaveRow, 
           <button className="pnb-btn" onClick={onClose}>Cancel</button>
           {labReport && (
             <button className="pnb-btn pnb-labrep-open" onClick={openLabReport} disabled={!labDates.length}
-              title={labDates.length ? 'Lab tests ka result bharein aur department wise print karein' : 'Pehle koi lab test add karein'}>
+              title={labDates.length ? 'Enter the lab test results and print them department-wise' : 'Add a lab test first'}>
               <Printer size={14} /> Result / Print
             </button>
           )}
@@ -2720,7 +2720,7 @@ function MedicineBillPrintTemplate({ data }) {
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr><td colSpan={6} className="pnbr-med-empty">Koi medicine/store item nahi mila</td></tr>
+              <tr><td colSpan={6} className="pnbr-med-empty">No medicine/store item found</td></tr>
             ) : rows.map((r) => (
               <tr key={r.id}>
                 <td>{fmtMonDdYyyy(r.date)}</td>

@@ -121,7 +121,7 @@ export default function PatientDocumentsReport() {
                 </tr>
               ))}
               {!rows.length && (
-                <tr><td colSpan={7} className="pdr-empty-row">Koi document nahi mila</td></tr>
+                <tr><td colSpan={7} className="pdr-empty-row">No documents found</td></tr>
               )}
             </tbody>
           </table>

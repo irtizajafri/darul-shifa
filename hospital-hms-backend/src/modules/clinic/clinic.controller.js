@@ -519,7 +519,7 @@ async function addProvisionalBillItemFromVisit(req, res, next) {
   try {
     const { opdVisitId, amount } = req.body;
     const data = await service.addProvisionalBillItemFromVisit(req.params.admissionId, opdVisitId, amount);
-    success(res, data, 'Slip Provisional Bill mein add ho gayi');
+    success(res, data, 'Slip added to the Provisional Bill');
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
     next(err);
@@ -567,10 +567,10 @@ async function getPharmacyStores(req, res, next) {
 
 async function createPharmacyStore(req, res, next) {
   try {
-    if (!req.body.name?.trim()) return fail(res, 400, 'Store name zaroori hai');
+    if (!req.body.name?.trim()) return fail(res, 400, 'Store name is required');
     success(res, await service.createPharmacyStore(req.body), 'Store added');
   } catch (err) {
-    if (err.code === 'P2002') return fail(res, 409, 'Ye store naam pehle se maujood hai');
+    if (err.code === 'P2002') return fail(res, 409, 'This store name already exists');
     next(err);
   }
 }
@@ -580,7 +580,7 @@ async function updatePharmacyStore(req, res, next) {
     success(res, await service.updatePharmacyStore(req.params.id, req.body), 'Store updated');
   } catch (err) {
     if (err.code === 'P2025') return fail(res, 404, 'Store not found');
-    if (err.code === 'P2002') return fail(res, 409, 'Ye store naam pehle se maujood hai');
+    if (err.code === 'P2002') return fail(res, 409, 'This store name already exists');
     next(err);
   }
 }
@@ -1214,7 +1214,7 @@ async function getAdmissions(req, res, next) {
 async function getAdmissionByNumber(req, res, next) {
   try {
     const data = await service.getAdmissionByNumber(req.params.admissionNo);
-    if (!data) return fail(res, 404, 'Is Admission # ka koi record nahi mila');
+    if (!data) return fail(res, 404, 'No record found for this Admission #');
     success(res, data);
   } catch (err) { next(err); }
 }
@@ -1237,7 +1237,7 @@ async function addAdmissionPayment(req, res, next) {
   try {
     const { serialNo, amount, paymentType, receivedBy, confirmNotDuplicate, backDate } = req.body;
     const data = await service.addAdmissionPayment(req.params.admissionId, { serialNo, amount, paymentType, receivedBy, confirmNotDuplicate: !!confirmNotDuplicate, backDate, actor: await actorOf(req) });
-    success(res, data, 'Payment receive ho gayi');
+    success(res, data, 'Payment received');
   } catch (err) {
     // POSSIBLE_DUPLICATE_RECEIPT — the screen asks, then resends with confirmNotDuplicate
     if (err.code === 'POSSIBLE_DUPLICATE_RECEIPT') return res.status(409).json({ ok: false, message: err.message, code: err.code, twinSerialNo: err.twinSerialNo });
@@ -1598,7 +1598,7 @@ async function addAdmissionDiscountRefund(req, res, next) {
       });
     }
 
-    success(res, data, 'Discount/Refund save ho gaya');
+    success(res, data, 'Discount/Refund saved');
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
     next(err);
@@ -1627,7 +1627,7 @@ async function saveDischargeCertificate(req, res, next) {
       dischargeMedicine, followUp, medicalOfficer, createdByUserId, createdByName,
       dischargeDate,
     });
-    success(res, data, 'Discharge Certificate save ho gaya');
+    success(res, data, 'Discharge Certificate saved');
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
     next(err);
@@ -1658,7 +1658,7 @@ async function getOtRegisterForAdmission(req, res, next) {
 async function saveOtRegister(req, res, next) {
   try {
     const data = await service.saveOtRegister(req.params.admissionId, req.body);
-    success(res, data, 'OT Register save ho gaya');
+    success(res, data, 'OT Register saved');
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
     next(err);
@@ -1697,7 +1697,7 @@ async function getBirthCertificateForAdmission(req, res, next) {
 async function saveBirthCertificate(req, res, next) {
   try {
     const data = await service.saveBirthCertificate(req.params.admissionId, req.body);
-    success(res, data, 'Birth Certificate save ho gaya');
+    success(res, data, 'Birth Certificate saved');
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
     next(err);
@@ -1742,7 +1742,7 @@ async function getAppointmentForSlip(req, res, next) {
 async function saveAppointment(req, res, next) {
   try {
     const data = await service.saveAppointment(req.body);
-    success(res, data, 'Appointment save ho gayi');
+    success(res, data, 'Appointment saved');
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
     next(err);
@@ -1767,7 +1767,7 @@ async function createAdmission(req, res, next) {
     // Belt-and-suspenders alongside the explicit pre-check in
     // service.createAdmission — this only fires if two saves for the same
     // admissionNo race past that check at the same instant.
-    if (err.code === 'P2002') return fail(res, 409, req.body.admissionNo?.trim() ? `Admission # ${req.body.admissionNo} pehle se exist karta hai` : 'Yeh number abhi abhi kisi aur ne save kiya — dobara Save karein');
+    if (err.code === 'P2002') return fail(res, 409, req.body.admissionNo?.trim() ? `Admission # ${req.body.admissionNo} already exists` : 'This number was just saved by someone else — please Save again');
     next(err);
   }
 }
@@ -2058,7 +2058,7 @@ async function receivePanelCheque(req, res, next) {
       panelCompanyId, billingMonth, billingYear, chequeNo, chequeDate, receivedAmount, admissionIds, opdVisitIds,
       createdByUserId, createdByName, bankAccountId, depositDate,
     });
-    success(res, data, 'Cheque receive ho gaya');
+    success(res, data, 'Cheque received');
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
     next(err);
@@ -2078,7 +2078,7 @@ async function getMedicineList(req, res, next) {
 async function createMedicine(req, res, next) {
   try {
     const data = await service.createMedicine(req.body);
-    success(res, data, 'Medicine add ho gayi');
+    success(res, data, 'Medicine added');
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
     next(err);
@@ -2088,7 +2088,7 @@ async function createMedicine(req, res, next) {
 async function updateMedicine(req, res, next) {
   try {
     const data = await service.updateMedicine(req.params.id, req.body);
-    success(res, data, 'Medicine update ho gayi');
+    success(res, data, 'Medicine updated');
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
     next(err);
@@ -2098,7 +2098,7 @@ async function updateMedicine(req, res, next) {
 async function deleteMedicine(req, res, next) {
   try {
     await service.deleteMedicine(req.params.id);
-    success(res, null, 'Medicine delete ho gayi');
+    success(res, null, 'Medicine deleted');
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
     next(err);
@@ -2187,7 +2187,7 @@ async function getBedShiftHistory(req, res, next) {
 async function correctAdmissionWard(req, res, next) {
   try {
     const { roomCategoryId, bedId } = req.body;
-    success(res, await service.correctAdmissionWard(req.params.id, { roomCategoryId, bedId }), 'Ward update ho gaya');
+    success(res, await service.correctAdmissionWard(req.params.id, { roomCategoryId, bedId }), 'Ward updated');
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
     next(err);
@@ -2261,7 +2261,7 @@ async function getBalancePaymentForPrint(req, res, next) {
 
 async function getOpdFormReprint(req, res, next) {
   try {
-    if (!(await canFormReprint(req))) return fail(res, 403, 'Form Reprint ki ijazat nahi. Tick abhi lagi ho to 1 minute ruk kar dobara try karein; phir bhi na chale to Super Admin se User Management me tick karwayein');
+    if (!(await canFormReprint(req))) return fail(res, 403, 'You do not have Form Reprint permission. If it was just ticked, wait 1 minute and try again; if it still does not work, ask the Super Admin to tick it in User Management');
     success(res, await service.getOpdFormReprint(req.params.serialNo));
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
@@ -2271,7 +2271,7 @@ async function getOpdFormReprint(req, res, next) {
 
 async function saveOpdFormVitals(req, res, next) {
   try {
-    if (!(await canFormReprint(req))) return fail(res, 403, 'Form Reprint ki ijazat nahi. Tick abhi lagi ho to 1 minute ruk kar dobara try karein; phir bhi na chale to Super Admin se User Management me tick karwayein');
+    if (!(await canFormReprint(req))) return fail(res, 403, 'You do not have Form Reprint permission. If it was just ticked, wait 1 minute and try again; if it still does not work, ask the Super Admin to tick it in User Management');
     const { name } = await actorOf(req);
     success(res, await service.saveOpdFormVitals(req.body, name), 'Vitals saved');
   } catch (err) {
@@ -2308,11 +2308,11 @@ async function cancelOpdVisit(req, res, next) {
     const result = await refundVoucherSvc.tryCreateRefundDraft({
       entityType, kind: 'slip', ref: data.serialNo,
       payeeName: data.patientName, amount: 0,
-      voucherDate, createdByUserId: draftUserIdOf(req), createdByName: cancelledBy, what: 'Slip cancel ho gayi',
+      voucherDate, createdByUserId: draftUserIdOf(req), createdByName: cancelledBy, what: 'Slip cancelled',
     });
     if (result.drafted) data.voucherDrafted = true;
     else if (result.warning) data.voucherWarning = result.warning;
-    success(res, data, 'Slip cancel ho gayi');
+    success(res, data, 'Slip cancelled');
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
     next(err);
@@ -2338,11 +2338,11 @@ async function cancelAntenatal(req, res, next) {
     const result = await refundVoucherSvc.tryCreateRefundDraft({
       entityType, kind: 'slip', ref: data.serialNo,
       payeeName: data.patientName, amount: 0,
-      voucherDate, createdByUserId: draftUserIdOf(req), createdByName: cancelledBy, what: 'Slip cancel ho gayi',
+      voucherDate, createdByUserId: draftUserIdOf(req), createdByName: cancelledBy, what: 'Slip cancelled',
     });
     if (result.drafted) data.voucherDrafted = true;
     else if (result.warning) data.voucherWarning = result.warning;
-    success(res, data, 'Slip cancel ho gayi');
+    success(res, data, 'Slip cancelled');
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
     next(err);
@@ -2382,7 +2382,7 @@ async function refundVisit(req, res, next) {
     });
     if (result.drafted) data.voucherDrafted = true;
     else if (result.warning) data.voucherWarning = result.warning;
-    success(res, data, 'Refund process ho gaya');
+    success(res, data, 'Refund processed');
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
     next(err);
@@ -2415,7 +2415,7 @@ async function searchForReprint(req, res, next) {
 }
 async function updateOpdVisitFull(req, res, next) {
   // The slip's date / time: the Super Admin, or Admin → "Full Slip Edit".
-  try { success(res, await service.updateOpdVisitFull(req.params.id, req.body || {}, { isSuperAdmin: await hasAdminPower(req, 'full-slip-edit') }), 'Slip update ho gayi'); }
+  try { success(res, await service.updateOpdVisitFull(req.params.id, req.body || {}, { isSuperAdmin: await hasAdminPower(req, 'full-slip-edit') }), 'Slip updated'); }
   catch (err) { if (err.status) return fail(res, err.status, err.message); next(err); }
 }
 async function getOpdVisitEditLogs(req, res, next) {
@@ -2431,14 +2431,14 @@ async function getOtherSlipForFullEdit(req, res, next) {
   catch (err) { if (err.status) return fail(res, err.status, err.message); next(err); }
 }
 async function updateOtherSlip(req, res, next) {
-  try { success(res, await service.updateOtherSlip(req.params.source, req.params.id, req.body || {}), 'Slip update ho gayi'); }
+  try { success(res, await service.updateOtherSlip(req.params.source, req.params.id, req.body || {}), 'Slip updated'); }
   catch (err) { if (err.status) return fail(res, err.status, err.message); next(err); }
 }
 
 async function updateVisitPersonalInfo(req, res, next) {
   try {
     const data = await service.updateVisitPersonalInfo(req.params.source, req.params.id, req.body);
-    success(res, data, 'Slip update ho gayi');
+    success(res, data, 'Slip updated');
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
     next(err);
@@ -2449,7 +2449,7 @@ async function updateVisitDoctorAmount(req, res, next) {
   try {
     const { doctorRowId, amount } = req.body;
     const data = await service.updateVisitDoctorAmount(req.params.source, req.params.id, doctorRowId, amount);
-    success(res, data, 'Amount update ho gaya');
+    success(res, data, 'Amount updated');
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
     next(err);
@@ -2460,7 +2460,7 @@ async function updateVisitDoctor(req, res, next) {
   try {
     const { doctorRowId, doctorId } = req.body;
     const data = await service.updateVisitDoctor(req.params.source, req.params.id, doctorRowId, doctorId);
-    success(res, data, 'Doctor update ho gaya');
+    success(res, data, 'Doctor updated');
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
     next(err);
@@ -2487,7 +2487,7 @@ async function getVisitForSlipTransfer(req, res, next) {
 async function transferSlipAdmission(req, res, next) {
   try {
     const data = await service.transferSlipAdmission(req.params.source, req.params.id, req.body.admitNo);
-    success(res, data, 'Slip transfer ho gayi');
+    success(res, data, 'Slip transferred');
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
     next(err);
@@ -2836,7 +2836,7 @@ function handoverUser(req, sentId) {
   if (req.user?.id == null) return { id: sentId != null && sentId !== '' ? String(sentId) : null };
   const me = String(req.user.id);
   if (sentId != null && sentId !== '' && String(sentId) !== me) {
-    throw Object.assign(new Error('Handover sirf apne naam se ho sakta hai'), { status: 403 });
+    throw Object.assign(new Error('You can only save a handover in your own name'), { status: 403 });
   }
   return { id: me, name: req.user.name || req.user.email || null };
 }
@@ -2874,7 +2874,7 @@ async function createHandover(req, res, next) {
     const fromUserId = me.id;
     const fromUserName = req.body.fromUserName || me.name;
     const data = await service.createHandover({ fromUserId, fromUserName, assetToUserId, assetToUserName, cashToUserId, cashToUserName, pettyCash, assets, totalCash, cashBreakdown, draftPaymentsTotal, drafts, cancelledTotal, otherExpense, otherExpenses, denominations, slipCount, firstSlipSerial, firstSlipTime, lastSlipSerial, lastSlipTime, netCash, notes, temporarySlips });
-    success(res, data, 'Handover save ho gaya');
+    success(res, data, 'Handover saved');
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
     next(err);
@@ -2911,13 +2911,13 @@ async function receiveBalancePayment(req, res, next) {
 const numbering = require('./numbering.service');
 // Where the numbers continue from: the Super Admin, or Admin → "Number
 // Counters" (owner, 2026-12-16).
-const superAdminOnly = async (req, res) => ((await hasAdminPower(req, 'number-counters')) ? true : (fail(res, 403, 'Number Counters ki ijazat nahi — Super Admin se kahein'), false));
+const superAdminOnly = async (req, res) => ((await hasAdminPower(req, 'number-counters')) ? true : (fail(res, 403, 'You do not have Number Counters permission — ask the Super Admin'), false));
 // Reserved Numbers: who may look / reserve (Super Admin, or the User
 // Management permission).
 async function reservedAccess(req, res, need) {
   const actor = await actorOf(req);
   const ok = need === 'reserve' ? actor.canReserve : (actor.canReserve || actor.canUseReserved);
-  if (!ok) { fail(res, 403, 'Aap ko Reserved Numbers ki ijazat nahi — Super Admin se rabta karein'); return null; }
+  if (!ok) { fail(res, 403, 'You do not have Reserved Numbers permission — contact the Super Admin'); return null; }
   return actor;
 }
 async function getNextNumber(req, res, next) {
@@ -2973,7 +2973,7 @@ async function reserveNumbers(req, res, next) {
 }
 async function releaseReservedNumber(req, res, next) {
   if (!(await reservedAccess(req, res, 'reserve'))) return;
-  try { success(res, await numbering.releaseReserved(req.params.id), 'Number wapas ho gaya'); } catch (err) {
+  try { success(res, await numbering.releaseReserved(req.params.id), 'Number released'); } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
     next(err);
   }
@@ -2987,7 +2987,7 @@ const monthLockWrap = (fn) => async (req, res, next) => {
 const getMonthLock = monthLockWrap((req) => monthLock.overview(monthLockActor(req)));
 const setMonthLock = monthLockWrap((req) => monthLock.setMonth(req.params.module, req.body?.month ?? null, monthLockActor(req)));
 const findMonthLockFile = monthLockWrap(async (req) => {
-  if (!req.user?.isSuperAdmin) throw Object.assign(new Error('File & Month Status sirf Super Admin ke liye hai'), { status: 403 });
+  if (!req.user?.isSuperAdmin) throw Object.assign(new Error('File & Month Status is for the Super Admin only'), { status: 403 });
   return monthLock.findFile(req.query.admissionNo);
 });
 const openMonthLockFile = monthLockWrap((req) => monthLock.openFile(req.body?.admissionNo, req.body?.note, monthLockActor(req)));
@@ -3364,7 +3364,7 @@ async function lookupAdmissionByNo(req, res, next) {
   try {
     const allSlips = req.query.allSlips === '1' || req.query.allSlips === 'true';
     const data = await service.lookupAdmissionByNo(req.params.admissionNo, allSlips);
-    if (!data) return fail(res, 404, allSlips ? 'Is slip # ka koi record nahi mila' : 'Is admission # ka koi record nahi mila');
+    if (!data) return fail(res, 404, allSlips ? 'No record found for this Slip #' : 'No record found for this Admission #');
     success(res, data);
   } catch (err) { next(err); }
 }
@@ -3379,7 +3379,7 @@ async function searchAdmissions(req, res, next) {
 
 async function createDeathCertificate(req, res, next) {
   try {
-    if (!req.body.admissionNo) return fail(res, 400, 'Admission # zaroori hai');
+    if (!req.body.admissionNo) return fail(res, 400, 'Admission # is required');
     const data = await service.createDeathCertificate(req.body);
     success(res, data, 'Death Certificate saved');
   } catch (err) { next(err); }
@@ -3410,7 +3410,7 @@ async function bulkImportDeathCertificates(req, res, next) {
     const { rows } = req.body;
     if (!Array.isArray(rows) || !rows.length) return fail(res, 400, 'No rows provided');
     const result = await service.bulkImportDeathCertificates(rows);
-    success(res, result, `${result.created} naye, ${result.updated} update, ${result.skipped} skip, ${result.doctorsCreated} naye doctors auto-created`);
+    success(res, result, `${result.created} new, ${result.updated} updated, ${result.skipped} skipped, ${result.doctorsCreated} new doctors auto-created`);
   } catch (err) { next(err); }
 }
 
@@ -3428,7 +3428,7 @@ async function getSurgeryInformationForAdmission(req, res, next) {
 async function saveSurgeryInformation(req, res, next) {
   try {
     const data = await service.saveSurgeryInformation(req.params.admissionId, req.body);
-    success(res, data, 'Surgery Information save ho gayi');
+    success(res, data, 'Surgery Information saved');
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
     next(err);

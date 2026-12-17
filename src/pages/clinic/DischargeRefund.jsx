@@ -29,7 +29,7 @@ function CloseDateModal({ onConfirm, onCancel }) {
   const [date, setDate] = useState(today);
   const confirm = () => {
     const picked = mode === 'today' ? today : date;
-    if (!picked) { toast.error('Closing Date select karein'); return; }
+    if (!picked) { toast.error('Select the Closing Date'); return; }
     onConfirm(picked);
   };
   useModalKeys({ active: true, onEsc: onCancel });
@@ -39,7 +39,7 @@ function CloseDateModal({ onConfirm, onCancel }) {
     <div className="aa-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onCancel(); }}>
       <div className="aa-modal dr-close-date-modal">
         <div className="aa-modal-hdr">
-          <span>File kis date pe close karni hai?</span>
+          <span>Close the file on which date?</span>
           <button className="aa-modal-close" onClick={onCancel}><X size={14} /></button>
         </div>
         <div className="dr-close-date-body">
@@ -201,7 +201,7 @@ function AdmissionLookupModal({ onSelect, onClose, searchAdmissions, category, o
                   </tr>
                 ))}
                 {!rows.length && (
-                  <tr><td colSpan={3} className="aa-td-empty">{opd ? 'Koi closed OPD Bill nahi mila' : 'Koi discharged patient nahi mila'}</td></tr>
+                  <tr><td colSpan={3} className="aa-td-empty">{opd ? 'No closed OPD Bill found' : 'No discharged patient found'}</td></tr>
                 )}
               </tbody>
             </table>
@@ -218,8 +218,8 @@ function AdmissionLookupModal({ onSelect, onClose, searchAdmissions, category, o
 // refused with a message pointing to the right menu. The print stays the
 // Itemised Medical Bill either way.
 const wrongDischargeDoorMessage = (isPanelFile, panel) => {
-  if (isPanelFile && !panel) return 'Yeh panel file hai — Panels → Transaction → Distribution se kholein';
-  if (!isPanelFile && panel) return 'Yeh panel file nahi — Billing → Discharge and Refund se kholein';
+  if (isPanelFile && !panel) return 'This is a panel file — open it from Panels → Transaction → Distribution';
+  if (!isPanelFile && panel) return 'This is not a panel file — open it from Billing → Discharge and Refund';
   return null;
 };
 
@@ -322,7 +322,7 @@ export default function DischargeRefund({ panel = false, opd = false }) {
       setCashPending((d.cashPendingAmount || 0) > 0 || (!opd && !!d.admission?.cashPendingMarked));
       return d;
     } catch (e) {
-      toast.error(e.message || 'Discharge bill load nahi hui');
+      toast.error(e.message || 'Could not load the discharge bill');
       return null;
     } finally {
       setLoading(false);
@@ -345,7 +345,7 @@ export default function DischargeRefund({ panel = false, opd = false }) {
       try {
         const rows = await searchAdmissionsForProvisionalBill(admissionNo);
         const match = rows.find(r => r.admissionNo === admissionNo) || rows[0];
-        if (!match) { toast.error('Is Admission # ka koi record nahi mila'); return; }
+        if (!match) { toast.error('No record found for this Admission #'); return; }
         setShowLookup(false);
         const d = await loadDetail(match.id);
         if (autoprint && d) { setReprintReady(true); }
@@ -434,19 +434,19 @@ export default function DischargeRefund({ panel = false, opd = false }) {
   }, [row.doctorId, row.billHeadId]);
 
   async function handleAddRow() {
-    if (!row.billHeadId) return toast.error('Heads select karo');
+    if (!row.billHeadId) return toast.error('Select the heads');
     if (isSplitHead && (!row.doctorId || !row.subDeptId)) {
-      return toast.error(`${selectedHead.description} ke liye Doctor aur Sub-Department dono select karo`);
+      return toast.error(`Select both the Doctor and the Sub-Department for ${selectedHead.description}`);
     }
     const amt = Number(row.amount) || 0;
-    if (amt <= 0) return toast.error('Amount 0 se zyada honi chahiye');
+    if (amt <= 0) return toast.error('Amount must be more than 0');
     setAddingRow(true);
     try {
       await api.addItem(admissionId, row);
       setRow({ billHeadId: '', doctorId: row.doctorId, subDeptId: '', amount: '' });
       await loadDetail(admissionId);
     } catch (e) {
-      toast.error(e.message || 'Row add nahi hui');
+      toast.error(e.message || 'Could not add the row');
     } finally {
       setAddingRow(false);
     }
@@ -457,21 +457,21 @@ export default function DischargeRefund({ panel = false, opd = false }) {
       await api.deleteItem(itemId);
       await loadDetail(admissionId);
     } catch (e) {
-      toast.error(e.message || 'Row delete nahi hui');
+      toast.error(e.message || 'Could not delete the row');
     }
   }
 
   async function handleSaveAmount() {
     if (!amountEdit) return;
     const amt = Number(amountEdit.value);
-    if (!Number.isFinite(amt) || amt < 0) { toast.error('Amount valid number honi chahiye'); return; }
+    if (!Number.isFinite(amt) || amt < 0) { toast.error('Amount must be a valid number'); return; }
     setSavingAmount(true);
     try {
       await api.updateItem(amountEdit.itemId, { amount: amt });
       setAmountEdit(null);
       await loadDetail(admissionId);
     } catch (e) {
-      toast.error(e.message || 'Amount save nahi hui');
+      toast.error(e.message || 'Could not save the amount');
     } finally {
       setSavingAmount(false);
     }
@@ -479,7 +479,7 @@ export default function DischargeRefund({ panel = false, opd = false }) {
 
   function handleCloseFileClick() {
     if (!opd && !isPanel && cashPending && !(liveCashPending > 0)) {
-      toast.error('Provisional Bill ka balance 0 hai — Cash Pending mein kuch nahi jayega. "Goes to Cash Pending" untick karein.');
+      toast.error('The Provisional Bill balance is 0 — nothing will go to Cash Pending. Untick "Goes to Cash Pending".');
       return;
     }
     // Balance must be fully cleared before the file can be closed (backend
@@ -487,10 +487,10 @@ export default function DischargeRefund({ panel = false, opd = false }) {
     // message instead of clicking a plain-disabled button).
     if (liveBalance > 0) {
       toast.error(isPanel
-        ? `Balance Rs. ${fmt2(liveBalance)} baaki hai — "Goes to Other Income" tick karein`
+        ? `Balance Rs. ${fmt2(liveBalance)} is still due — tick "Goes to Other Income"`
         : canCashPending
-          ? `Balance Amount Rs. ${fmt2(liveBalance)} baaki hai — pehle clear karo, ya "Goes to Cash Pending" tick karein`
-          : `Balance Amount Rs. ${fmt2(liveBalance)} baaki hai — pehle clear karo`);
+          ? `Balance Amount Rs. ${fmt2(liveBalance)} is still due — clear it first, or tick "Goes to Cash Pending"`
+          : `Balance Amount Rs. ${fmt2(liveBalance)} is still due — clear it first`);
       return;
     }
     setAskCloseDate(true);
@@ -505,12 +505,12 @@ export default function DischargeRefund({ panel = false, opd = false }) {
     const printWin = openPrintWindow('width=900,height=1000');
     try {
       await api.finalize(admissionId, { discountAmount: Number(discount) || 0, otherIncome: isPanel && otherIncome, ...(opd ? {} : { cashPending: !isPanel && cashPending }), changedBy: printedBy, closingDate });
-      toast.success(`File close ho gayi — Closing Date ${closingDate.split('-').reverse().join('-')}`);
+      toast.success(`File closed — Closing Date ${closingDate.split('-').reverse().join('-')}`);
       printDischargeBillPopup(false, printWin, closingDate);
       resetToLookup();
     } catch (e) {
       printWin.close();
-      toast.error(e.message || 'Finalize nahi ho saka');
+      toast.error(e.message || 'Could not finalize');
     } finally {
       setSaving(false);
     }
@@ -566,7 +566,7 @@ export default function DischargeRefund({ panel = false, opd = false }) {
               <div className="dr-month-lock" role="alert"><Lock size={15} /> <span>{monthLock.message}</span></div>
             )}
             {!locked && monthLock?.exception && (
-              <div className="dr-month-open"><Unlock size={14} /> <span>Yeh file {monthLock.fileMonthLabel} ki hai — Super Admin ne chhoot di ({monthLock.exception.openedByName}).</span></div>
+              <div className="dr-month-open"><Unlock size={14} /> <span>This file is from {monthLock.fileMonthLabel} — allowed by the Super Admin ({monthLock.exception.openedByName}).</span></div>
             )}
             <div className="dr-card">
               <div className="dr-hdr-row">
@@ -601,7 +601,7 @@ export default function DischargeRefund({ panel = false, opd = false }) {
                     <tr key={i}><td>{fmtDateTime(p.date)}</td><td>{p.slipNo}</td><td className="r">{fmt2(p.amount)}</td></tr>
                   ))}
                   {!detail.paymentHistory.length && (
-                    <tr><td colSpan={3} className="dr-empty">Koi payment nahi mili</td></tr>
+                    <tr><td colSpan={3} className="dr-empty">No payments found</td></tr>
                   )}
                 </tbody>
               </table>
@@ -678,7 +678,7 @@ export default function DischargeRefund({ panel = false, opd = false }) {
                     <div className="dr-fg dr-fg--full">
                       <label>Sub-Department *</label>
                       <span className="dr-subdept-note dr-subdept-note--warn">
-                        Is doctor ki {selectedHead?.description} ke liye koi fees set nahi hai
+                        This doctor has no fee set for {selectedHead?.description}
                       </span>
                     </div>
                   )}
@@ -790,7 +790,7 @@ export default function DischargeRefund({ panel = false, opd = false }) {
                     );
                   })}
                   {!detail.billItems.length && (
-                    <tr><td colSpan={6} className="dr-empty">Koi row add nahi hui</td></tr>
+                    <tr><td colSpan={6} className="dr-empty">No row added</td></tr>
                   )}
                 </tbody>
               </table>
@@ -803,7 +803,7 @@ export default function DischargeRefund({ panel = false, opd = false }) {
                 className="dr-finalize-btn"
                 onClick={handleCloseFileClick}
                 disabled={saving || liveBalance > 0 || locked}
-                title={locked ? monthLock.message : liveBalance > 0 ? `Balance Amount Rs. ${fmt2(liveBalance)} baaki hai${isPanel ? ' — "Goes to Other Income" tick karein' : ''}` : ''}
+                title={locked ? monthLock.message : liveBalance > 0 ? `Balance Amount Rs. ${fmt2(liveBalance)} is still due${isPanel ? ' — tick "Goes to Other Income"' : ''}` : ''}
               >
                 {saving ? 'Saving…' : 'Close File'}
               </button>

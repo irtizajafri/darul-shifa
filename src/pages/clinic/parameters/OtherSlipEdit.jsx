@@ -70,9 +70,9 @@ export default function OtherSlipEdit({ source, id, editedBy }) {
 
   async function handleSave() {
     const changed = changes(data.fields, form);
-    if (!changed.length) { toast('Koi tabdeeli nahi hui'); return; }
+    if (!changed.length) { toast('Nothing changed'); return; }
     const ok = await confirmDialog({
-      title: warnings.length ? 'Warnings ke saath save karein?' : 'Slip save karein?',
+      title: warnings.length ? 'Save with these warnings?' : 'Save the slip?',
       message: [...warnings.map((w) => `• ${w.message}`), '', ...changed].join('\n').trim(),
       confirmLabel: 'Save',
       danger: warnings.length > 0,
@@ -87,7 +87,7 @@ export default function OtherSlipEdit({ source, id, editedBy }) {
       });
       setData(d);
       setForm(d.fields);
-      toast.success('Slip update ho gayi');
+      toast.success('Slip updated');
     } catch (err) {
       toast.error(err.message);
     } finally {
@@ -100,7 +100,7 @@ export default function OtherSlipEdit({ source, id, editedBy }) {
     if (f.kind === 'doctor') {
       return (
         <label key={f.key}>{f.label}
-          <SearchableSelect options={[...new Set([value, ...doctors].filter(Boolean))]} value={value} onChange={set(f.key)} placeholder="Doctor chunein…" emptyText="Koi doctor nahi mila" />
+          <SearchableSelect options={[...new Set([value, ...doctors].filter(Boolean))]} value={value} onChange={set(f.key)} placeholder="Choose a doctor…" emptyText="No doctor found" />
         </label>
       );
     }
@@ -132,12 +132,12 @@ export default function OtherSlipEdit({ source, id, editedBy }) {
           {meta.patientName ? ` · ${meta.patientName}` : ''}
           {meta.paymentType ? ` · ${meta.paymentType}` : ''}
         </span>
-        {meta.adjustedAt && <span className="fse-chip">Pehle bhi adjust hui: {fmtDateTime(meta.adjustedAt)}</span>}
+        {meta.adjustedAt && <span className="fse-chip">Adjusted before: {fmtDateTime(meta.adjustedAt)}</span>}
       </div>
 
       {warnings.length > 0 && (
         <div className="fse-warn" role="alert">
-          <div className="fse-warn__title"><AlertTriangle size={16} /> Dhyan dein — save ho sakti hai, lekin:</div>
+          <div className="fse-warn__title"><AlertTriangle size={16} /> Note — it can be saved, but:</div>
           <ul>{warnings.map((w) => <li key={w.code}>{w.message}</li>)}</ul>
         </div>
       )}
@@ -145,7 +145,7 @@ export default function OtherSlipEdit({ source, id, editedBy }) {
       <div className="fse-card">
         <h2 className="fse-h2">Slip</h2>
         <div className="fse-grid">{fields.map(renderField)}</div>
-        <p className="fse-note">Tareekh, department, Admission # aur Panel/Staff link yahan se nahi badalte.</p>
+        <p className="fse-note">Date, department, Admission # and the Panel/Staff link cannot be changed here.</p>
       </div>
 
       <div className="fse-actions">
@@ -160,10 +160,10 @@ export default function OtherSlipEdit({ source, id, editedBy }) {
       {showLogs && (
         <div className="fse-card">
           <h2 className="fse-h2">Edit History</h2>
-          {logs.length === 0 ? <p className="fse-empty">Is slip ki koi edit history nahi.</p> : (
+          {logs.length === 0 ? <p className="fse-empty">This slip has no edit history.</p> : (
             <div className="table-wrap">
               <table className="fse-table">
-                <thead><tr><th>Kab</th><th>Kis ne</th><th>Kya badla</th></tr></thead>
+                <thead><tr><th>When</th><th>By</th><th>What changed</th></tr></thead>
                 <tbody>
                   {logs.map((l) => (
                     <tr key={l.id}>

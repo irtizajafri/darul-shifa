@@ -163,8 +163,8 @@ export default function DoctorWiseStatementImportModal({ onClose }) {
     setBusy(true);
     try {
       const parsedData = await parseDoctorStatementExcel(file);
-      if (!parsedData.doctorCode) { toast.error('Excel mein Doctor code nahi mila'); return; }
-      if (!parsedData.totalVouchers) { toast.error('Excel mein koi valid voucher nahi mila'); return; }
+      if (!parsedData.doctorCode) { toast.error('Doctor code not found in the Excel file'); return; }
+      if (!parsedData.totalVouchers) { toast.error('No valid voucher found in the Excel file'); return; }
       const companyNames = parsedData.companies.map((c) => c.companyName);
       const prev = await previewDoctorStatementImport({
         doctorCode: parsedData.doctorCode,
@@ -178,7 +178,7 @@ export default function DoctorWiseStatementImportModal({ onClose }) {
       setPreview(prev);
       setStep('preview');
     } catch (err) {
-      toast.error(err.message || 'File parse/preview nahi hui');
+      toast.error(err.message || 'Could not read/preview the file');
     } finally {
       setBusy(false);
       e.target.value = '';
@@ -195,9 +195,9 @@ export default function DoctorWiseStatementImportModal({ onClose }) {
       });
       setResult(res);
       setStep('done');
-      toast.success(`${res.vouchersCreated} vouchers, ${res.itemsCreated} items import ho gaye`);
+      toast.success(`${res.vouchersCreated} vouchers, ${res.itemsCreated} items imported`);
     } catch (err) {
-      toast.error(err.message || 'Import fail ho gaya');
+      toast.error(err.message || 'Import failed');
       setStep('preview');
     }
   }
@@ -215,7 +215,7 @@ export default function DoctorWiseStatementImportModal({ onClose }) {
         <div className="dws-modal-body">
           {step === 'pick' && (
             <div className="dws-import-pick">
-              <p>"Statement of Consultant for Indoor Files" jaisa .xls file select karein — yeh EK doctor ki poori statement (sab companies) honi chahiye.</p>
+              <p>Select a .xls file like "Statement of Consultant for Indoor Files" — it must be ONE doctor's full statement (all companies).</p>
               <input ref={fileRef} type="file" accept=".xls,.xlsx" style={{ display: 'none' }} onChange={handlePickFile} />
               <button className="dws-btn dws-btn--upload" onClick={() => fileRef.current?.click()} disabled={busy}>
                 <Upload size={14} /> {busy ? 'Parsing…' : 'Select File'}
@@ -229,34 +229,34 @@ export default function DoctorWiseStatementImportModal({ onClose }) {
 
               {parsed.truncated && (
                 <div className="dws-import-warning">
-                  Yeh file 65,535 rows pe cut ho gayi hai — purane .xls format ki hard limit hai.
+                  This file is cut off at 65,535 rows — the hard limit of the old .xls format.
                 </div>
               )}
 
               <div className="dws-import-stats">
                 <div><span>File ka doctor</span><b>{preview.doctorCode} - {preview.doctorName}</b></div>
                 <div>
-                  <span>Live system mein match</span>
-                  <b>{preview.doctorMatched ? `code: ${preview.doctorRealCode}` : 'Nahi mila'}</b>
+                  <span>Match in the live system</span>
+                  <b>{preview.doctorMatched ? `code: ${preview.doctorRealCode}` : 'Not found'}</b>
                 </div>
                 <div><span>Total vouchers</span><b>{preview.totalVouchers}</b></div>
                 <div><span>Total patients rows</span><b>{preview.totalItems}</b></div>
                 <div><span>Total amount</span><b>{fmt(preview.totalAmount)}</b></div>
                 <div>
                   <span>Existing data</span>
-                  <b>{preview.willReplace ? `${preview.existingVoucherCount} vouchers replace honge` : 'Kuch nahi (naya)'}</b>
+                  <b>{preview.willReplace ? `${preview.existingVoucherCount} vouchers will be replaced` : 'None (new)'}</b>
                 </div>
               </div>
 
               {!preview.doctorMatched && (
                 <div className="dws-import-warning">
-                  "{preview.doctorName}" naam se koi Doctor system mein nahi mila (naam exact match zaroori hai) — filter dialog mein isay select nahi kar sakenge jab tak naam Doctor Parameters mein bilkul isi tarah maujood na ho. Import phir bhi ho jayega, data mehfooz rahega.
+                  "{preview.doctorName}" is not a Doctor name in the system (the name must match exactly) — you will not be able to pick it in the filter dialog until the same name exists in Doctor Parameters. The import still works and the data is kept.
                 </div>
               )}
 
               {preview.unmatchedCompanies.length > 0 && (
                 <div className="dws-import-warning">
-                  Ye company naam DB mein nahi milay, text ke taur pe save ho jayenge (Company link nahi banega): {preview.unmatchedCompanies.join(', ')}
+                  These company names were not found in the database; they will be saved as text (no Company link): {preview.unmatchedCompanies.join(', ')}
                 </div>
               )}
             </div>
@@ -264,13 +264,13 @@ export default function DoctorWiseStatementImportModal({ onClose }) {
 
           {step === 'importing' && (
             <div className="dws-import-progress">
-              <p>Import ho raha hai…</p>
+              <p>Importing…</p>
             </div>
           )}
 
           {step === 'done' && result && (
             <div className="dws-import-done">
-              <p><b>{result.vouchersCreated}</b> vouchers, <b>{result.itemsCreated}</b> patient rows import ho gaye.</p>
+              <p><b>{result.vouchersCreated}</b> vouchers, <b>{result.itemsCreated}</b> patient rows imported.</p>
             </div>
           )}
         </div>

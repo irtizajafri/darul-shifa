@@ -108,7 +108,7 @@ export default function AntenatalReport() {
           {loading ? (
             <div className="atr-empty">Loading…</div>
           ) : rows.length === 0 ? (
-            <div className="atr-empty">Is date range mein koi Antenatal registration nahi mili.</div>
+            <div className="atr-empty">No Antenatal registrations in this date range.</div>
           ) : (
             <>
               <table className="atr-table">

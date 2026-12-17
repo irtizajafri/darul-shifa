@@ -68,7 +68,7 @@ async function lockStateOf(admission) {
     exception: exception ? { openedByName: exception.openedByName, openedAt: exception.openedAt, note: exception.note } : null,
     locked,
     message: locked
-      ? `Yeh file ${monthLabel(fileMonth)} ki hai — ${MODULE_LABEL[module]} ka chalta mahina ${monthLabel(openMonth)} hai. Super Admin "File & Month Status" se mahina badal sakta hai ya is file ko chhoot de sakta hai.`
+      ? `This file belongs to ${monthLabel(fileMonth)} — the open month for ${MODULE_LABEL[module]} is ${monthLabel(openMonth)}. The Super Admin can change the month or allow this file in "File & Month Status".`
       : null,
   };
 }
@@ -89,14 +89,14 @@ async function assertOpen({ admissionId, itemId } = {}) {
 }
 
 const byOf = (actor) => actor?.name || actor?.email || 'Super Admin';
-const assertSuperAdmin = (actor) => { if (!actor?.isSuperAdmin) throw fail(403, 'File & Month Status sirf Super Admin badal sakta hai'); };
+const assertSuperAdmin = (actor) => { if (!actor?.isSuperAdmin) throw fail(403, 'Only the Super Admin can change File & Month Status'); };
 
 // month 'YYYY-MM', or null / 'auto' = back to the current month.
 async function setMonth(module, month, actor) {
   assertSuperAdmin(actor);
-  if (!MODULES.includes(module)) throw fail(400, 'Module Cash ya Panel hona chahiye');
+  if (!MODULES.includes(module)) throw fail(400, 'Module must be Cash or Panel');
   const next = month == null || month === '' || month === 'auto' ? null : String(month);
-  if (next != null && !/^\d{4}-(0[1-9]|1[0-2])$/.test(next)) throw fail(400, 'Mahina sahi chunein');
+  if (next != null && !/^\d{4}-(0[1-9]|1[0-2])$/.test(next)) throw fail(400, 'Choose a valid month');
   const before = await settingOf(module);
   const from = before?.month || null;
   await prisma.$transaction([
@@ -115,20 +115,20 @@ async function setMonth(module, month, actor) {
 // Find a file by Admission # for the "File Number" box.
 async function findFile(admissionNo) {
   const no = String(admissionNo || '').trim();
-  if (!no) throw fail(400, 'Admission # likhein');
+  if (!no) throw fail(400, 'Enter the Admission #');
   const a = await prisma.clinicAdmission.findFirst({
     where: { admissionNo: { equals: no, mode: 'insensitive' } },
     select: { id: true, admissionNo: true, patientTitle: true, patientName: true, patientCategory: true, status: true, createdAt: true },
   });
-  if (!a) throw fail(404, `Admission # ${no} nahi mila`);
+  if (!a) throw fail(404, `Admission # ${no} not found`);
   return { ...a, lock: await lockStateOf(a) };
 }
 
 async function openFile(admissionNo, note, actor) {
   assertSuperAdmin(actor);
   const a = await findFile(admissionNo);
-  if (['closed', 'wipeout'].includes(String(a.status).toLowerCase())) throw fail(400, `Admission # ${a.admissionNo} pehle se ${a.status} hai`);
-  if (a.lock.exception) throw fail(400, `Admission # ${a.admissionNo} ko pehle se chhoot mili hui hai`);
+  if (['closed', 'wipeout'].includes(String(a.status).toLowerCase())) throw fail(400, `Admission # ${a.admissionNo} is already ${a.status}`);
+  if (a.lock.exception) throw fail(400, `Admission # ${a.admissionNo} is already allowed`);
   await prisma.$transaction([
     prisma.clinicMonthLockFileOpen.create({
       data: { admissionId: a.id, module: a.lock.module, fileMonth: a.lock.fileMonth, note: String(note || '').trim() || null, openedByName: byOf(actor) },
@@ -143,7 +143,7 @@ async function openFile(admissionNo, note, actor) {
 async function removeOpen(id, actor) {
   assertSuperAdmin(actor);
   const row = await prisma.clinicMonthLockFileOpen.findUnique({ where: { id: Number(id) }, include: { admission: { select: { admissionNo: true } } } });
-  if (!row) throw fail(404, 'Chhoot nahi mili');
+  if (!row) throw fail(404, 'Allowance not found');
   await prisma.$transaction([
     prisma.clinicMonthLockFileOpen.delete({ where: { id: row.id } }),
     prisma.clinicMonthLockLog.create({

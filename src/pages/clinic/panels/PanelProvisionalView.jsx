@@ -117,7 +117,7 @@ export default function PanelProvisionalView({ admissionId }) {
                 </tr>
               ))}
               {!detail.billItems.length && !detail.pharmacyAmount && !detail.diagnosticAmount && (
-                <tr><td colSpan={8} className="pb-empty">Provisional Bill pe koi row nahi</td></tr>
+                <tr><td colSpan={8} className="pb-empty">No rows on the Provisional Bill</td></tr>
               )}
               {detail.diagnosticAmount > 0 && (
                 <tr className={detail.diagnosticBillExcluded ? 'pb-row--auto-excluded' : 'pb-row--auto'}>
@@ -160,7 +160,7 @@ export default function PanelProvisionalView({ admissionId }) {
                 <td className="r">{fmt2(r.amount)}</td>
               </tr>
             ))}
-            {!detail.diagnosticRows.length && <tr><td colSpan={5} className="pb-empty">Koi diagnostic test is admission se link nahi</td></tr>}
+            {!detail.diagnosticRows.length && <tr><td colSpan={5} className="pb-empty">No diagnostic test is linked to this admission</td></tr>}
           </tbody>
           <tfoot>
             <tr><td colSpan={4} className="pb-tf-label">Diagnostic Total{detail.diagnosticBillExcluded ? ' (excluded from bill)' : ''}</td><td className="r">{fmt2(sumOf(detail.diagnosticRows))}</td></tr>
@@ -177,7 +177,7 @@ export default function PanelProvisionalView({ admissionId }) {
               {hospitalRows.map((r) => (
                 <tr key={r.id}><td>{fmtDate(r.date)}</td><td>{r.medicine}</td><td className="r">{r.qty}</td><td className="r">{fmt2(r.rate)}</td><td className="r">{fmt2(r.amount)}</td></tr>
               ))}
-              {!hospitalRows.length && <tr><td colSpan={5} className="pb-empty">Is admission # ke against koi Sales Invoice nahi</td></tr>}
+              {!hospitalRows.length && <tr><td colSpan={5} className="pb-empty">No Sales Invoice against this admission #</td></tr>}
             </tbody>
             <tfoot><tr><td colSpan={4} className="pb-tf-label">Hospital Store Total</td><td className="r">{fmt2(sumOf(hospitalRows))}</td></tr></tfoot>
           </table>
@@ -192,7 +192,7 @@ export default function PanelProvisionalView({ admissionId }) {
                   <td className="r">{r.qty}{r.unit ? ` ${r.unit}` : ''}</td><td className="r">{fmt2(r.rate)}</td><td className="r">{fmt2(r.amount)}</td><td>{r.remarks || ''}</td>
                 </tr>
               ))}
-              {!outsideRows.length && <tr><td colSpan={8} className="pb-empty">Outside store ki koi medicine nahi</td></tr>}
+              {!outsideRows.length && <tr><td colSpan={8} className="pb-empty">No outside-store medicine</td></tr>}
             </tbody>
             <tfoot><tr><td colSpan={6} className="pb-tf-label">Outside Store Total{detail.pharmacyBillExcluded ? ' (pharmacy excluded from bill)' : ''}</td><td className="r">{fmt2(sumOf(outsideRows))}</td><td /></tr></tfoot>
           </table>

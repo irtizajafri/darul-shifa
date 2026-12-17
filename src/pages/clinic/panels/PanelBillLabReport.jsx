@@ -103,7 +103,7 @@ export default function PanelBillLabReport({ sourceType, parentId, dates, initia
 
   const dirty = report ? comparable(report, entries, serial) !== savedRef.current : false;
   const discardOk = async () => !dirty || confirmDialog({
-    title: 'Result save nahi hua', message: 'Changes chhod dein?', confirmLabel: 'Chhod dein', danger: true,
+    title: 'Could not save the result', message: 'Discard the changes?', confirmLabel: 'Discard', danger: true,
   });
 
   const changeDay = async (d) => {
@@ -142,7 +142,7 @@ export default function PanelBillLabReport({ sourceType, parentId, dates, initia
     setSaving(true);
     try {
       await save();
-      toast.success('Result save ho gaya');
+      toast.success('Result saved');
     } catch (e) {
       toast.error(e.message);
     } finally {
@@ -159,7 +159,7 @@ export default function PanelBillLabReport({ sourceType, parentId, dates, initia
       const data = dirty ? await save() : report;
       if (!data.tests.some((t) => t.result?.status === 'done')) {
         win?.close();
-        toast.error('Print se pehle kam az kam ek test ka result save karein');
+        toast.error('Save the result of at least one test before printing');
         return;
       }
       printHtml(buildPanelBillLabHtml({ visit: data.visit, serialNo: data.report?.serialNo || '', tests: data.tests, printedBy: userName }), undefined, win);
@@ -195,7 +195,7 @@ export default function PanelBillLabReport({ sourceType, parentId, dates, initia
             </label>
             <label className="pnb-labrep-field">
               <span>Serial #</span>
-              <input value={serial} onChange={(e) => setSerial(e.target.value)} maxLength={40} placeholder="Serial # likhein" disabled={!report} />
+              <input value={serial} onChange={(e) => setSerial(e.target.value)} maxLength={40} placeholder="Enter the Serial #" disabled={!report} />
             </label>
             {v && (
               <div className="pnb-labrep-who">
@@ -203,7 +203,7 @@ export default function PanelBillLabReport({ sourceType, parentId, dates, initia
                 <span>{[v.age, v.gender].filter(Boolean).join(' / ')}</span>
                 <span>{v.billNoLabel} {v.billNo}</span>
                 {v.panelName && <span>{v.panelName}</span>}
-                <span className="lab-count">Range: {group || '—'} (H/L ke liye)</span>
+                <span className="lab-count">Range: {group || '—'} (for H/L)</span>
               </div>
             )}
           </div>
@@ -211,12 +211,12 @@ export default function PanelBillLabReport({ sourceType, parentId, dates, initia
           {loading ? (
             <p className="pnb-labrep-empty">Loading…</p>
           ) : !report ? (
-            <p className="pnb-labrep-empty">Report nahi khuli</p>
+            <p className="pnb-labrep-empty">Could not open the report</p>
           ) : report.tests.length === 0 ? (
-            <p className="pnb-labrep-empty">Is date pe koi Laboratory test nahi</p>
+            <p className="pnb-labrep-empty">No Laboratory tests on this date</p>
           ) : departments(report.tests).map((dep) => (
             <div key={dep.key} className="pnb-labrep-dept">
-              <h3>{dep.title}{dep.none && <small> — Laboratories Setup mein department nahi, alag page pe print hoga</small>}</h3>
+              <h3>{dep.title}{dep.none && <small> — no department in Laboratories Setup; prints on its own page</small>}</h3>
               {dep.tests.map((t) => {
                 const e = entries[t.itemId] || { values: {}, remarks: '' };
                 const done = t.result?.status === 'done';
@@ -237,8 +237,8 @@ export default function PanelBillLabReport({ sourceType, parentId, dates, initia
                         <>
                           <p className="lab-hint" style={{ marginBottom: 6 }}>
                             {t.subDeptId
-                              ? 'Laboratories Setup mein is test ki lines nahi — result neeche likhein.'
-                              : 'Yeh naam Clinic Laboratory list mein nahi — result neeche likhein.'}
+                              ? 'Laboratories Setup has no lines for this test — write the result below.'
+                              : 'This name is not in the Clinic Laboratory list — write the result below.'}
                           </p>
                           {t.parameters.filter((p) => p.kind === 'note').map((p) => (
                             <p key={p.id} className="lab-note-line">{p.name && <b>{p.name}: </b>}{p.noteText}</p>
@@ -312,7 +312,7 @@ export default function PanelBillLabReport({ sourceType, parentId, dates, initia
           <button type="button" className="pnb-btn" onClick={close}>Close</button>
           <span className="pnb-labrep-state">
             {dirty ? 'Unsaved changes' : 'All changes saved'}
-            {report?.report?.printCount ? ` · ${report.report.printCount} dafa print` : ''}
+            {report?.report?.printCount ? ` · printed ${report.report.printCount} time(s)` : ''}
           </span>
           <button type="button" className="pnb-btn" onClick={onSave} disabled={saving || !dirty || !report}><Save size={14} /> Save</button>
           <button type="button" className="pnb-add-btn" onClick={onSaveAndPrint} disabled={saving || !report || !report.tests.length}>

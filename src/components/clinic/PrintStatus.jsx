@@ -8,7 +8,7 @@ import './PrintStatus.scss';
 // PC prints straight to its printers (Connected PCs) or through the print
 // dialog — seen at a glance, with no slip made — and a "Test print" that sends
 // a small parcha through the very same server route a slip takes.
-const RESULT_OK = 'bhej diya — printer se nikla?';
+const RESULT_OK = 'sent — did it come out of the printer?';
 
 export default function PrintStatus() {
   const [state, setState] = useState(getPrintConfig);
@@ -42,12 +42,12 @@ export default function PrintStatus() {
   const normal = !!config?.normal;
   const direct = thermal || normal;
   let tone = 'off';
-  let text = 'Printer setting load ho rahi hai…';
+  let text = 'Loading printer settings…';
   if (config) {
     tone = direct ? (thermal && normal ? 'on' : 'half') : 'off';
     text = direct
       ? `Seedha print: Thermal ${thermal ? '✔' : '✘'} · Normal ${normal ? '✔' : '✘'}`
-      : 'Dialog — is PC ke printers set nahi';
+      : 'Dialog — this PC has no printers set';
   } else if (error) {
     tone = 'bad';
     text = `Dialog — ${error}`;
@@ -78,7 +78,7 @@ export default function PrintStatus() {
           setOpen((o) => !o);
         }}
         aria-expanded={open}
-        title="Printer ki setting aur test print"
+        title="Printer settings and test print"
       >
         <Printer size={13} aria-hidden="true" /> {text}
       </button>
@@ -104,9 +104,9 @@ export default function PrintStatus() {
           ))}
           <div className="pst__foot">
             <button type="button" className="pst__link" onClick={() => refreshPrintConfig()}>
-              <RefreshCw size={12} aria-hidden="true" /> Setting dobara lo
+              <RefreshCw size={12} aria-hidden="true" /> Reload settings
             </button>
-            {!direct && <span>Printers Super Admin → Connected PCs me set hote hain.</span>}
+            {!direct && <span>Printers are set in Super Admin → Connected PCs.</span>}
           </div>
         </div>,
         document.body,

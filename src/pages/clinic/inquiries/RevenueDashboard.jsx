@@ -134,7 +134,7 @@ function DailyStatementModal({ date, payType, onClose, onDeptClick }) {
         <div className="rd-stmt-body">
           {loading && <div className="rd-stmt-loading">Loading…</div>}
           {!loading && (!data || data.rows.length === 0) && (
-            <div className="rd-stmt-empty">Is date ke liye koi data nahi mila.</div>
+            <div className="rd-stmt-empty">No data for this date.</div>
           )}
           {!loading && data && data.rows.length > 0 && (
             <table className="rd-stmt-tbl">

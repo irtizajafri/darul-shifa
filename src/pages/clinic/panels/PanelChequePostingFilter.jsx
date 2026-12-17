@@ -21,8 +21,8 @@ export default function PanelChequePostingFilter() {
   const [basis, setBasis] = useFilterState('basis', 'posting');
 
   function handlePreview() {
-    if (!fromDate || !toDate) { toast.error('From aur To date dono chunein'); return; }
-    if (fromDate > toDate) { toast.error('From date, To date se pehle honi chahiye'); return; }
+    if (!fromDate || !toDate) { toast.error('Choose both the From and To dates'); return; }
+    if (fromDate > toDate) { toast.error('From date must be before To date'); return; }
     const q = new URLSearchParams({ from: fromDate, to: toDate, basis });
     navigate(`/clinic/panels/cheque-posting-report/view?${q}`);
   }

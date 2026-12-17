@@ -105,7 +105,7 @@ function parseDeathCertExcel(file) {
         for (let i = 0; i < Math.min(raw.length, 15); i++) {
           if (norm((raw[i] || [])[0]).startsWith('certificate')) { hIdx = i; break; }
         }
-        if (hIdx === -1) { reject(new Error('Header row (Certificate) nahi mila')); return; }
+        if (hIdx === -1) { reject(new Error('Header row (Certificate) not found')); return; }
 
         const col = {};
         let relationLabel = 'S/o';
@@ -127,7 +127,7 @@ function parseDeathCertExcel(file) {
           else if (n === 'religion') col.religion = idx;
           else if (n === 'occupation') col.occupation = idx;
         });
-        if (col.certificate == null) { reject(new Error('Certificate column nahi mila')); return; }
+        if (col.certificate == null) { reject(new Error('Certificate column not found')); return; }
 
         // Data starts after BOTH header rows (hIdx and hIdx+1), in pairs of physical rows.
         const rows = [];
@@ -225,12 +225,12 @@ export default function DeathCertificateReport() {
     const file = e.target.files[0];
     if (!file) return;
     if (!['xlsx', 'xls'].includes(file.name.split('.').pop().toLowerCase())) {
-      toast.error('Sirf Excel file (.xlsx / .xls)'); e.target.value = ''; return;
+      toast.error('Excel files only (.xlsx / .xls)'); e.target.value = ''; return;
     }
     setUploading(true);
     try {
       const parsed = await parseDeathCertExcel(file);
-      if (!parsed.length) { toast.error('Excel mein valid rows nahi mili'); return; }
+      if (!parsed.length) { toast.error('No valid rows in the Excel file'); return; }
       const res = await fetch(`${API}/death-certificates/import`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ rows: parsed }),
@@ -305,7 +305,7 @@ export default function DeathCertificateReport() {
           {loading ? (
             <div className="dcr-empty">Loading…</div>
           ) : rows.length === 0 ? (
-            <div className="dcr-empty">Is date range mein koi Death Certificate nahi mila.</div>
+            <div className="dcr-empty">No Death Certificates in this date range.</div>
           ) : (
             <table className="dcr-table">
               {/* Fixed shares of the A4 portrait width so no column gets

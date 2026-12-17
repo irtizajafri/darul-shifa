@@ -111,7 +111,7 @@ function AdmissionLookupModal({ onSelect, onClose }) {
                     </tr>
                   ))}
                   {!filtered.length && (
-                    <tr><td colSpan={4} className="si-td-empty">Koi admitted patient nahi mila</td></tr>
+                    <tr><td colSpan={4} className="si-td-empty">No admitted patient found</td></tr>
                   )}
                 </tbody>
               </table>
@@ -244,7 +244,7 @@ export default function SurgeryInformation() {
   }, [gdHighlighted]);
 
   function addGdItem(item) {
-    if (gdSelectedItems.find((i) => i.itemId === item.id)) { toast.error('Item pehle se add hai'); return; }
+    if (gdSelectedItems.find((i) => i.itemId === item.id)) { toast.error('Item already added'); return; }
     setGdSelectedItems((prev) => [...prev, { itemId: item.id, itemName: item.name, itemCode: item.code, quantityRequested: '' }]);
     setGdItemSearch('');
     setGdDropdownOpen(false);
@@ -311,7 +311,7 @@ export default function SurgeryInformation() {
       setGdItemSearch('');
       fetchGDHeaders({ admissionNumber: adm.admissionNo }).catch((err) => toast.error(err?.message || 'Failed to load GD requests'));
     } catch (e) {
-      toast.error(e.message || 'Admission load nahi hui');
+      toast.error(e.message || 'Could not load the admission');
     }
   }
 
@@ -328,11 +328,11 @@ export default function SurgeryInformation() {
   // filling the GD table and hitting Save (instead of a separate Request
   // Items button that no longer exists) never silently drops those items. ──
   async function handleSave() {
-    if (!admission) { toast.error('Pehle admission select karein'); return; }
+    if (!admission) { toast.error('Select an admission first'); return; }
     if (gdSelectedItems.length > 0) {
-      if (!gdDepartmentId) { toast.error('Items request karne ke liye Department select karein'); return; }
+      if (!gdDepartmentId) { toast.error('Select a Department to request items'); return; }
       const badQty = gdSelectedItems.find((i) => !i.quantityRequested || Number(i.quantityRequested) <= 0);
-      if (badQty) { toast.error(`Quantity darj karein: ${badQty.itemName}`); return; }
+      if (badQty) { toast.error(`Enter the quantity: ${badQty.itemName}`); return; }
     }
 
     setSaving(true);
@@ -349,7 +349,7 @@ export default function SurgeryInformation() {
         }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.message || 'Save nahi hui');
+      if (!res.ok) throw new Error(json.message || 'Could not save');
 
       if (gdSelectedItems.length > 0) {
         try {
@@ -364,13 +364,13 @@ export default function SurgeryInformation() {
           // Surgery Information is already saved at this point — say so
           // plainly rather than a generic failure that implies nothing
           // happened. Form stays open (no resetForm) so items can be retried.
-          toast.error(`Surgery Information save ho gayi, lekin items request nahi ho payi: ${gdErr.message || ''}`);
+          toast.error(`Surgery Information saved, but the items could not be requested: ${gdErr.message || ''}`);
           setSaving(false);
           return;
         }
       }
 
-      toast.success(gdSelectedItems.length > 0 ? 'Surgery Information aur Items dono save ho gaye' : 'Surgery Information save ho gayi');
+      toast.success(gdSelectedItems.length > 0 ? 'Surgery Information and Items saved' : 'Surgery Information saved');
       resetForm();
     } catch (e) {
       toast.error(e.message || 'Error saving');
@@ -516,7 +516,7 @@ export default function SurgeryInformation() {
             {/* notification popup) — it's the same data, not a copy. */}
             <div className="si-items-card">
               <div className="si-items-title">Request Items (GD)</div>
-              <div className="si-items-hint">Items yahan add karein — neeche "Save" dabane par Surgery Information ke sath hi request ho jayengi.</div>
+              <div className="si-items-hint">Add items here — pressing "Save" below requests them together with the Surgery Information.</div>
 
               <div className="si-gd-top-row">
                 <div className="si-gd-dept-radios">

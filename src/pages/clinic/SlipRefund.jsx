@@ -78,7 +78,7 @@ export default function SlipRefund() {
     try {
       const res  = await fetch(`${API}/opd/refund/${row.source}/${row.id}`);
       const json = await res.json();
-      if (!res.ok) throw new Error(json.message || 'Slip load nahi hui');
+      if (!res.ok) throw new Error(json.message || 'Could not load the slip');
       setVisit(json.data);
     } catch (e) {
       toast.error(e.message || 'Error loading slip');
@@ -108,11 +108,11 @@ export default function SlipRefund() {
   const remaining = visit ? Number(visit.receive) - Number(visit.refund || 0) : 0;
 
   async function handleSave() {
-    if (!processRefund) return toast.error('"Process Refund" checkbox tick karein');
+    if (!processRefund) return toast.error('Tick the "Process Refund" checkbox');
     const amt = Number(amount);
-    if (!amt || amt <= 0) return toast.error('Refund amount (Rs) daalein');
-    if (amt > remaining + 0.01) return toast.error(`Maximum ${fmt2(remaining)} refund ho sakta hai`);
-    if (!reason) return toast.error('Reason select karein');
+    if (!amt || amt <= 0) return toast.error('Enter the refund amount (Rs)');
+    if (amt > remaining + 0.01) return toast.error(`At most ${fmt2(remaining)} can be refunded`);
+    if (!reason) return toast.error('Select a reason');
 
     setSaving(true);
     try {
@@ -128,13 +128,13 @@ export default function SlipRefund() {
         }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.message || 'Refund nahi ho saka');
+      if (!res.ok) throw new Error(json.message || 'Could not refund');
       if (json.data?.voucherWarning) {
         toast(json.data.voucherWarning, { icon: '⚠️', duration: 7000 });
       } else if (json.data?.voucherDrafted) {
-        toast.success('Refund process ho gaya — Pending Draft mein gaya, Day Close par voucher banega');
+        toast.success('Refund processed — sent to Pending Draft; the voucher will be made at Day Close');
       } else {
-        toast.success('Refund process ho gaya');
+        toast.success('Refund processed');
       }
       resetToSearch();
     } catch (e) {
@@ -168,7 +168,7 @@ export default function SlipRefund() {
                   value={searchTerm}
                   onChange={e => setSearchTerm(e.target.value)}
                   onKeyDown={e => e.key === 'Enter' && handleSearch()}
-                  placeholder="Serial # ya patient name likh kar search karein"
+                  placeholder="Search by Serial # or patient name"
                 />
                 <button onClick={handleSearch} disabled={searching} title="Search">
                   <Search size={15} />
@@ -207,7 +207,7 @@ export default function SlipRefund() {
                   ))}
                   {!results.length && (
                     <tr>
-                      <td colSpan={7} className="sref-td-empty">Koi match nahi mila</td>
+                      <td colSpan={7} className="sref-td-empty">No match found</td>
                     </tr>
                   )}
                 </tbody>
@@ -334,7 +334,7 @@ export default function SlipRefund() {
                   min={allowBackDating ? undefined : todayStr()}
                   max={allowBackDating ? undefined : todayStr()}
                   onChange={e => setVoucherDate(e.target.value)}
-                  title="Accounts mein voucher isi date pe reflect hoga"
+                  title="The voucher will show in Accounts on this date"
                 />
               </div>
 

@@ -147,7 +147,7 @@ export default function AdmissionStatusChangeHistoryReport() {
                   </tr>
                 ))}
                 {!rows.length && (
-                  <tr><td colSpan={6} className="aschr-empty-row">Koi status change nahi mila</td></tr>
+                  <tr><td colSpan={6} className="aschr-empty-row">No status changes found</td></tr>
                 )}
               </tbody>
             </table>

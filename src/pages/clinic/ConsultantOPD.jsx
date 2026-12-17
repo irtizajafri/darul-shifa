@@ -389,7 +389,7 @@ function AdmitPatientLookupModal({ onSelect, onClose, searchAdmissionsForAdjustm
                   </tr>
                 ))}
                 {!results.length && (
-                  <tr><td colSpan={2} className="gopd-modal-empty">Koi admit patient nahi mila</td></tr>
+                  <tr><td colSpan={2} className="gopd-modal-empty">No admitted patient found</td></tr>
                 )}
               </tbody>
             </table>
@@ -715,7 +715,7 @@ export default function ConsultantOPD() {
     if (phoneErr) { toast.error(phoneErr); return; }
     const ageErr = validateAge(form.age, form.ageMonths, form.ageDays);
     if (ageErr) { toast.error(ageErr); return; }
-    if (rightDoctors.length === 0) { toast.error('Kam az kam ek doctor/test select karo — bina selection ke slip nahi banegi'); return; }
+    if (rightDoctors.length === 0) { toast.error('Select at least one doctor/test — a slip cannot be made without one'); return; }
     // Chrome blocks a SECOND popup opened from the same click/gesture (treated
     // as spam), even when opened synchronously — so the Clinical Record Form
     // can't use its own window. It reuses this SAME popup instead, printed as

@@ -15,13 +15,13 @@ const REFRESH_MS = 60 * 1000;
 function timeLeft(closesAt) {
   const minutes = Math.max(1, Math.ceil((new Date(closesAt).getTime() - Date.now()) / 60000));
   const hours = Math.floor(minutes / 60);
-  return hours ? `${hours} ghante ${minutes % 60} minute baad` : `${minutes} minute baad`;
+  return hours ? `${hours} h ${minutes % 60} min` : `${minutes} min`;
 }
 
 function FileState({ file }) {
-  if (file.hold) return <span className="fse-chip fse-chip--amber">Khud band karein: {file.hold}</span>;
-  if (file.due) return <span className="fse-chip">5 minute ke andar band hogi</span>;
-  return <span className="fse-muted">{timeLeft(file.closesAt)} band hogi</span>;
+  if (file.hold) return <span className="fse-chip fse-chip--amber">Close it yourself: {file.hold}</span>;
+  if (file.due) return <span className="fse-chip">Closes within 5 minutes</span>;
+  return <span className="fse-muted">Closes in {timeLeft(file.closesAt)}</span>;
 }
 
 export default function PendingFiles() {
@@ -47,7 +47,7 @@ export default function PendingFiles() {
       <div className="fse-body">
         <div>
           <h1 className="fse-title">Pending Files</h1>
-          <p className="fse-sub">DAY CARE UNIT ki Rs. 300 wali file admission ke 12 ghante baad khud band ho jati hai.</p>
+          <p className="fse-sub">A DAY CARE UNIT Rs. 300 file closes by itself 12 hours after admission.</p>
         </div>
 
         <div className="fse-toggle" style={{ alignSelf: 'flex-start' }}>
@@ -58,7 +58,7 @@ export default function PendingFiles() {
         <div className="fse-card">
           {!data && <p className="fse-empty">Loading…</p>}
           {data && rows.length === 0 && (
-            <p className="fse-empty">{tab === 'pending' ? 'Koi pending file nahi.' : 'Abhi tak koi file auto band nahi hui.'}</p>
+            <p className="fse-empty">{tab === 'pending' ? 'No pending files.' : 'No file has been auto-closed yet.'}</p>
           )}
           {rows.length > 0 && (
             <div className="table-wrap">
@@ -66,7 +66,7 @@ export default function PendingFiles() {
                 {tab === 'pending' ? (
                   <>
                     <thead>
-                      <tr><th>Admission #</th><th>Patient</th><th>Admit</th><th>File</th><th className="r">Received</th><th className="r">Bill</th><th>Kab band hogi</th></tr>
+                      <tr><th>Admission #</th><th>Patient</th><th>Admit</th><th>File</th><th className="r">Received</th><th className="r">Bill</th><th>Closes in</th></tr>
                     </thead>
                     <tbody>
                       {rows.slice(0, page.limit).map((f) => (

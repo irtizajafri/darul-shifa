@@ -72,7 +72,7 @@ export default function DeathCertificatePage() {
         const res = await fetch(`${API}/admission/lookup/${encodeURIComponent(no)}?allSlips=1`);
         const json = await res.json();
         if (!res.ok || json.data?.source !== 'certificate') {
-          toast.error('Is admission/slip ke liye Death Certificate abhi tak save nahi hui');
+          toast.error('No Death Certificate is saved for this admission/slip yet');
           return;
         }
         const d = json.data;
@@ -83,7 +83,7 @@ export default function DeathCertificatePage() {
         w.document.write(buildDeathCertificatePrintHtml({ certificate: d, doctorName }));
         w.document.close();
       } catch {
-        toast.error('Reprint load nahi hua');
+        toast.error('Could not load the reprint');
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -119,14 +119,14 @@ export default function DeathCertificatePage() {
 
   async function lookup(overrideNo) {
     const no = (overrideNo ?? admissionNo).trim();
-    if (!no) return toast.error('Admission # daalo');
+    if (!no) return toast.error('Enter the Admission #');
     setLooking(true);
     setShowSuggestions(false);
     try {
       const allSlips = isAdmission ? '' : '?allSlips=1';
       const res = await fetch(`${API}/admission/lookup/${encodeURIComponent(no)}${allSlips}`);
       const json = await res.json();
-      if (!res.ok) { toast.error(json.message || 'Admission nahi mili'); setAdmission(null); return; }
+      if (!res.ok) { toast.error(json.message || 'Admission not found'); setAdmission(null); return; }
       const d = json.data;
       setAdmissionNo(no);
       setAdmission(d);
@@ -151,7 +151,7 @@ export default function DeathCertificatePage() {
           medicalOfficerId: d.medicalOfficerId ? String(d.medicalOfficerId) : '',
           drAddress: d.drAddress || '',
         });
-        toast('Is admission ka certificate pehle se mojood hai — edit karke Update karo', { icon: 'ℹ️' });
+        toast('This admission already has a certificate — edit it and Update', { icon: 'ℹ️' });
       } else {
         setExistingCertificateId(null);
         setManual(EMPTY_MANUAL);
@@ -187,7 +187,7 @@ export default function DeathCertificatePage() {
 
   async function handleAdd() {
     if (!admission) return;
-    if (!manual.causeOfDeath.trim()) return toast.error('Cause of Death daalo');
+    if (!manual.causeOfDeath.trim()) return toast.error('Enter the Cause of Death');
     const printWin = openPrintWindow('width=700,height=900');
     setSaving(true);
     try {
@@ -251,7 +251,7 @@ export default function DeathCertificatePage() {
                 onChange={(e) => onAdmissionNoChange(e.target.value)}
                 onFocus={() => setShowSuggestions(true)}
                 onKeyDown={(e) => e.key === 'Enter' && lookup()}
-                placeholder="Admit # ya patient naam type karo…"
+                placeholder="Type an Admit # or patient name…"
                 autoComplete="off"
               />
               <button onClick={() => lookup()} disabled={looking}><Search size={14} /></button>
@@ -259,9 +259,9 @@ export default function DeathCertificatePage() {
               {showSuggestions && admissionNo.trim() && (
                 <div className="dc-suggest">
                   {searchingList ? (
-                    <div className="dc-suggest-empty">Search ho raha hai…</div>
+                    <div className="dc-suggest-empty">Searching…</div>
                   ) : suggestions.length === 0 ? (
-                    <div className="dc-suggest-empty">Koi match nahi mila</div>
+                    <div className="dc-suggest-empty">No match found</div>
                   ) : (
                     suggestions.map((s) => (
                       <div key={`${s.source}-${s.admissionNo}`} className="dc-suggest-item" onClick={() => lookup(s.admissionNo)}>

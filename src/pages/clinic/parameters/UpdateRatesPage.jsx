@@ -51,7 +51,7 @@ export default function UpdateRatesPage() {
         setConsultantRows(data.consultantRows);
         setRmoRows(data.rmoRows);
       })
-      .catch((e) => toast.error(e.message || 'Rate card load nahi hui'))
+      .catch((e) => toast.error(e.message || 'Could not load the rate card'))
       .finally(() => setLoading(false));
   }, [panelCompanyId, fetchPanelRateCard]);
 
@@ -78,7 +78,7 @@ export default function UpdateRatesPage() {
   );
 
   async function handleSave() {
-    if (!panelCompanyId) return toast.error('Pehle Panel select karo');
+    if (!panelCompanyId) return toast.error('Select a Panel first');
     setSaving(true);
     try {
       await savePanelRateCard(panelCompanyId, {
@@ -88,7 +88,7 @@ export default function UpdateRatesPage() {
       });
       toast.success('Rates update ho gayin');
     } catch (e) {
-      toast.error(e.message || 'Save nahi hua');
+      toast.error(e.message || 'Could not save');
     } finally {
       setSaving(false);
     }
@@ -125,7 +125,7 @@ export default function UpdateRatesPage() {
         </div>
 
         {!panelCompanyId && (
-          <div className="upr-empty">Rates update karne ke liye pehle upar se ek Panel select karo.</div>
+          <div className="upr-empty">To update rates, first select a Panel above.</div>
         )}
 
         {panelCompanyId && (
@@ -145,7 +145,7 @@ export default function UpdateRatesPage() {
             <div className="upr-search">
               <Search size={13} className="upr-search-icon" />
               <input
-                placeholder={activeTab === 'subdept' ? 'Department ya Sub Department search karo…' : activeTab === 'ward' ? 'Ward search karo…' : 'Doctor search karo…'}
+                placeholder={activeTab === 'subdept' ? 'Search a Department or Sub Department…' : activeTab === 'ward' ? 'Search a ward…' : 'Search a doctor…'}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
@@ -163,7 +163,7 @@ export default function UpdateRatesPage() {
                       </thead>
                       <tbody>
                         {filteredSubDept.length === 0 ? (
-                          <tr><td colSpan={5} className="upr-td-empty">Koi record nahi mila</td></tr>
+                          <tr><td colSpan={5} className="upr-td-empty">No records found</td></tr>
                         ) : filteredSubDept.map((row) => (
                           <tr key={row.subDeptId}>
                             <td className="upr-td-check">
@@ -196,7 +196,7 @@ export default function UpdateRatesPage() {
                       </thead>
                       <tbody>
                         {filteredWard.length === 0 ? (
-                          <tr><td colSpan={4} className="upr-td-empty">Koi record nahi mila</td></tr>
+                          <tr><td colSpan={4} className="upr-td-empty">No records found</td></tr>
                         ) : filteredWard.map((row) => (
                           <tr key={row.roomCategoryId}>
                             <td className="upr-td-check">
@@ -223,7 +223,7 @@ export default function UpdateRatesPage() {
                       </thead>
                       <tbody>
                         {filteredConsultant.length === 0 ? (
-                          <tr><td colSpan={5} className="upr-td-empty">Koi Consultant category ka doctor nahi mila</td></tr>
+                          <tr><td colSpan={5} className="upr-td-empty">No doctor in the Consultant category</td></tr>
                         ) : filteredConsultant.map((row) => (
                           <tr key={row.doctorId}>
                             <td className="upr-td-check">
@@ -256,7 +256,7 @@ export default function UpdateRatesPage() {
                       </thead>
                       <tbody>
                         {filteredRmo.length === 0 ? (
-                          <tr><td colSpan={5} className="upr-td-empty">Koi RMO category ka doctor nahi mila</td></tr>
+                          <tr><td colSpan={5} className="upr-td-empty">No doctor in the RMO category</td></tr>
                         ) : filteredRmo.map((row) => (
                           <tr key={row.doctorId}>
                             <td className="upr-td-check">

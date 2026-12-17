@@ -67,7 +67,7 @@ async function createDepartment({ name }) {
   // every report that matched on the name then had to pick one.
   const clash = await resolveDepartment(name);
   if (clash) {
-    throw Object.assign(new Error(`Yeh department pehle se mojood hai: "${clash.name}"`), { status: 400 });
+    throw Object.assign(new Error(`This department already exists: "${clash.name}"`), { status: 400 });
   }
   const count = await prisma.clinicDepartment.count();
   const code = String(count + 1).padStart(2, '0');
@@ -594,7 +594,7 @@ async function findSerialClash(serialNo, ctx = {}) {
 async function assertSerialNoAvailable(serialNo, ctx = {}) {
   const clash = await findSerialClash(serialNo, ctx);
   if (clash) {
-    throw Object.assign(new Error(`Slip # ${String(serialNo).trim()} pehle se istemal ho chuka hai (${clash}) — koi doosra number likhein.`), { status: 409 });
+    throw Object.assign(new Error(`Slip # ${String(serialNo).trim()} is already used (${clash}) — enter a different number.`), { status: 409 });
   }
 }
 
@@ -648,9 +648,9 @@ async function assertPanelPrimarySlip({ paymentType, department, panelCompanyId,
   const openOpdBill = primary ? null : await prisma.clinicPanelOpdBill.findFirst({ where: { ...patientMatch, closedAt: null }, select: { id: true } });
   if (!primary && !openOpdBill) {
     // The business day is named for its 08:00 start (start = 03:00 UTC that day).
-    const dayName = at ? `${start.toISOString().slice(8, 10)}-${start.toISOString().slice(5, 7)}-${start.toISOString().slice(0, 4)} ki` : 'aaj';
+    const dayName = at ? `${start.toISOString().slice(8, 10)}-${start.toISOString().slice(5, 7)}-${start.toISOString().slice(0, 4)}` : 'today';
     throw Object.assign(new Error(
-      `Is panel patient (${patientName?.trim() || '—'}) ki ${dayName} General OPD ya Consultant OPD slip nahi bani — pehle woh banayein, phir ${dept} slip banegi`
+      `This panel patient (${patientName?.trim() || '—'}) has no General OPD or Consultant OPD slip for ${dayName} — make that first, then the ${dept} slip`
     ), { status: 400 });
   }
 }
@@ -697,8 +697,8 @@ async function updateCcConfig({ percentage, minAmount }) {
 function resolveBackDate(backDate) {
   if (!backDate) return null;
   const d = new Date(backDate);
-  if (Number.isNaN(d.getTime())) throw Object.assign(new Error('Back Date sahi nahi'), { status: 400 });
-  if (d > new Date()) throw Object.assign(new Error('Back Date aage ki nahi ho sakti'), { status: 400 });
+  if (Number.isNaN(d.getTime())) throw Object.assign(new Error('Back Date is not valid'), { status: 400 });
+  if (d > new Date()) throw Object.assign(new Error('Back Date cannot be in the future'), { status: 400 });
   return d;
 }
 
@@ -1094,12 +1094,12 @@ async function getAllBillHeads() {
 // the order the printed Medical Bill / Discharge Bill should list them. Each
 // listed head gets its place (1, 2, 3 …); heads not in the list keep theirs.
 async function saveBillHeadPrintOrder(ids) {
-  if (!Array.isArray(ids) || !ids.length) throw { status: 400, message: 'Bill Heads ki list khaali hai' };
+  if (!Array.isArray(ids) || !ids.length) throw { status: 400, message: 'The Bill Heads list is empty' };
   const list = ids.map(Number);
-  if (list.some((n) => !Number.isInteger(n) || n <= 0)) throw { status: 400, message: 'Ghalat Bill Head' };
-  if (new Set(list).size !== list.length) throw { status: 400, message: 'Ek Bill Head do dafa aa gaya' };
+  if (list.some((n) => !Number.isInteger(n) || n <= 0)) throw { status: 400, message: 'Wrong Bill Head' };
+  if (new Set(list).size !== list.length) throw { status: 400, message: 'A Bill Head appears twice' };
   const found = await prisma.clinicBillHead.count({ where: { id: { in: list } } });
-  if (found !== list.length) throw { status: 400, message: 'Koi Bill Head nahi mila — page refresh karein' };
+  if (found !== list.length) throw { status: 400, message: 'No Bill Head found — refresh the page' };
   await prisma.$transaction(list.map((id, i) => prisma.clinicBillHead.update({ where: { id }, data: { billPrintOrder: i + 1 } })));
   return { saved: list.length };
 }
@@ -1502,7 +1502,7 @@ async function createAntenatal({
       where: { antenatalNo: { equals: typedAntenatalNo, mode: 'insensitive' } },
       select: { patientName: true },
     });
-    if (taken) throw Object.assign(new Error(`Antenatal # ${typedAntenatalNo} pehle se ${taken.patientName} ka hai — doosra likhein ya khali chhorein`), { status: 409 });
+    if (taken) throw Object.assign(new Error(`Antenatal # ${typedAntenatalNo} already belongs to ${taken.patientName} — enter another or leave it blank`), { status: 409 });
   }
   const antenatalYear = numbering.antenatalYearOf(registrationDate);
   // Blank Slip # — the next number from the locked counter (numbering.service.js).
@@ -1535,7 +1535,7 @@ async function createAntenatal({
   })).catch((err) => {
     // Two saves of the same Slip # at the same moment — the DB unique index
     // (migration 049) stops the second one.
-    if (err.code === 'P2002') throw Object.assign(new Error(`Slip # ${saved} abhi abhi kisi aur ne save kiya hai — koi doosra number likhein.`), { status: 409 });
+    if (err.code === 'P2002') throw Object.assign(new Error(`Slip # ${saved} was just saved by someone else — enter a different number.`), { status: 409 });
     throw err;
   });
 }
@@ -1763,10 +1763,10 @@ async function getOpdVisitForCancel(id) {
 // cancelledByUserId = the logged-in user (migration 102): the handover takes
 // the slip's cash off THEIR handover at cancelledAt (owner, 2026-12-16).
 async function cancelOpdVisit(id, { reason, note, cancelledBy, cancelledByUserId }) {
-  if (!reason) throw Object.assign(new Error('Cancel reason zaroori hai'), { status: 400 });
+  if (!reason) throw Object.assign(new Error('Cancel reason is required'), { status: 400 });
   const visit = await prisma.clinicOpdVisit.findUnique({ where: { id: Number(id) } });
   if (!visit) throw Object.assign(new Error('Slip not found'), { status: 404 });
-  if (visit.status === 'cancelled') throw Object.assign(new Error('Ye slip pehle se cancelled hai'), { status: 400 });
+  if (visit.status === 'cancelled') throw Object.assign(new Error('This slip is already cancelled'), { status: 400 });
 
   return prisma.clinicOpdVisit.update({
     where: { id: Number(id) },
@@ -1805,10 +1805,10 @@ async function getAntenatalForCancel(id) {
 }
 
 async function cancelAntenatal(id, { reason, note, cancelledBy, cancelledByUserId }) {
-  if (!reason) throw Object.assign(new Error('Cancel reason zaroori hai'), { status: 400 });
+  if (!reason) throw Object.assign(new Error('Cancel reason is required'), { status: 400 });
   const a = await prisma.clinicAntenatal.findUnique({ where: { id: Number(id) } });
   if (!a) throw Object.assign(new Error('Slip not found'), { status: 404 });
-  if (a.status === 'cancelled') throw Object.assign(new Error('Ye slip pehle se cancelled hai'), { status: 400 });
+  if (a.status === 'cancelled') throw Object.assign(new Error('This slip is already cancelled'), { status: 400 });
   const updated = await prisma.clinicAntenatal.update({
     where: { id: a.id },
     data: { status: 'cancelled', cancelReason: reason, cancelNote: note || null, cancelledAt: new Date(), cancelledBy: cancelledBy || null, cancelledByUserId: cancelledByUserId || null },
@@ -1894,14 +1894,14 @@ async function getVisitForRefund(source, id) {
 
 async function refundVisit(source, id, { amount, reason, note, refundedBy }) {
   const amt = Number(amount);
-  if (!amt || amt <= 0) throw Object.assign(new Error('Refund amount 0 se zyada hona chahiye'), { status: 400 });
-  if (!reason) throw Object.assign(new Error('Refund reason zaroori hai'), { status: 400 });
+  if (!amt || amt <= 0) throw Object.assign(new Error('Refund amount must be more than 0'), { status: 400 });
+  if (!reason) throw Object.assign(new Error('Refund reason is required'), { status: 400 });
 
   if (source === 'opd') {
     const visit = await prisma.clinicOpdVisit.findUnique({ where: { id: Number(id) } });
     if (!visit) throw Object.assign(new Error('Slip not found'), { status: 404 });
     const remaining = Number(visit.receive) - Number(visit.refund || 0);
-    if (amt > remaining + 0.01) throw Object.assign(new Error(`Maximum ${remaining.toFixed(2)} refund ho sakta hai`), { status: 400 });
+    if (amt > remaining + 0.01) throw Object.assign(new Error(`At most ${remaining.toFixed(2)} can be refunded`), { status: 400 });
     return prisma.clinicOpdVisit.update({
       where: { id: Number(id) },
       data: {
@@ -1916,7 +1916,7 @@ async function refundVisit(source, id, { amount, reason, note, refundedBy }) {
     const pv = await prisma.patientVisit.findUnique({ where: { id: Number(id) } });
     if (!pv) throw Object.assign(new Error('Slip not found'), { status: 404 });
     const remaining = Number(pv.received) - Number(pv.refund || 0);
-    if (amt > remaining + 0.01) throw Object.assign(new Error(`Maximum ${remaining.toFixed(2)} refund ho sakta hai`), { status: 400 });
+    if (amt > remaining + 0.01) throw Object.assign(new Error(`At most ${remaining.toFixed(2)} can be refunded`), { status: 400 });
     return prisma.patientVisit.update({
       where: { id: Number(id) },
       data: {
@@ -1950,10 +1950,10 @@ async function updateVisitPersonalInfo(source, id, fields) {
     if (!visit) throw Object.assign(new Error('Slip not found'), { status: 404 });
 
     const patientName = fields.patientName?.trim();
-    if (!patientName) throw Object.assign(new Error('Patient Name khali nahi ho sakta'), { status: 400 });
+    if (!patientName) throw Object.assign(new Error('Patient Name cannot be empty'), { status: 400 });
 
     const newSerialNo = fields.serialNo?.trim();
-    if (!newSerialNo) throw Object.assign(new Error('Serial # khali nahi ho sakta'), { status: 400 });
+    if (!newSerialNo) throw Object.assign(new Error('Serial # cannot be empty'), { status: 400 });
     if (newSerialNo !== visit.serialNo) await assertSerialNoAvailable(newSerialNo, { patientName });
 
     return prisma.clinicOpdVisit.update({
@@ -1979,12 +1979,12 @@ async function updateVisitPersonalInfo(source, id, fields) {
     if (!pv) throw Object.assign(new Error('Slip not found'), { status: 404 });
 
     const patientName = fields.patientName?.trim();
-    if (!patientName) throw Object.assign(new Error('Patient Name khali nahi ho sakta'), { status: 400 });
+    if (!patientName) throw Object.assign(new Error('Patient Name cannot be empty'), { status: 400 });
 
     const newSerialNoRaw = fields.serialNo?.trim();
-    if (!newSerialNoRaw) throw Object.assign(new Error('Serial # khali nahi ho sakta'), { status: 400 });
+    if (!newSerialNoRaw) throw Object.assign(new Error('Serial # cannot be empty'), { status: 400 });
     const newSerialNo = Number(newSerialNoRaw);
-    if (!Number.isFinite(newSerialNo)) throw Object.assign(new Error('Serial # number hona chahiye'), { status: 400 });
+    if (!Number.isFinite(newSerialNo)) throw Object.assign(new Error('Serial # must be a number'), { status: 400 });
     if (newSerialNo !== pv.serialNo) {
       await assertSerialNoAvailable(newSerialNoRaw, { patientName, admissionNo: pv.admitNo, source: 'pv', excludePvId: pv.id });
     }
@@ -2006,7 +2006,7 @@ async function updateVisitPersonalInfo(source, id, fields) {
 // self-consistent automatically.
 async function updateVisitDoctorAmount(source, id, doctorRowId, newAmount) {
   const amt = Number(newAmount);
-  if (!Number.isFinite(amt) || amt < 0) throw Object.assign(new Error('Valid amount daalein'), { status: 400 });
+  if (!Number.isFinite(amt) || amt < 0) throw Object.assign(new Error('Enter a valid amount'), { status: 400 });
 
   if (source === 'opd') {
     const row = await prisma.clinicOpdVisitDoctor.findUnique({ where: { id: Number(doctorRowId) } });
@@ -2154,7 +2154,7 @@ async function transferSlipAdmission(source, id, admitNo) {
     if (!pv) throw Object.assign(new Error('Slip not found'), { status: 404 });
     const numNo = no ? Number(no) : null;
     if (no && (!Number.isFinite(numNo) || numNo <= 0)) {
-      throw Object.assign(new Error('Admission # numeric hona chahiye is purane record ke liye'), { status: 400 });
+      throw Object.assign(new Error('Admission # must be a number for this old record'), { status: 400 });
     }
     return prisma.patientVisit.update({
       where: { id: Number(id) },
@@ -2186,7 +2186,7 @@ async function transferSlipAdmission(source, id, admitNo) {
     const copies = copyWhere ? await prisma.patientVisit.count({ where: copyWhere }) : 0;
     const newNum = Number(no);
     if (copies && !isInt(newNum)) {
-      throw Object.assign(new Error('Is slip ki Excel row bhi hai — Admission # numeric hona chahiye'), { status: 400 });
+      throw Object.assign(new Error('This slip also has an Excel row — Admission # must be a number'), { status: 400 });
     }
     const [updated] = await prisma.$transaction([
       prisma.clinicAdmissionPayment.update({ where: { id: cap.id }, data: { admissionId: newAdm.id } }),
@@ -2284,7 +2284,7 @@ async function reprintOpdVisitBySerial(serialNo) {
   const receipt = await findReceiptBySerial(no);
   if (receipt) return receipt;
 
-  throw Object.assign(new Error('Is Slip # ka koi record nahi mila (na naye system mein, na Patients List mein)'), { status: 404 });
+  throw Object.assign(new Error('No record found for this Slip # (neither in the new system nor in the Patients List)'), { status: 404 });
 }
 
 // Reprint of the other receipts on the slip series (Reports → Reprint, Slip):
@@ -2313,7 +2313,7 @@ async function findReceiptBySerial(no) {
 // What the admission deposit slip prints, from the saved admission.
 async function getAdmissionDepositForPrint(id) {
   const admission = await prisma.clinicAdmission.findUnique({ where: { id: Number(id) } });
-  if (!admission) throw Object.assign(new Error('Admission nahi mili'), { status: 404 });
+  if (!admission) throw Object.assign(new Error('Admission not found'), { status: 404 });
   const consultant = admission.consultantId
     ? await prisma.clinicDoctor.findUnique({ where: { id: admission.consultantId }, select: { name: true, qualification: true, speciality: true } })
     : null;
@@ -2333,7 +2333,7 @@ async function getBalancePaymentForPrint(id) {
       },
     },
   });
-  if (!payment) throw Object.assign(new Error('Balance receipt nahi mili'), { status: 404 });
+  if (!payment) throw Object.assign(new Error('Balance receipt not found'), { status: 404 });
   const { visit, ...rest } = payment;
   return { payment: rest, visit };
 }
@@ -2362,7 +2362,7 @@ function formVitalsOf(row) {
 
 async function getOpdFormReprint(serialNo) {
   const no = String(serialNo || '').trim();
-  if (!no) throw Object.assign(new Error('Slip # likhein'), { status: 400 });
+  if (!no) throw Object.assign(new Error('Enter the Slip #'), { status: 400 });
 
   const [idRow] = await prisma.$queryRaw`SELECT id FROM "ClinicOpdVisit" WHERE LOWER(TRIM("serialNo")) = LOWER(${no}) LIMIT 1`;
   if (idRow) {
@@ -2408,20 +2408,20 @@ async function getOpdFormReprint(serialNo) {
     }
   }
 
-  throw Object.assign(new Error('Is Slip # ka koi record nahi mila (na naye system mein, na Patients List mein)'), { status: 404 });
+  throw Object.assign(new Error('No record found for this Slip # (neither in the new system nor in the Patients List)'), { status: 404 });
 }
 
 // body: { source: 'opd' | 'patientVisit', visitId, vitals: { bloodPressure, … } }
 async function saveOpdFormVitals(body, updatedByName) {
   const source = body?.source === 'opd' || body?.source === 'patientVisit' ? body.source : null;
   const visitId = Number(body?.visitId);
-  if (!source || !Number.isInteger(visitId) || visitId <= 0) throw Object.assign(new Error('Slip sahi nahi — dobara Slip # daal kar kholein'), { status: 400 });
+  if (!source || !Number.isInteger(visitId) || visitId <= 0) throw Object.assign(new Error('Slip is not valid — enter the Slip # again and open it'), { status: 400 });
 
   const data = {};
   for (const k of FORM_VITAL_FIELDS) {
     const v = String(body?.vitals?.[k] ?? '').trim();
     if (v && !(k === 'bloodPressure' ? VITAL_BP_RE : VITAL_NUM_RE).test(v)) {
-      throw Object.assign(new Error(`${FORM_VITAL_LABEL[k]}: ${k === 'bloodPressure' ? '120/80 jaisa likhein' : 'sirf number likhein (jaise 98.6)'}`), { status: 400 });
+      throw Object.assign(new Error(`${FORM_VITAL_LABEL[k]}: ${k === 'bloodPressure' ? 'Enter like 120/80' : 'enter a number only (e.g. 98.6)'}`), { status: 400 });
     }
     data[k] = v ? (k === 'bloodPressure' ? v.replace(/\s*\/\s*/, '/') : v) : null;
   }
@@ -2430,7 +2430,7 @@ async function saveOpdFormVitals(body, updatedByName) {
   const slip = source === 'opd'
     ? await prisma.clinicOpdVisit.findUnique({ where: { id: visitId }, select: { id: true } })
     : await prisma.patientVisit.findUnique({ where: { id: visitId }, select: { id: true } });
-  if (!slip) throw Object.assign(new Error('Slip nahi mili'), { status: 404 });
+  if (!slip) throw Object.assign(new Error('Slip not found'), { status: 404 });
 
   const existing = await prisma.clinicOpdFormVitals.findUnique({ where: key });
   // Nothing typed and nothing saved before: no empty row.
@@ -2571,7 +2571,7 @@ async function getAdmissionFormPrintData(admissionNo) {
     orderBy: { id: 'desc' },
     include: { payments: { orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }] } },
   });
-  if (!admission) throw Object.assign(new Error('Is Admission # ka koi record nahi mila'), { status: 404 });
+  if (!admission) throw Object.assign(new Error('No record found for this Admission #'), { status: 404 });
 
   const [shifts, certificate, dischargeLog] = await Promise.all([
     prisma.clinicBedShiftHistory.findMany({ where: { admissionId: admission.id }, orderBy: [{ shiftedAt: 'asc' }, { id: 'asc' }] }),
@@ -2623,7 +2623,7 @@ async function getAdmissionForReceiving(admissionNo) {
     include: { payments: { orderBy: { id: 'desc' } } },
     orderBy: { id: 'desc' },
   });
-  if (!admission) throw Object.assign(new Error('Is Admission # ka koi record nahi mila'), { status: 404 });
+  if (!admission) throw Object.assign(new Error('No record found for this Admission #'), { status: 404 });
   return { ...admission, paidSoFar: admPaidSoFar(admission) };
 }
 
@@ -2636,14 +2636,14 @@ function receivingMode(paymentType) {
   const t = String(paymentType ?? '').trim().toLowerCase();
   if (!t) return 'cash';
   const m = t === 'credit card' || t === 'c card' ? 'cc' : t === 'jazz cash' ? 'jazzcash' : t;
-  if (!RECEIVING_MODES.includes(m)) throw Object.assign(new Error('Mode of payment Cash, Credit Card ya JazzCash hona chahiye'), { status: 400 });
+  if (!RECEIVING_MODES.includes(m)) throw Object.assign(new Error('Mode of payment must be Cash, Credit Card or JazzCash'), { status: 400 });
   return m;
 }
 
 async function addAdmissionPayment(admissionId, { serialNo, amount, paymentType, receivedBy, confirmNotDuplicate, backDate, againstCashPending = false, actor = null }) {
   const back = resolveBackDate(backDate);
   const amt = Number(amount);
-  if (!amt || amt <= 0) throw Object.assign(new Error('Amount 0 se zyada hona chahiye'), { status: 400 });
+  if (!amt || amt <= 0) throw Object.assign(new Error('Amount must be more than 0'), { status: 400 });
   const mode = receivingMode(paymentType);
   const admission = await prisma.clinicAdmission.findUnique({ where: { id: Number(admissionId) } });
   if (!admission) throw Object.assign(new Error('Admission not found'), { status: 404 });
@@ -2678,7 +2678,7 @@ async function addAdmissionPayment(admissionId, { serialNo, amount, paymentType,
       && !taken.has(String(pv.serialNo)) && Math.abs(Number(pv.received || 0) - amt) < 0.01);
     if (twin) {
       throw Object.assign(
-        new Error(`Patients List (Excel) mein admission ${admission.admissionNo} ki Rs. ${amt.toLocaleString()} ki receipt Slip # ${twin.serialNo} se pehle se maujood hai. Agar yeh wahi receipt hai to Slip # ${twin.serialNo} likhein — warna yeh do dafa gini jayegi.`),
+        new Error(`The Patients List (Excel) already has a Rs. ${amt.toLocaleString()} receipt for admission ${admission.admissionNo} under Slip # ${twin.serialNo}. If this is the same receipt, enter Slip # ${twin.serialNo} — otherwise it will be counted twice.`),
         { status: 409, code: 'POSSIBLE_DUPLICATE_RECEIPT', twinSerialNo: String(twin.serialNo) },
       );
     }
@@ -2721,7 +2721,7 @@ async function getAdmissionForDiscountRefund(admissionNo) {
     where: { admissionNo: String(admissionNo).trim() },
     orderBy: { id: 'desc' },
   });
-  if (!admission) throw Object.assign(new Error('Is Admission # ka koi record nahi mila'), { status: 404 });
+  if (!admission) throw Object.assign(new Error('No record found for this Admission #'), { status: 404 });
 
   const [detail, history, certificate] = await Promise.all([
     getProvisionalBillDetail(admission.id),
@@ -2758,8 +2758,8 @@ async function getPanelDummyDischargeCert(admissionNo) {
     where: { admissionNo: String(admissionNo || '').trim() },
     orderBy: { id: 'desc' },
   });
-  if (!admission) throw Object.assign(new Error('Is Admission # ka koi record nahi mila'), { status: 404 });
-  if (admission.patientCategory !== 'panel') throw Object.assign(new Error('Yeh admission Panel category ka nahi hai'), { status: 400 });
+  if (!admission) throw Object.assign(new Error('No record found for this Admission #'), { status: 404 });
+  if (admission.patientCategory !== 'panel') throw Object.assign(new Error('This admission is not in the Panel category'), { status: 400 });
 
   const [saved, roomCategory, bed, consultant, realCert] = await Promise.all([
     prisma.clinicPanelDummyDischargeCert.findUnique({ where: { admissionId: admission.id } }),
@@ -2802,11 +2802,11 @@ async function savePanelDummyDischargeCert(admissionNo, payload = {}, { userName
     orderBy: { id: 'desc' },
     select: { id: true, admissionNo: true, patientCategory: true },
   });
-  if (!admission) throw Object.assign(new Error('Is Admission # ka koi record nahi mila'), { status: 404 });
-  if (admission.patientCategory !== 'panel') throw Object.assign(new Error('Yeh admission Panel category ka nahi hai'), { status: 400 });
+  if (!admission) throw Object.assign(new Error('No record found for this Admission #'), { status: 404 });
+  if (admission.patientCategory !== 'panel') throw Object.assign(new Error('This admission is not in the Panel category'), { status: 400 });
   const data = {};
   PANEL_DUMMY_DC_FIELDS.forEach((k) => { if (payload[k] !== undefined) data[k] = typeof payload[k] === 'string' ? payload[k].trim() : payload[k]; });
-  if (!data.patientName) throw Object.assign(new Error('Patient Name zaroori hai'), { status: 400 });
+  if (!data.patientName) throw Object.assign(new Error('Patient Name is required'), { status: 400 });
   const who = userName ? String(userName).trim() || null : null;
   const row = await prisma.clinicPanelDummyDischargeCert.upsert({
     where: { admissionId: admission.id },
@@ -2827,7 +2827,7 @@ async function getPanelAdmissionBillingForReport(admissionNo) {
     orderBy: { id: 'desc' },
     select: { id: true, status: true, dischargeCertificate: { select: { id: true } } },
   });
-  if (!admission) throw Object.assign(new Error('Is Admission # ka koi record nahi mila'), { status: 404 });
+  if (!admission) throw Object.assign(new Error('No record found for this Admission #'), { status: 404 });
   const billable = admission.dischargeCertificate || ['discharge', 'closed'].includes(admission.status);
   const hadBilling = await prisma.clinicPanelBillingHeader.findUnique({ where: { admissionId: admission.id }, select: { admissionId: true } });
   const data = await getPanelAdmissionBilling(admissionNo, { report: true });
@@ -2845,9 +2845,9 @@ async function getPanelAdmissionBilling(admissionNo, { report = false } = {}) {
     where: { admissionNo: String(admissionNo).trim() },
     orderBy: { id: 'desc' },
   });
-  if (!admission) throw Object.assign(new Error('Is Admission # ka koi record nahi mila'), { status: 404 });
+  if (!admission) throw Object.assign(new Error('No record found for this Admission #'), { status: 404 });
   if (admission.patientCategory !== 'panel') {
-    throw Object.assign(new Error('Yeh admission Panel category ka nahi hai'), { status: 400 });
+    throw Object.assign(new Error('This admission is not in the Panel category'), { status: 400 });
   }
 
   const dischargeCertificate = await prisma.clinicDischargeCertificate.findUnique({ where: { admissionId: admission.id } });
@@ -2858,7 +2858,7 @@ async function getPanelAdmissionBilling(admissionNo, { report = false } = {}) {
   // viewable after it's closed too (owner, 2026-10-29) — it used to vanish
   // from Billing and its Reports the moment it went to Closed.
   if (!report && !dischargeCertificate && !['discharge', 'closed'].includes(admission.status)) {
-    throw Object.assign(new Error('Is admission ka Discharge Certificate abhi tak nahi bana aur file Discharge bhi nahi hui — Billing sirf uske baad show hoti hai'), { status: 400 });
+    throw Object.assign(new Error('This admission has no Discharge Certificate yet and the file is not discharged — Billing shows only after that'), { status: 400 });
   }
   // Discharged via Admission Status Change (no certificate) → take the
   // discharge date from that status change.
@@ -3243,7 +3243,7 @@ async function assertBillingNotClosed(admissionId) {
     where: { id: Number(admissionId) }, select: { status: true },
   });
   if (admission?.status === 'closed') {
-    throw Object.assign(new Error('Ye file close ho chuki hai — Billing ab read-only hai'), { status: 400 });
+    throw Object.assign(new Error('This file is closed — Billing is now read-only'), { status: 400 });
   }
 }
 
@@ -3265,7 +3265,7 @@ function dateOutsidePanelHeader(header, date) {
   if (header.dischargeDate && day > panelBillDay(header.dischargeDate)) return 'after';
   return null;
 }
-const PANEL_DATE_MSG = { before: 'Date, Admit Date se pehle nahi ho sakti', after: 'Date, Discharge Date ke baad nahi ho sakti' };
+const PANEL_DATE_MSG = { before: 'Date cannot be before the Admit Date', after: 'Date cannot be after the Discharge Date' };
 
 async function assertDateWithinHeader(admissionId, date) {
   const header = await prisma.clinicPanelBillingHeader.findUnique({ where: { admissionId: Number(admissionId) } });
@@ -3284,13 +3284,13 @@ async function updatePanelBillingItem(itemId, { qty, rate, date, remarks, dosage
 
   const q = qty != null ? Number(qty) : item.qty;
   const r = rate != null ? Number(rate) : item.rate;
-  if (!Number.isFinite(q) || q < 0) throw Object.assign(new Error('Qty valid number honi chahiye'), { status: 400 });
-  if (!Number.isFinite(r) || r < 0) throw Object.assign(new Error('Rate valid number honi chahiye'), { status: 400 });
+  if (!Number.isFinite(q) || q < 0) throw Object.assign(new Error('Qty must be a valid number'), { status: 400 });
+  if (!Number.isFinite(r) || r < 0) throw Object.assign(new Error('Rate must be a valid number'), { status: 400 });
 
   let newDate = item.date;
   if (date !== undefined) {
     newDate = date ? new Date(date) : null;
-    if (date && Number.isNaN(newDate.getTime())) throw Object.assign(new Error('Date invalid hai'), { status: 400 });
+    if (date && Number.isNaN(newDate.getTime())) throw Object.assign(new Error('Date is not valid'), { status: 400 });
     if (newDate) await assertDateWithinHeader(item.admissionId, newDate);
   }
 
@@ -3311,19 +3311,19 @@ async function updatePanelBillingItem(itemId, { qty, rate, date, remarks, dosage
 async function updatePanelBillingHeader(admissionId, { admitDate, dischargeDate, patientName, consultantName, diagnosis, snoSeq, entitledFor, billDate }) {
   await assertBillingNotClosed(admissionId);
   const header = await prisma.clinicPanelBillingHeader.findUnique({ where: { admissionId: Number(admissionId) } });
-  if (!header) throw Object.assign(new Error('Billing header not found — pehle Billing open karo'), { status: 404 });
+  if (!header) throw Object.assign(new Error('Billing header not found — open Billing first'), { status: 404 });
 
   const newAdmit = admitDate !== undefined ? (admitDate ? new Date(admitDate) : null) : header.admitDate;
   const newDischarge = dischargeDate !== undefined ? (dischargeDate ? new Date(dischargeDate) : null) : header.dischargeDate;
-  if (admitDate && Number.isNaN(newAdmit?.getTime())) throw Object.assign(new Error('Admit Date invalid hai'), { status: 400 });
-  if (dischargeDate && Number.isNaN(newDischarge?.getTime())) throw Object.assign(new Error('Discharge Date invalid hai'), { status: 400 });
+  if (admitDate && Number.isNaN(newAdmit?.getTime())) throw Object.assign(new Error('Admit Date is not valid'), { status: 400 });
+  if (dischargeDate && Number.isNaN(newDischarge?.getTime())) throw Object.assign(new Error('Discharge Date is not valid'), { status: 400 });
   // Calendar days — a same-day discharge of a patient admitted at 10:57 is fine.
   if (newAdmit && newDischarge && panelBillDay(newDischarge) < panelBillDay(newAdmit)) {
-    throw Object.assign(new Error('Discharge Date, Admit Date se pehle nahi ho sakti'), { status: 400 });
+    throw Object.assign(new Error('Discharge Date cannot be before the Admit Date'), { status: 400 });
   }
 
   if (snoSeq !== undefined && snoSeq && !/^\d{2}$/.test(snoSeq)) {
-    throw Object.assign(new Error('Sno sirf 2-digit number hona chahiye (e.g. 01)'), { status: 400 });
+    throw Object.assign(new Error('Sno must be a 2-digit number (e.g. 01)'), { status: 400 });
   }
 
   return prisma.clinicPanelBillingHeader.update({
@@ -3359,16 +3359,16 @@ const MERGE_HEAD_KIND = {
 async function addPanelBillingItem(admissionId, { description, qty, rate, date, remarks, mergeInto, dosage }) {
   const admission = await prisma.clinicAdmission.findUnique({ where: { id: Number(admissionId) } });
   if (!admission) throw Object.assign(new Error('Admission not found'), { status: 404 });
-  if (admission.status === 'closed') throw Object.assign(new Error('Ye file close ho chuki hai — Billing ab read-only hai'), { status: 400 });
-  if (!description?.trim()) throw Object.assign(new Error('Description zaroori hai'), { status: 400 });
+  if (admission.status === 'closed') throw Object.assign(new Error('This file is closed — Billing is now read-only'), { status: 400 });
+  if (!description?.trim()) throw Object.assign(new Error('Description is required'), { status: 400 });
   const q = Number(qty);
   const r = Number(rate);
-  if (!Number.isFinite(q) || q <= 0) throw Object.assign(new Error('Qty valid number honi chahiye'), { status: 400 });
-  if (!Number.isFinite(r) || r < 0) throw Object.assign(new Error('Rate valid number honi chahiye'), { status: 400 });
+  if (!Number.isFinite(q) || q <= 0) throw Object.assign(new Error('Qty must be a valid number'), { status: 400 });
+  if (!Number.isFinite(r) || r < 0) throw Object.assign(new Error('Rate must be a valid number'), { status: 400 });
 
   const header = await prisma.clinicPanelBillingHeader.findUnique({ where: { admissionId: Number(admissionId) } });
   const itemDate = date ? new Date(date) : header?.admitDate || null;
-  if (date && Number.isNaN(itemDate.getTime())) throw Object.assign(new Error('Date invalid hai'), { status: 400 });
+  if (date && Number.isNaN(itemDate.getTime())) throw Object.assign(new Error('Date is not valid'), { status: 400 });
   if (itemDate) await assertDateWithinHeader(admissionId, itemDate);
 
   // Medicine/Laboratory/Radiology/Ultrasound manual adds stay their own row
@@ -3410,14 +3410,14 @@ async function addPanelBillingItem(admissionId, { description, qty, rate, date, 
 async function overrideLiveDetailItem(admissionId, liveId, { mergeInto, description, qty, rate, date, dosage, originalAmount }) {
   const admission = await prisma.clinicAdmission.findUnique({ where: { id: Number(admissionId) } });
   if (!admission) throw Object.assign(new Error('Admission not found'), { status: 404 });
-  if (admission.status === 'closed') throw Object.assign(new Error('Ye file close ho chuki hai — Billing ab read-only hai'), { status: 400 });
-  if (!liveId) throw Object.assign(new Error('liveId zaroori hai'), { status: 400 });
+  if (admission.status === 'closed') throw Object.assign(new Error('This file is closed — Billing is now read-only'), { status: 400 });
+  if (!liveId) throw Object.assign(new Error('liveId is required'), { status: 400 });
   if (!mergeInto || !MERGE_HEAD_KIND[mergeInto]) throw Object.assign(new Error('Invalid head'), { status: 400 });
-  if (!description?.trim()) throw Object.assign(new Error('Description zaroori hai'), { status: 400 });
+  if (!description?.trim()) throw Object.assign(new Error('Description is required'), { status: 400 });
   const q = Number(qty);
   const r = Number(rate);
-  if (!Number.isFinite(q) || q <= 0) throw Object.assign(new Error('Qty valid number honi chahiye'), { status: 400 });
-  if (!Number.isFinite(r) || r < 0) throw Object.assign(new Error('Rate valid number honi chahiye'), { status: 400 });
+  if (!Number.isFinite(q) || q <= 0) throw Object.assign(new Error('Qty must be a valid number'), { status: 400 });
+  if (!Number.isFinite(r) || r < 0) throw Object.assign(new Error('Rate must be a valid number'), { status: 400 });
 
   const existingOverride = await prisma.clinicPanelBillingItem.findFirst({
     where: { admissionId: Number(admissionId), overridesLiveId: liveId },
@@ -3428,7 +3428,7 @@ async function overrideLiveDetailItem(admissionId, liveId, { mergeInto, descript
 
   const header = await prisma.clinicPanelBillingHeader.findUnique({ where: { admissionId: Number(admissionId) } });
   const itemDate = date ? new Date(date) : header?.admitDate || null;
-  if (date && Number.isNaN(itemDate.getTime())) throw Object.assign(new Error('Date invalid hai'), { status: 400 });
+  if (date && Number.isNaN(itemDate.getTime())) throw Object.assign(new Error('Date is not valid'), { status: 400 });
   if (itemDate) await assertDateWithinHeader(admissionId, itemDate);
 
   const baseRow = await prisma.clinicPanelBillingItem.findFirst({
@@ -3475,8 +3475,8 @@ async function overrideLiveDetailItem(admissionId, liveId, { mergeInto, descript
 async function excludeLiveDetailItem(admissionId, liveId, { mergeInto, originalAmount }) {
   const admission = await prisma.clinicAdmission.findUnique({ where: { id: Number(admissionId) } });
   if (!admission) throw Object.assign(new Error('Admission not found'), { status: 404 });
-  if (admission.status === 'closed') throw Object.assign(new Error('Ye file close ho chuki hai — Billing ab read-only hai'), { status: 400 });
-  if (!liveId) throw Object.assign(new Error('liveId zaroori hai'), { status: 400 });
+  if (admission.status === 'closed') throw Object.assign(new Error('This file is closed — Billing is now read-only'), { status: 400 });
+  if (!liveId) throw Object.assign(new Error('liveId is required'), { status: 400 });
   if (!mergeInto || !MERGE_HEAD_KIND[mergeInto]) throw Object.assign(new Error('Invalid head'), { status: 400 });
 
   const existing = await prisma.clinicPanelBillingItem.findFirst({
@@ -3527,7 +3527,7 @@ async function deletePanelBillingItem(itemId) {
   // Medicine/Lab/Radiology/Ultrasound items (groupInto set) — never the head
   // rows themselves (ward/item/pharmacy/diagnostic with no groupInto).
   if (item.kind !== 'custom' && !item.groupInto) {
-    throw Object.assign(new Error('Sirf manually add ki hui rows delete ho sakti hain'), { status: 400 });
+    throw Object.assign(new Error('Only manually added rows can be deleted'), { status: 400 });
   }
   await prisma.clinicPanelBillingItem.delete({ where: { id: Number(itemId) } });
   return { deleted: true };
@@ -3539,8 +3539,8 @@ async function deletePanelBillingItem(itemId) {
 async function addPanelBillingItemsBulk(admissionId, items) {
   const admission = await prisma.clinicAdmission.findUnique({ where: { id: Number(admissionId) } });
   if (!admission) throw Object.assign(new Error('Admission not found'), { status: 404 });
-  if (admission.status === 'closed') throw Object.assign(new Error('Ye file close ho chuki hai — Billing ab read-only hai'), { status: 400 });
-  if (!Array.isArray(items) || !items.length) throw Object.assign(new Error('Koi item select nahi kiya'), { status: 400 });
+  if (admission.status === 'closed') throw Object.assign(new Error('This file is closed — Billing is now read-only'), { status: 400 });
+  if (!Array.isArray(items) || !items.length) throw Object.assign(new Error('No item selected'), { status: 400 });
 
   const header = await prisma.clinicPanelBillingHeader.findUnique({ where: { admissionId: Number(admissionId) } });
 
@@ -3554,9 +3554,9 @@ async function addPanelBillingItemsBulk(admissionId, items) {
     const description = String(it.description || '').trim();
     const qty = Number(it.qty) || 1;
     const rate = Number(it.rate) || 0;
-    if (!description) throw Object.assign(new Error('Description zaroori hai'), { status: 400 });
+    if (!description) throw Object.assign(new Error('Description is required'), { status: 400 });
     const date = it.date ? new Date(it.date) : header?.admitDate || null;
-    if (it.date && Number.isNaN(date.getTime())) throw Object.assign(new Error(`Date invalid hai (${description})`), { status: 400 });
+    if (it.date && Number.isNaN(date.getTime())) throw Object.assign(new Error(`Date is not valid (${description})`), { status: 400 });
     // Calendar days, same rule as the single add (assertDateWithinHeader).
     const outside = dateOutsidePanelHeader(header, date);
     if (outside) throw Object.assign(new Error(`${description}: ${PANEL_DATE_MSG[outside]}`), { status: 400 });
@@ -3697,11 +3697,11 @@ async function getPanelOpdVisitBilling(serialNo) {
     where: { serialNo: String(serialNo).trim() },
     include: { doctors: { include: { doctor: true, subDept: true } } },
   });
-  if (!visit) throw Object.assign(new Error('Is Slip # ka koi record nahi mila'), { status: 404 });
+  if (!visit) throw Object.assign(new Error('No record found for this Slip #'), { status: 404 });
   if (String(visit.paymentType || '').toLowerCase() !== 'panel') {
-    throw Object.assign(new Error('Yeh visit Panel category ka nahi hai'), { status: 400 });
+    throw Object.assign(new Error('This visit is not in the Panel category'), { status: 400 });
   }
-  if (visit.status !== 'active') throw Object.assign(new Error('Yeh slip cancel ho chuki hai'), { status: 400 });
+  if (visit.status !== 'active') throw Object.assign(new Error('This slip has been cancelled'), { status: 400 });
 
   // An OPD Bill only decides which slips bill together (first slip to its
   // close) — its heads and Outside Store medicine no longer come into Panel
@@ -4000,7 +4000,7 @@ async function getPanelOpdVisitBilling(serialNo) {
 // Saved (closedAt) → read-only for good, same as a closed Admission file.
 async function assertOpdBillingNotClosed(opdVisitId) {
   const header = await prisma.clinicPanelOpdBillingHeader.findUnique({ where: { opdVisitId: Number(opdVisitId) }, select: { closedAt: true } });
-  if (header?.closedAt) throw Object.assign(new Error('Yeh bill save (lock) ho chuka hai — Billing ab read-only hai'), { status: 400 });
+  if (header?.closedAt) throw Object.assign(new Error('This bill is saved (locked) — Billing is now read-only'), { status: 400 });
 }
 
 // Every row's Date must stay within its visit's Billing header Visit/Billing
@@ -4015,11 +4015,11 @@ async function assertOpdDateWithinHeader(opdVisitId, date) {
   const dDay = new Date(d); dDay.setHours(0, 0, 0, 0);
   if (header.visitDate) {
     const visitDay = new Date(header.visitDate); visitDay.setHours(0, 0, 0, 0);
-    if (dDay < visitDay) throw Object.assign(new Error('Date, Visit Date se pehle nahi ho sakti'), { status: 400 });
+    if (dDay < visitDay) throw Object.assign(new Error('Date cannot be before the Visit Date'), { status: 400 });
   }
   if (header.billingDate) {
     const billingDay = new Date(header.billingDate); billingDay.setHours(0, 0, 0, 0);
-    if (dDay > billingDay) throw Object.assign(new Error('Date, Billing Date ke baad nahi ho sakti'), { status: 400 });
+    if (dDay > billingDay) throw Object.assign(new Error('Date cannot be after the Billing Date'), { status: 400 });
   }
 }
 
@@ -4030,13 +4030,13 @@ async function updatePanelOpdBillingItem(itemId, { qty, rate, date, remarks, dos
 
   const q = qty != null ? Number(qty) : item.qty;
   const r = rate != null ? Number(rate) : item.rate;
-  if (!Number.isFinite(q) || q < 0) throw Object.assign(new Error('Qty valid number honi chahiye'), { status: 400 });
-  if (!Number.isFinite(r) || r < 0) throw Object.assign(new Error('Rate valid number honi chahiye'), { status: 400 });
+  if (!Number.isFinite(q) || q < 0) throw Object.assign(new Error('Qty must be a valid number'), { status: 400 });
+  if (!Number.isFinite(r) || r < 0) throw Object.assign(new Error('Rate must be a valid number'), { status: 400 });
 
   let newDate = item.date;
   if (date !== undefined) {
     newDate = date ? new Date(date) : null;
-    if (date && Number.isNaN(newDate.getTime())) throw Object.assign(new Error('Date invalid hai'), { status: 400 });
+    if (date && Number.isNaN(newDate.getTime())) throw Object.assign(new Error('Date is not valid'), { status: 400 });
     if (newDate) await assertOpdDateWithinHeader(item.opdVisitId, newDate);
   }
 
@@ -4063,21 +4063,21 @@ async function setPanelBillingParty(sourceType, id, { panelCompanyId, panelEmplo
   const rec = isOpd
     ? await prisma.clinicOpdVisit.findUnique({ where: { id: recId }, select: { id: true, panelEmployeeId: true } })
     : await prisma.clinicAdmission.findUnique({ where: { id: recId }, select: { id: true, status: true, panelEmployeeId: true } });
-  if (!rec) throw Object.assign(new Error(isOpd ? 'Slip nahi mili' : 'Admission nahi mili'), { status: 404 });
-  if (!isOpd && rec.status === 'closed') throw Object.assign(new Error('Ye file close ho chuki hai — Billing ab read-only hai'), { status: 400 });
+  if (!rec) throw Object.assign(new Error(isOpd ? 'Slip not found' : 'Admission not found'), { status: 404 });
+  if (!isOpd && rec.status === 'closed') throw Object.assign(new Error('This file is closed — Billing is now read-only'), { status: 400 });
   if (isOpd) await assertOpdBillingNotClosed(recId);
   const cheque = isOpd
     ? await prisma.clinicPanelChequeReceiptOpdItem.findUnique({ where: { opdVisitId: recId }, select: { id: true } })
     : await prisma.clinicPanelChequeReceiptItem.findUnique({ where: { admissionId: recId }, select: { id: true } });
-  if (cheque) throw Object.assign(new Error('Is ka panel cheque aa chuka hai — Company / Employee ab nahi badal sakte'), { status: 400 });
+  if (cheque) throw Object.assign(new Error('The panel cheque for this has been received — Company / Employee can no longer be changed'), { status: 400 });
 
   const empId = panelEmployeeId ? Number(panelEmployeeId) : null;
   let compId = panelCompanyId ? Number(panelCompanyId) : null;
   const employee = empId ? await prisma.clinicPanelEmployee.findUnique({ where: { id: empId }, select: { id: true, companyId: true } }) : null;
-  if (empId && !employee) throw Object.assign(new Error('Employee nahi mila'), { status: 400 });
+  if (empId && !employee) throw Object.assign(new Error('Employee not found'), { status: 400 });
   if (!compId && employee) compId = employee.companyId;
   if (compId && !(await prisma.clinicPanelCompany.findUnique({ where: { id: compId }, select: { id: true } }))) {
-    throw Object.assign(new Error('Company nahi mili'), { status: 400 });
+    throw Object.assign(new Error('Company not found'), { status: 400 });
   }
 
   const data = {
@@ -4093,23 +4093,23 @@ async function setPanelBillingParty(sourceType, id, { panelCompanyId, panelEmplo
 async function updatePanelOpdBillingHeader(opdVisitId, { admitDate, dischargeDate, patientName, consultantName, diagnosis, snoSeq, entitledFor, billDate }) {
   await assertOpdBillingNotClosed(opdVisitId);
   const header = await prisma.clinicPanelOpdBillingHeader.findUnique({ where: { opdVisitId: Number(opdVisitId) } });
-  if (!header) throw Object.assign(new Error('Billing header not found — pehle Billing open karo'), { status: 404 });
+  if (!header) throw Object.assign(new Error('Billing header not found — open Billing first'), { status: 404 });
 
   // Frontend keeps sending the same admitDate/dischargeDate field names
   // (shared component with Admission Billing) — mapped here onto
   // visitDate/billingDate.
   const newVisitDate = admitDate !== undefined ? (admitDate ? new Date(admitDate) : null) : header.visitDate;
   const newBillingDate = dischargeDate !== undefined ? (dischargeDate ? new Date(dischargeDate) : null) : header.billingDate;
-  if (admitDate && Number.isNaN(newVisitDate?.getTime())) throw Object.assign(new Error('Visit Date invalid hai'), { status: 400 });
-  if (dischargeDate && Number.isNaN(newBillingDate?.getTime())) throw Object.assign(new Error('Billing Date invalid hai'), { status: 400 });
+  if (admitDate && Number.isNaN(newVisitDate?.getTime())) throw Object.assign(new Error('Visit Date is not valid'), { status: 400 });
+  if (dischargeDate && Number.isNaN(newBillingDate?.getTime())) throw Object.assign(new Error('Billing Date is not valid'), { status: 400 });
   // Calendar days — the date box sends midnight, the visit has a time.
   const dayOf = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
   if (newVisitDate && newBillingDate && dayOf(newBillingDate) < dayOf(newVisitDate)) {
-    throw Object.assign(new Error('Billing Date, Visit Date se pehle nahi ho sakti'), { status: 400 });
+    throw Object.assign(new Error('Billing Date cannot be before the Visit Date'), { status: 400 });
   }
 
   if (snoSeq !== undefined && snoSeq && !/^\d{2}$/.test(snoSeq)) {
-    throw Object.assign(new Error('Sno sirf 2-digit number hona chahiye (e.g. 01)'), { status: 400 });
+    throw Object.assign(new Error('Sno must be a 2-digit number (e.g. 01)'), { status: 400 });
   }
 
   const updated = await prisma.clinicPanelOpdBillingHeader.update({
@@ -4134,8 +4134,8 @@ async function updatePanelOpdBillingHeader(opdVisitId, { admitDate, dischargeDat
 // "Billed" for Bill Comparison and Panel Cheques.
 async function closePanelOpdBilling(opdVisitId, { closedBy } = {}) {
   const header = await prisma.clinicPanelOpdBillingHeader.findUnique({ where: { opdVisitId: Number(opdVisitId) } });
-  if (!header) throw Object.assign(new Error('Billing header not found — pehle Billing open karo'), { status: 404 });
-  if (header.closedAt) throw Object.assign(new Error('Yeh bill pehle se save (lock) ho chuka hai'), { status: 400 });
+  if (!header) throw Object.assign(new Error('Billing header not found — open Billing first'), { status: 404 });
+  if (header.closedAt) throw Object.assign(new Error('This bill is already saved (locked)'), { status: 400 });
   return prisma.clinicPanelOpdBillingHeader.update({
     where: { opdVisitId: Number(opdVisitId) },
     data: { closedAt: new Date(), closedBy: closedBy || null, billingDate: header.billingDate || new Date() },
@@ -4146,15 +4146,15 @@ async function addPanelOpdBillingItem(opdVisitId, { description, qty, rate, date
   const visit = await prisma.clinicOpdVisit.findUnique({ where: { id: Number(opdVisitId) } });
   if (!visit) throw Object.assign(new Error('Visit not found'), { status: 404 });
   await assertOpdBillingNotClosed(opdVisitId);
-  if (!description?.trim()) throw Object.assign(new Error('Description zaroori hai'), { status: 400 });
+  if (!description?.trim()) throw Object.assign(new Error('Description is required'), { status: 400 });
   const q = Number(qty);
   const r = Number(rate);
-  if (!Number.isFinite(q) || q <= 0) throw Object.assign(new Error('Qty valid number honi chahiye'), { status: 400 });
-  if (!Number.isFinite(r) || r < 0) throw Object.assign(new Error('Rate valid number honi chahiye'), { status: 400 });
+  if (!Number.isFinite(q) || q <= 0) throw Object.assign(new Error('Qty must be a valid number'), { status: 400 });
+  if (!Number.isFinite(r) || r < 0) throw Object.assign(new Error('Rate must be a valid number'), { status: 400 });
 
   const header = await prisma.clinicPanelOpdBillingHeader.findUnique({ where: { opdVisitId: Number(opdVisitId) } });
   const itemDate = date ? new Date(date) : header?.visitDate || null;
-  if (date && Number.isNaN(itemDate.getTime())) throw Object.assign(new Error('Date invalid hai'), { status: 400 });
+  if (date && Number.isNaN(itemDate.getTime())) throw Object.assign(new Error('Date is not valid'), { status: 400 });
   if (itemDate) await assertOpdDateWithinHeader(opdVisitId, itemDate);
 
   const isGrouped = mergeInto && MERGE_HEAD_KIND[mergeInto];
@@ -4187,20 +4187,20 @@ async function addPanelOpdBillingItem(opdVisitId, { description, qty, rate, date
 // so nothing is subtracted here.
 async function overridePanelOpdLiveDetailItem(opdVisitId, liveId, { mergeInto, description, qty, rate, date, dosage }) {
   await assertOpdBillingNotClosed(opdVisitId);
-  if (!liveId) throw Object.assign(new Error('liveId zaroori hai'), { status: 400 });
+  if (!liveId) throw Object.assign(new Error('liveId is required'), { status: 400 });
   if (!mergeInto || !MERGE_HEAD_KIND[mergeInto]) throw Object.assign(new Error('Invalid head'), { status: 400 });
-  if (!description?.trim()) throw Object.assign(new Error('Description zaroori hai'), { status: 400 });
+  if (!description?.trim()) throw Object.assign(new Error('Description is required'), { status: 400 });
   const q = Number(qty);
   const r = Number(rate);
-  if (!Number.isFinite(q) || q <= 0) throw Object.assign(new Error('Qty valid number honi chahiye'), { status: 400 });
-  if (!Number.isFinite(r) || r < 0) throw Object.assign(new Error('Rate valid number honi chahiye'), { status: 400 });
+  if (!Number.isFinite(q) || q <= 0) throw Object.assign(new Error('Qty must be a valid number'), { status: 400 });
+  if (!Number.isFinite(r) || r < 0) throw Object.assign(new Error('Rate must be a valid number'), { status: 400 });
 
   const existing = await prisma.clinicPanelOpdBillingItem.findFirst({ where: { opdVisitId: Number(opdVisitId), overridesLiveId: liveId } });
   if (existing) return updatePanelOpdBillingItem(existing.id, { qty: q, rate: r, date, dosage });
 
   const header = await prisma.clinicPanelOpdBillingHeader.findUnique({ where: { opdVisitId: Number(opdVisitId) } });
   const itemDate = date ? new Date(date) : header?.visitDate || null;
-  if (date && Number.isNaN(itemDate.getTime())) throw Object.assign(new Error('Date invalid hai'), { status: 400 });
+  if (date && Number.isNaN(itemDate.getTime())) throw Object.assign(new Error('Date is not valid'), { status: 400 });
   if (itemDate) await assertOpdDateWithinHeader(opdVisitId, itemDate);
 
   const agg = await prisma.clinicPanelOpdBillingItem.aggregate({ where: { opdVisitId: Number(opdVisitId) }, _max: { sortOrder: true } });
@@ -4216,7 +4216,7 @@ async function overridePanelOpdLiveDetailItem(opdVisitId, liveId, { mergeInto, d
 // Deleting a live line — zero-amount marker, same as excludeLiveDetailItem.
 async function excludePanelOpdLiveDetailItem(opdVisitId, liveId, { mergeInto }) {
   await assertOpdBillingNotClosed(opdVisitId);
-  if (!liveId) throw Object.assign(new Error('liveId zaroori hai'), { status: 400 });
+  if (!liveId) throw Object.assign(new Error('liveId is required'), { status: 400 });
   if (!mergeInto || !MERGE_HEAD_KIND[mergeInto]) throw Object.assign(new Error('Invalid head'), { status: 400 });
   const existing = await prisma.clinicPanelOpdBillingItem.findFirst({ where: { opdVisitId: Number(opdVisitId), overridesLiveId: liveId } });
   if (existing) {
@@ -4237,7 +4237,7 @@ async function deletePanelOpdBillingItem(itemId) {
   await assertOpdBillingNotClosed(item.opdVisitId);
   // Same rule as Admission: only manual adds — never the head rows.
   if (item.kind !== 'custom' && !item.groupInto) {
-    throw Object.assign(new Error('Sirf manually add ki hui rows delete ho sakti hain'), { status: 400 });
+    throw Object.assign(new Error('Only manually added rows can be deleted'), { status: 400 });
   }
   await prisma.clinicPanelOpdBillingItem.delete({ where: { id: Number(itemId) } });
   return { deleted: true };
@@ -4247,7 +4247,7 @@ async function addPanelOpdBillingItemsBulk(opdVisitId, items) {
   const visit = await prisma.clinicOpdVisit.findUnique({ where: { id: Number(opdVisitId) } });
   if (!visit) throw Object.assign(new Error('Visit not found'), { status: 404 });
   await assertOpdBillingNotClosed(opdVisitId);
-  if (!Array.isArray(items) || !items.length) throw Object.assign(new Error('Koi item select nahi kiya'), { status: 400 });
+  if (!Array.isArray(items) || !items.length) throw Object.assign(new Error('No item selected'), { status: 400 });
 
   const header = await prisma.clinicPanelOpdBillingHeader.findUnique({ where: { opdVisitId: Number(opdVisitId) } });
 
@@ -4262,15 +4262,15 @@ async function addPanelOpdBillingItemsBulk(opdVisitId, items) {
     const description = String(it.description || '').trim();
     const qty = Number(it.qty) || 1;
     const rate = Number(it.rate) || 0;
-    if (!description) throw Object.assign(new Error('Description zaroori hai'), { status: 400 });
+    if (!description) throw Object.assign(new Error('Description is required'), { status: 400 });
     const date = it.date ? new Date(it.date) : header?.visitDate || null;
-    if (it.date && Number.isNaN(date.getTime())) throw Object.assign(new Error(`Date invalid hai (${description})`), { status: 400 });
+    if (it.date && Number.isNaN(date.getTime())) throw Object.assign(new Error(`Date is not valid (${description})`), { status: 400 });
     if (date && header) {
       if (header.visitDate && dayOf(date) < dayOf(header.visitDate)) {
-        throw Object.assign(new Error(`${description}: Date, Visit Date se pehle nahi ho sakti`), { status: 400 });
+        throw Object.assign(new Error(`${description}: Date cannot be before the Visit Date`), { status: 400 });
       }
       if (header.billingDate && dayOf(date) > dayOf(header.billingDate)) {
-        throw Object.assign(new Error(`${description}: Date, Billing Date ke baad nahi ho sakti`), { status: 400 });
+        throw Object.assign(new Error(`${description}: Date cannot be after the Billing Date`), { status: 400 });
       }
     }
     const isGrouped = it.mergeInto && MERGE_HEAD_KIND[it.mergeInto];
@@ -4321,7 +4321,7 @@ async function searchPanelBillHeads(q) {
 }
 
 async function createPanelBillHead({ description, kind }) {
-  if (!description?.trim()) throw Object.assign(new Error('Naam zaroori hai'), { status: 400 });
+  if (!description?.trim()) throw Object.assign(new Error('Name is required'), { status: 400 });
   const count = await prisma.clinicPanelBillHead.count();
   const headCode = `PBH${String(count + 1).padStart(3, '0')}`;
   return prisma.clinicPanelBillHead.create({
@@ -4357,9 +4357,9 @@ async function deletePanelBillHead(id) {
 async function addPanelBillHeadItem(headId, { medicine, rate }) {
   const head = await prisma.clinicPanelBillHead.findUnique({ where: { id: Number(headId) } });
   if (!head) throw Object.assign(new Error('Head not found'), { status: 404 });
-  if (!medicine?.trim()) throw Object.assign(new Error('Medicine ka naam zaroori hai'), { status: 400 });
+  if (!medicine?.trim()) throw Object.assign(new Error('Medicine name is required'), { status: 400 });
   const r = Number(rate);
-  if (!Number.isFinite(r) || r < 0) throw Object.assign(new Error('Rate valid number honi chahiye'), { status: 400 });
+  if (!Number.isFinite(r) || r < 0) throw Object.assign(new Error('Rate must be a valid number'), { status: 400 });
 
   const agg = await prisma.clinicPanelBillHeadItem.aggregate({
     where: { headId: Number(headId) },
@@ -4403,12 +4403,12 @@ async function addAdmissionDiscountRefund(admissionId, {
   // server (not just the screen) so no refund voucher is ever created for
   // money that isn't there.
   const refund = Number(refundAmount) || 0;
-  if (refund < 0) throw Object.assign(new Error('Refund amount manfi nahi ho sakti'), { status: 400 });
+  if (refund < 0) throw Object.assign(new Error('Refund amount cannot be negative'), { status: 400 });
   const detail = await getProvisionalBillDetail(admission.id);
   const refundable = Number(detail.balanceInfo.amountReceived) || 0; // already net of past refunds
   if (refund > refundable + 0.005) {
     throw Object.assign(new Error(
-      `Refund ${refund.toFixed(2)} zyada hai — is admission par wapas karne ke liye sirf ${refundable.toFixed(2)} bacha hai (Received me se pichhle saare refunds nikal kar).`,
+      `Refund ${refund.toFixed(2)} is too much — only ${refundable.toFixed(2)} is left to refund on this admission (Received less all earlier refunds).`,
     ), { status: 400 });
   }
   // The Discount field comes pre-filled with the current (latest) discount,
@@ -4493,23 +4493,23 @@ async function saveDischargeCertificate(admissionId, {
     medicinePrescribed = null;
   }
   if (!DISCHARGE_REASONS.includes(reasonOfDischarge)) {
-    throw Object.assign(new Error('Reason of Discharge zaroori hai'), { status: 400 });
+    throw Object.assign(new Error('Reason of Discharge is required'), { status: 400 });
   }
   // Editable/mandatory — was always server "now" before, so a discharge
   // being entered late (or backdated on purpose) had no way to record the
   // actual discharge date; staff can now open it to any date, including
   // one in the past, but never before the patient was even admitted.
-  if (!dischargeDate) throw Object.assign(new Error('Discharge Date zaroori hai'), { status: 400 });
+  if (!dischargeDate) throw Object.assign(new Error('Discharge Date is required'), { status: 400 });
   const parsedDischargeDate = new Date(dischargeDate);
   if (Number.isNaN(parsedDischargeDate.getTime())) {
-    throw Object.assign(new Error('Discharge Date invalid hai'), { status: 400 });
+    throw Object.assign(new Error('Discharge Date is not valid'), { status: 400 });
   }
   // Compared as PKT calendar days — the date-only Discharge Date parses to
   // 05:00 PKT, so comparing instants refused a same-day discharge for anyone
   // admitted later that morning.
   const pktDayOf = (d) => Math.floor((new Date(d).getTime() + 5 * 3600000) / 86400000);
   if (pktDayOf(parsedDischargeDate) < pktDayOf(admission.createdAt)) {
-    throw Object.assign(new Error('Discharge Date, Admission Date se pehle nahi ho sakti'), { status: 400 });
+    throw Object.assign(new Error('Discharge Date cannot be before the Admission Date'), { status: 400 });
   }
 
   const data = {
@@ -4609,7 +4609,7 @@ async function getDischargeCertificateReport({ fromDate, toDate }) {
 // (Admission / Admission Adjustment: General Admission vs Surgery).
 function assertSurgeryFile(admission) {
   if (!admission.surgery) {
-    throw Object.assign(new Error('Yeh General Admission file hai — sirf Surgery files yahan khulti hain (Admission Adjustment mein Surgery select karein)'), { status: 400 });
+    throw Object.assign(new Error('This is a General Admission file — only Surgery files open here (select Surgery in Admission Adjustment)'), { status: 400 });
   }
 }
 
@@ -4618,7 +4618,7 @@ async function getOtRegisterForAdmission(admissionNo) {
     where: { admissionNo: String(admissionNo).trim() },
     orderBy: { id: 'desc' },
   });
-  if (!admission) throw Object.assign(new Error('Is Admission # ka koi record nahi mila'), { status: 404 });
+  if (!admission) throw Object.assign(new Error('No record found for this Admission #'), { status: 404 });
   assertSurgeryFile(admission);
 
   // Every OT entry of this admission (newest first) — the screen lists them
@@ -4671,7 +4671,7 @@ async function getAppointmentForSlip(slipNo) {
     where: { serialNo: { equals: String(slipNo).trim(), mode: 'insensitive' } },
     include: { doctors: { include: { doctor: true } } },
   });
-  if (!visit) throw Object.assign(new Error('Is Slip # ka koi record nahi mila'), { status: 404 });
+  if (!visit) throw Object.assign(new Error('No record found for this Slip #'), { status: 404 });
 
   const appointment = await prisma.clinicAppointment.findFirst({
     where: { slipNo: visit.serialNo },
@@ -4698,7 +4698,7 @@ async function saveAppointment(payload) {
     where: { serialNo: { equals: slipNo, mode: 'insensitive' } },
     include: { doctors: { include: { doctor: true } } },
   });
-  if (!visit) throw Object.assign(new Error('Is Slip # ka koi record nahi mila'), { status: 404 });
+  if (!visit) throw Object.assign(new Error('No record found for this Slip #'), { status: 404 });
 
   const data = {
     slipNo: visit.serialNo,
@@ -4778,7 +4778,7 @@ async function getBirthCertificateForAdmission(admissionNo, sequenceNo) {
     where: { admissionNo: String(admissionNo).trim() },
     orderBy: { id: 'desc' },
   });
-  if (!admission) throw Object.assign(new Error('Is Admission # ka koi record nahi mila'), { status: 404 });
+  if (!admission) throw Object.assign(new Error('No record found for this Admission #'), { status: 404 });
 
   const seq = Number(sequenceNo) || 1;
   const [birthCertificate, surgeryInfo] = await Promise.all([
@@ -4853,7 +4853,7 @@ async function getBirthCertificateReport({ fromDate, toDate }) {
 
 // ─── Reports > Birth Certificate — Bulk Excel Import ──────────────────────────
 async function importBirthCertificates(rows) {
-  if (!Array.isArray(rows) || !rows.length) throw Object.assign(new Error('Koi rows nahi milin'), { status: 400 });
+  if (!Array.isArray(rows) || !rows.length) throw Object.assign(new Error('No rows found'), { status: 400 });
 
   const admissionNos = [...new Set(rows.map(r => String(r.admitNo || '').trim()).filter(Boolean))];
   const admissions = admissionNos.length
@@ -4918,7 +4918,7 @@ async function saveOtRegister(admissionId, payload) {
   const anaesthesiologistId = payload.anaesthesiologistId ? Number(payload.anaesthesiologistId) : null;
   const anaesthesiaType = anaesthesiologistId ? (OT_ANAESTHESIA_TYPES.find((t) => t.toLowerCase() === String(payload.anaesthesiaType || '').trim().toLowerCase()) || null) : null;
   if (anaesthesiologistId && !anaesthesiaType) {
-    throw Object.assign(new Error('Anaesthesia Type chunein — General, Spinal ya Local'), { status: 400 });
+    throw Object.assign(new Error('Choose the Anaesthesia Type — General, Spinal or Local'), { status: 400 });
   }
 
   const data = {
@@ -4950,7 +4950,7 @@ async function saveOtRegister(admissionId, payload) {
     // one carrying its Admission #); the creator stamp stays the original.
     const existing = await prisma.clinicOtRegister.findUnique({ where: { id: Number(payload.id) } });
     if (!existing || (existing.admissionId !== admission.id && !(existing.admissionId == null && existing.admissionNo === admission.admissionNo))) {
-      throw Object.assign(new Error('Yeh OT entry is admission ki nahi hai'), { status: 400 });
+      throw Object.assign(new Error('This OT entry does not belong to this admission'), { status: 400 });
     }
     const { createdByUserId, createdByName, ...editData } = data; // eslint-disable-line no-unused-vars
     return prisma.clinicOtRegister.update({ where: { id: existing.id }, data: { ...editData, admissionId: admission.id } });
@@ -5129,7 +5129,7 @@ async function getOtRegisterReport({ fromDate, toDate, patientType, anaesthesiol
 function normName(s) { return String(s || '').trim().toLowerCase().replace(/\s+/g, ' '); }
 
 async function importOtRegister(rows) {
-  if (!Array.isArray(rows) || !rows.length) throw Object.assign(new Error('Koi rows nahi milin'), { status: 400 });
+  if (!Array.isArray(rows) || !rows.length) throw Object.assign(new Error('No rows found'), { status: 400 });
 
   const admissionNos = [...new Set(rows.map(r => String(r.admitNo || '').trim()).filter(Boolean))];
   const admissions = admissionNos.length
@@ -5239,7 +5239,7 @@ async function createAdmission(data, actor = null) {
     });
     if (existing) {
       throw Object.assign(
-        new Error(`Admission # ${admissionNo} pehle se exist karta hai (Patient: ${existing.patientName})`),
+        new Error(`Admission # ${admissionNo} already exists (Patient: ${existing.patientName})`),
         { status: 400 }
       );
     }
@@ -5800,7 +5800,7 @@ async function getUnpaidPanelAdmissions({ panelCompanyId, month, year }) {
   const compId = Number(panelCompanyId);
   const m = Number(month);
   const y = Number(year);
-  if (!compId || !m || !y) throw Object.assign(new Error('Company aur Billing Month zaroori hai'), { status: 400 });
+  if (!compId || !m || !y) throw Object.assign(new Error('Company and Billing Month are required'), { status: 400 });
 
   const start = new Date(y, m - 1, 1);
   const end = new Date(y, m, 1);
@@ -5896,17 +5896,17 @@ async function receivePanelCheque({ panelCompanyId, billingMonth, billingYear, c
   const compId = Number(panelCompanyId);
   const m = Number(billingMonth);
   const y = Number(billingYear);
-  if (!compId) throw Object.assign(new Error('Panel Company zaroori hai'), { status: 400 });
-  if (!m || !y) throw Object.assign(new Error('Billing Month/Year zaroori hai'), { status: 400 });
-  if (!chequeNo?.trim()) throw Object.assign(new Error('Cheque # zaroori hai'), { status: 400 });
-  if (!chequeDate) throw Object.assign(new Error('Cheque Date zaroori hai'), { status: 400 });
+  if (!compId) throw Object.assign(new Error('Panel Company is required'), { status: 400 });
+  if (!m || !y) throw Object.assign(new Error('Billing Month/Year is required'), { status: 400 });
+  if (!chequeNo?.trim()) throw Object.assign(new Error('Cheque # is required'), { status: 400 });
+  if (!chequeDate) throw Object.assign(new Error('Cheque Date is required'), { status: 400 });
   const ids = Array.isArray(admissionIds) ? [...new Set(admissionIds.map(Number).filter(Boolean))] : [];
   const opdIds = Array.isArray(opdVisitIds) ? [...new Set(opdVisitIds.map(Number).filter(Boolean))] : [];
-  if (!ids.length && !opdIds.length) throw Object.assign(new Error('Kam az kam ek bill select karo'), { status: 400 });
+  if (!ids.length && !opdIds.length) throw Object.assign(new Error('Select at least one bill'), { status: 400 });
   const received = Number(receivedAmount);
-  if (!Number.isFinite(received) || received < 0) throw Object.assign(new Error('Amount valid number honi chahiye'), { status: 400 });
+  if (!Number.isFinite(received) || received < 0) throw Object.assign(new Error('Amount must be a valid number'), { status: 400 });
   const chequeDt = new Date(chequeDate);
-  if (Number.isNaN(chequeDt.getTime())) throw Object.assign(new Error('Cheque Date invalid hai'), { status: 400 });
+  if (Number.isNaN(chequeDt.getTime())) throw Object.assign(new Error('Cheque Date is not valid'), { status: 400 });
   // Optional (Bank Reconciliation, 077): the bank it went into and when.
   const bankId = bankAccountId ? Number(bankAccountId) : null;
   if (bankId && !(await prisma.accBankAccount.findUnique({ where: { id: bankId }, select: { id: true } }))) throw Object.assign(new Error('Bank Account not found'), { status: 400 });
@@ -5918,7 +5918,7 @@ async function receivePanelCheque({ panelCompanyId, billingMonth, billingYear, c
       })
     : [];
   if (admissions.length !== ids.length) {
-    throw Object.assign(new Error('Kuch selected bills is company/status se match nahi karte'), { status: 400 });
+    throw Object.assign(new Error('Some selected bills do not match this company/status'), { status: 400 });
   }
 
   const opdVisits = opdIds.length
@@ -5927,7 +5927,7 @@ async function receivePanelCheque({ panelCompanyId, billingMonth, billingYear, c
       })
     : [];
   if (opdVisits.length !== opdIds.length) {
-    throw Object.assign(new Error('Kuch selected OPD slips is company/status se match nahi karte'), { status: 400 });
+    throw Object.assign(new Error('Some selected OPD slips do not match this company/status'), { status: 400 });
   }
 
   const [already, alreadyOpd] = await Promise.all([
@@ -5935,7 +5935,7 @@ async function receivePanelCheque({ panelCompanyId, billingMonth, billingYear, c
     opdIds.length ? prisma.clinicPanelChequeReceiptOpdItem.findMany({ where: { opdVisitId: { in: opdIds } } }) : [],
   ]);
   if (already.length || alreadyOpd.length) {
-    throw Object.assign(new Error('Kuch selected bills pehle se kisi cheque mein receive ho chuke hain'), { status: 409 });
+    throw Object.assign(new Error('Some selected bills have already been received in a cheque'), { status: 409 });
   }
 
   const [amountRows, opdAmountRows] = await Promise.all([
@@ -5997,7 +5997,7 @@ async function receivePanelCheque({ panelCompanyId, billingMonth, billingYear, c
 // import's synthetic "LEGACY-…" receipts are left out — their entry time is
 // the import run, not a real posting.
 async function getPanelChequePostingReport({ from, to, basis }) {
-  if (!from || !to) throw Object.assign(new Error('From aur To date zaroori hain'), { status: 400 });
+  if (!from || !to) throw Object.assign(new Error('From and To dates are required'), { status: 400 });
   const byPosted = String(basis || 'posting').toLowerCase() === 'posted';
 
   const where = { NOT: { createdByName: 'Legacy Import' } };
@@ -6005,7 +6005,7 @@ async function getPanelChequePostingReport({ from, to, basis }) {
   // real instant, so its day runs in PKT.
   const start = byPosted ? new Date(`${from}T00:00:00.000Z`) : new Date(`${from}T00:00:00+05:00`);
   const end = byPosted ? new Date(`${to}T23:59:59.999Z`) : new Date(`${to}T23:59:59.999+05:00`);
-  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) throw Object.assign(new Error('Date sahi nahi'), { status: 400 });
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) throw Object.assign(new Error('Date is not valid'), { status: 400 });
   where[byPosted ? 'chequeDate' : 'createdAt'] = { gte: start, lte: end };
 
   const receipts = await prisma.clinicPanelChequeReceipt.findMany({
@@ -6078,7 +6078,7 @@ function splitPatientTitle(fullName) {
 // tried and reverted same day — see chat — most of this sheet's admission
 // #s have no live counterpart at all, so match-only imported nothing).
 async function previewPanelChequeImport(rows) {
-  if (!Array.isArray(rows) || !rows.length) throw Object.assign(new Error('Koi row nahi mili'), { status: 400 });
+  if (!Array.isArray(rows) || !rows.length) throw Object.assign(new Error('No row found'), { status: 400 });
 
   const companies = await prisma.clinicPanelCompany.findMany();
   const companyByName = {};
@@ -6141,7 +6141,7 @@ async function previewPanelChequeImport(rows) {
 // companyNameMap) are skipped, same as existing-admission collisions/
 // in-file duplicates — never guessed.
 async function confirmPanelChequeImport(rows, { companyNameMap } = {}) {
-  if (!Array.isArray(rows) || !rows.length) throw Object.assign(new Error('Koi row nahi mili'), { status: 400 });
+  if (!Array.isArray(rows) || !rows.length) throw Object.assign(new Error('No row found'), { status: 400 });
 
   const companies = await prisma.clinicPanelCompany.findMany();
   const companyByName = {};
@@ -6302,7 +6302,7 @@ async function previewPanelMedicineIssuanceImport({ admissionNos, companyNames, 
 }
 
 async function confirmPanelMedicineIssuanceImportBatch(admissions, { companyNameMap } = {}) {
-  if (!Array.isArray(admissions) || !admissions.length) throw Object.assign(new Error('Koi admission nahi mili'), { status: 400 });
+  if (!Array.isArray(admissions) || !admissions.length) throw Object.assign(new Error('No admission found'), { status: 400 });
 
   const companies = await prisma.clinicPanelCompany.findMany();
   const companyByName = {};
@@ -6548,7 +6548,7 @@ async function previewPanelMedicineIssuanceTxnImport({ admissionNos, companyName
 }
 
 async function confirmPanelMedicineIssuanceTxnImportBatch(admissions, { companyNameMap } = {}) {
-  if (!Array.isArray(admissions) || !admissions.length) throw Object.assign(new Error('Koi admission nahi mili'), { status: 400 });
+  if (!Array.isArray(admissions) || !admissions.length) throw Object.assign(new Error('No admission found'), { status: 400 });
 
   const companies = await prisma.clinicPanelCompany.findMany();
   const companyByName = {};
@@ -6971,7 +6971,7 @@ async function previewPanelAdmitReportImport({ admissionNos, companyNames, total
 }
 
 async function confirmPanelAdmitReportImportBatch(admissions, { companyNameMap } = {}) {
-  if (!Array.isArray(admissions) || !admissions.length) throw Object.assign(new Error('Koi admission nahi mili'), { status: 400 });
+  if (!Array.isArray(admissions) || !admissions.length) throw Object.assign(new Error('No admission found'), { status: 400 });
 
   const companies = await prisma.clinicPanelCompany.findMany();
   const companyByName = {};
@@ -7073,11 +7073,11 @@ async function confirmPanelAdmitReportImportBatch(admissions, { companyNameMap }
 // and With Slip lists the slips. Cancelled slips are left out. Same shape as
 // getPanelAdmitReport so the page renders both alike.
 async function getPanelOpdAdmitReport({ fromDate, toDate, panelCompanyId }) {
-  if (!fromDate || !toDate) throw Object.assign(new Error('From aur To date zaroori hain'), { status: 400 });
+  if (!fromDate || !toDate) throw Object.assign(new Error('From and To dates are required'), { status: 400 });
   // Business day D runs D 08:00 PKT (= D 03:00 UTC) → D+1 08:00 PKT.
   const start = new Date(`${fromDate}T03:00:00.000Z`);
   const end = new Date(`${toDate}T03:00:00.000Z`);
-  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) throw Object.assign(new Error('Date sahi nahi'), { status: 400 });
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) throw Object.assign(new Error('Date is not valid'), { status: 400 });
   end.setUTCDate(end.getUTCDate() + 1);
   const companyId = panelCompanyId && String(panelCompanyId) !== 'ALL' ? Number(panelCompanyId) : null;
 
@@ -7313,7 +7313,7 @@ async function getLivePanelAdmitRows({ dateType, fromDate, toDate, panelCompanyI
 async function previewDoctorStatementImport({ doctorCode, doctorName, companyNames, totalVouchers, totalItems, totalAmount }) {
   const code = String(doctorCode || '').trim();
   const name = String(doctorName || '').trim();
-  if (!code) throw Object.assign(new Error('Doctor code nahi mila file mein'), { status: 400 });
+  if (!code) throw Object.assign(new Error('Doctor code not found in the file'), { status: 400 });
 
   // The file's own doctor code is a LEGACY code (e.g. "1030") that does not
   // necessarily match this doctor's live ClinicDoctor.code (e.g. "DAA") —
@@ -7345,7 +7345,7 @@ async function confirmDoctorStatementImport({ doctorCode, doctorName, companies 
   const code = String(doctorCode || '').trim();
   const name = String(doctorName || '').trim();
   if (!code || !Array.isArray(companies) || !companies.length) {
-    throw Object.assign(new Error('Doctor code ya company data nahi mila'), { status: 400 });
+    throw Object.assign(new Error('Doctor code or company data not found'), { status: 400 });
   }
 
   const [matchedDoctor, panelCompanies] = await Promise.all([
@@ -7411,7 +7411,7 @@ async function confirmDoctorStatementImport({ doctorCode, doctorName, companies 
 // includes those undated rows in every date-ranged export it produces.
 async function getDoctorStatement({ doctorId, fromDate, toDate }) {
   const doctor = await prisma.clinicDoctor.findUnique({ where: { id: Number(doctorId) } });
-  if (!doctor) throw Object.assign(new Error('Doctor nahi mila'), { status: 404 });
+  if (!doctor) throw Object.assign(new Error('Doctor not found'), { status: 404 });
 
   const vouchers = await prisma.clinicDoctorStatementVoucher.findMany({
     where: { clinicDoctorId: doctor.id },
@@ -7491,10 +7491,10 @@ async function updateAdmissionAdjustment(id, data, { isSuperAdmin = false } = {}
   let advanceChange = {};
   if (data.advancePayment !== undefined && data.advancePayment !== null && String(data.advancePayment).trim() !== '') {
     const amt = Number(data.advancePayment);
-    if (!Number.isFinite(amt) || amt < 0) throw Object.assign(new Error('Advance Payment sahi likhein'), { status: 400 });
+    if (!Number.isFinite(amt) || amt < 0) throw Object.assign(new Error('Enter a valid Advance Payment'), { status: 400 });
     const newAmt = Math.round(amt * 100) / 100;
     if (Math.abs(newAmt - (Number(admission.advancePayment) || 0)) > 0.004) {
-      if (!isSuperAdmin) throw Object.assign(new Error('Advance Payment badalne ki ijazat nahi — Super Admin se "Advance Payment edit" ki ijazat lein'), { status: 403 });
+      if (!isSuperAdmin) throw Object.assign(new Error('You may not change the Advance Payment — get the "Advance Payment edit" permission from the Super Admin'), { status: 403 });
       advanceChange = { advancePayment: newAmt };
     }
   }
@@ -7631,7 +7631,7 @@ async function updateAdmissionStatus(id, { status, reason, changedBy, changedAt 
   }
 
   if (!reason?.trim()) {
-    throw Object.assign(new Error('Reason likhna zaroori hai'), { status: 400 });
+    throw Object.assign(new Error('A reason is required'), { status: 400 });
   }
 
   const updated = await prisma.clinicAdmission.update({ where: { id: Number(id) }, data: { status } });
@@ -7687,26 +7687,26 @@ async function getBedShiftHistory(admissionId) {
 async function shiftAdmissionBed(admissionId, { newBedId, shiftedBy, shiftedAt }) {
   const admission = await prisma.clinicAdmission.findUnique({ where: { id: Number(admissionId) } });
   if (!admission) throw Object.assign(new Error('Admission not found'), { status: 404 });
-  if (admission.status !== 'active') throw Object.assign(new Error('Bed shift sirf admit patient ki ho sakti hai — discharge file mein "Ward Theek Karein" use karein'), { status: 400 });
+  if (admission.status !== 'active') throw Object.assign(new Error('Bed shift is only for an admitted patient — use "Correct Ward" on a discharged file'), { status: 400 });
   let when = new Date();
   if (shiftedAt) {
     when = new Date(shiftedAt);
-    if (Number.isNaN(when.getTime())) throw Object.assign(new Error('Shift ka waqt sahi nahi'), { status: 400 });
-    if (when > new Date(Date.now() + 5 * 60000)) throw Object.assign(new Error('Shift ka waqt aage ka nahi ho sakta'), { status: 400 });
+    if (Number.isNaN(when.getTime())) throw Object.assign(new Error('Shift time is not valid'), { status: 400 });
+    if (when > new Date(Date.now() + 5 * 60000)) throw Object.assign(new Error('Shift time cannot be in the future'), { status: 400 });
     const lastShift = await prisma.clinicBedShiftHistory.findFirst({ where: { admissionId: admission.id }, orderBy: { shiftedAt: 'desc' }, select: { shiftedAt: true } });
     const floor = lastShift?.shiftedAt && lastShift.shiftedAt > admission.createdAt ? lastShift.shiftedAt : admission.createdAt;
-    if (when <= floor) throw Object.assign(new Error('Shift ka waqt admission / pichli shift ke baad ka hona chahiye'), { status: 400 });
+    if (when <= floor) throw Object.assign(new Error('Shift time must be after the admission / the previous shift'), { status: 400 });
   }
 
   const newBed = await prisma.clinicBed.findUnique({ where: { id: Number(newBedId) } });
   if (!newBed) throw Object.assign(new Error('Bed not found'), { status: 404 });
-  if (newBed.status === 'not_working') throw Object.assign(new Error('Yeh bed "Not Working" hai — select nahi ho sakta'), { status: 400 });
-  if (newBed.id === admission.bedId) throw Object.assign(new Error('Patient pehle se isi bed par hai'), { status: 400 });
+  if (newBed.status === 'not_working') throw Object.assign(new Error('This bed is "Not Working" — it cannot be selected'), { status: 400 });
+  if (newBed.id === admission.bedId) throw Object.assign(new Error('The patient is already on this bed'), { status: 400 });
 
   const conflict = await prisma.clinicAdmission.findFirst({
     where: { status: 'active', bedId: newBed.id, id: { not: admission.id } },
   });
-  if (conflict) throw Object.assign(new Error('Yeh bed pehle se kisi aur active patient ke pass hai'), { status: 409 });
+  if (conflict) throw Object.assign(new Error('This bed is already taken by another active patient'), { status: 409 });
 
   const oldBedId = admission.bedId;
 
@@ -7737,25 +7737,25 @@ async function correctAdmissionWard(admissionId, { roomCategoryId, bedId }) {
   const admission = await prisma.clinicAdmission.findUnique({ where: { id: Number(admissionId) } });
   if (!admission) throw Object.assign(new Error('Admission not found'), { status: 404 });
   if (!['active', 'discharge', 'closed'].includes(admission.status)) {
-    throw Object.assign(new Error('Is file ka ward nahi badal sakta'), { status: 400 });
+    throw Object.assign(new Error('The ward of this file cannot be changed'), { status: 400 });
   }
   const shifts = await prisma.clinicBedShiftHistory.count({ where: { admissionId: admission.id } });
-  if (shifts) throw Object.assign(new Error('Is file ki bed shift history hai — ward Bed Shift se theek karein'), { status: 400 });
+  if (shifts) throw Object.assign(new Error('This file has a bed shift history — correct the ward through Bed Shift'), { status: 400 });
   const room = await prisma.clinicRoomCategory.findUnique({ where: { id: Number(roomCategoryId) } });
-  if (!room) throw Object.assign(new Error('Ward chunein'), { status: 400 });
+  if (!room) throw Object.assign(new Error('Choose a ward'), { status: 400 });
 
   if (admission.status !== 'active') {
     return prisma.clinicAdmission.update({ where: { id: admission.id }, data: { roomCategoryId: room.id, bedId: null } });
   }
 
   const newBedId = bedId ? Number(bedId) : null;
-  if (!newBedId) throw Object.assign(new Error('Bed chunein'), { status: 400 });
+  if (!newBedId) throw Object.assign(new Error('Choose a bed'), { status: 400 });
   if (newBedId !== admission.bedId) {
     const bed = await prisma.clinicBed.findUnique({ where: { id: newBedId } });
-    if (!bed || bed.roomCategoryId !== room.id) throw Object.assign(new Error('Bed is ward ka nahi hai'), { status: 400 });
-    if (bed.status === 'not_working') throw Object.assign(new Error('Yeh bed "Not Working" hai'), { status: 400 });
+    if (!bed || bed.roomCategoryId !== room.id) throw Object.assign(new Error('This bed is not in this ward'), { status: 400 });
+    if (bed.status === 'not_working') throw Object.assign(new Error('This bed is "Not Working"'), { status: 400 });
     const conflict = await prisma.clinicAdmission.findFirst({ where: { status: 'active', bedId: newBedId, id: { not: admission.id } } });
-    if (conflict) throw Object.assign(new Error('Yeh bed pehle se kisi aur active patient ke pass hai'), { status: 409 });
+    if (conflict) throw Object.assign(new Error('This bed is already taken by another active patient'), { status: 409 });
   }
   const updated = await prisma.clinicAdmission.update({ where: { id: admission.id }, data: { roomCategoryId: room.id, bedId: newBedId } });
   if (admission.bedId && admission.bedId !== newBedId) await releaseBedOrDelay(admission.bedId).catch(() => {});
@@ -8350,9 +8350,9 @@ async function updateWardHistoryRate(admissionId, enteredAt, rate) {
   const admission = await prisma.clinicAdmission.findUnique({ where: { id: Number(admissionId) } });
   if (!admission) throw Object.assign(new Error('Admission not found'), { status: 404 });
   const r = Number(rate);
-  if (!Number.isFinite(r) || r < 0) throw Object.assign(new Error('Rate valid number honi chahiye'), { status: 400 });
+  if (!Number.isFinite(r) || r < 0) throw Object.assign(new Error('Rate must be a valid number'), { status: 400 });
   const enteredAtDate = new Date(enteredAt);
-  if (Number.isNaN(enteredAtDate.getTime())) throw Object.assign(new Error('enteredAt invalid hai'), { status: 400 });
+  if (Number.isNaN(enteredAtDate.getTime())) throw Object.assign(new Error('enteredAt is not valid'), { status: 400 });
 
   return prisma.clinicWardHistoryRateOverride.upsert({
     where: { admissionId_enteredAt: { admissionId: Number(admissionId), enteredAt: enteredAtDate } },
@@ -8383,7 +8383,7 @@ async function assertProvisionalItemNotDuplicate(admissionId, { roomCategoryId, 
     roomCategoryId ? prisma.clinicRoomCategory.findUnique({ where: { id: Number(roomCategoryId) }, select: { name: true } }) : null,
   ]);
   throw Object.assign(new Error(
-    `${head?.description || 'Yeh Head'}${ward ? ` (${ward.name})` : ''} pehle se bill mein hai — dobara add nahi ho sakta, wahi row edit karein`
+    `${head?.description || 'This head'}${ward ? ` (${ward.name})` : ''} is already on the bill — it cannot be added again; edit that row`
   ), { status: 400 });
 }
 
@@ -8425,14 +8425,14 @@ async function addProvisionalBillItemFromVisit(admissionId, opdVisitId, override
   const visit = await prisma.clinicOpdVisit.findUnique({ where: { id: Number(opdVisitId) } });
   if (!visit) throw Object.assign(new Error('Slip not found'), { status: 404 });
   if (visit.admitNo !== admission.admissionNo || !visit.adjustPayment) {
-    throw Object.assign(new Error('Yeh slip is admission se linked nahi hai'), { status: 400 });
+    throw Object.assign(new Error('This slip is not linked to this admission'), { status: 400 });
   }
   if (visit.department === 'Laboratory') {
-    throw Object.assign(new Error('Laboratory slips khud-ba-khud Diagnostic Bill mein aati hain'), { status: 400 });
+    throw Object.assign(new Error('Laboratory slips come into the Diagnostic Bill automatically'), { status: 400 });
   }
 
   const already = await prisma.clinicProvisionalBillItem.findFirst({ where: { sourceOpdVisitId: visit.id } });
-  if (already) throw Object.assign(new Error('Yeh slip pehle se add ho chuki hai'), { status: 409 });
+  if (already) throw Object.assign(new Error('This slip has already been added'), { status: 409 });
 
   const heads = await prisma.clinicBillHead.findMany({ where: { type: { in: ['provisional', 'both'] } } });
   const deptKey = firstWordKey(visit.department);
@@ -8531,8 +8531,8 @@ async function findOpdBillForVisit(visit) {
 
 async function assertOpdBillOpen(billId) {
   const bill = await prisma.clinicPanelOpdBill.findUnique({ where: { id: Number(billId) } });
-  if (!bill) throw Object.assign(new Error('OPD Bill nahi mila'), { status: 404 });
-  if (bill.closedAt) throw Object.assign(new Error('Yeh OPD Bill close ho chuka hai — ab is mein kuch nahi badal sakta'), { status: 400 });
+  if (!bill) throw Object.assign(new Error('OPD Bill not found'), { status: 404 });
+  if (bill.closedAt) throw Object.assign(new Error('This OPD Bill is closed — nothing in it can be changed now'), { status: 400 });
   return bill;
 }
 
@@ -8613,21 +8613,21 @@ async function searchPanelOpdBills(q) {
 async function openPanelOpdBill(serialNo, { createdByName } = {}) {
   const no = String(serialNo || '').trim();
   const visit = await prisma.clinicOpdVisit.findFirst({ where: { serialNo: no } });
-  if (!visit) throw Object.assign(new Error('Is Slip # ka koi record nahi mila'), { status: 404 });
-  if (String(visit.paymentType || '').toLowerCase() !== 'panel') throw Object.assign(new Error('Yeh slip panel ki nahi hai'), { status: 400 });
-  if (visit.status !== 'active') throw Object.assign(new Error('Yeh slip cancel ho chuki hai'), { status: 400 });
-  if (visit.adjustPayment) throw Object.assign(new Error(`Yeh slip Admission # ${visit.admitNo || ''} ke bill mein jati hai — Panel Provisional Bill se dekhein`), { status: 400 });
+  if (!visit) throw Object.assign(new Error('No record found for this Slip #'), { status: 404 });
+  if (String(visit.paymentType || '').toLowerCase() !== 'panel') throw Object.assign(new Error('This slip is not a panel slip'), { status: 400 });
+  if (visit.status !== 'active') throw Object.assign(new Error('This slip has been cancelled'), { status: 400 });
+  if (visit.adjustPayment) throw Object.assign(new Error(`This slip goes on the bill of Admission # ${visit.admitNo || ''} — view it in the Panel Provisional Bill`), { status: 400 });
 
   const existing = await findOpdBillForVisit(visit);
   if (existing) return { id: existing.id };
   if (!OPD_BILL_PRIMARY_DEPTS.includes(visit.department)) {
-    throw Object.assign(new Error('Is slip ka koi OPD Bill nahi — OPD Bill General OPD ya Consultant OPD ki slip se khulta hai'), { status: 400 });
+    throw Object.assign(new Error('This slip has no OPD Bill — an OPD Bill opens from a General OPD or Consultant OPD slip'), { status: 400 });
   }
   const later = await prisma.clinicPanelOpdBill.findFirst({
     where: { ...panelPatientWhere(visit), startAt: { gt: visit.createdAt } },
     select: { serialNo: true },
   });
-  if (later) throw Object.assign(new Error(`Is patient ka is slip ke baad wala OPD Bill (Slip # ${later.serialNo}) pehle se bana hua hai`), { status: 400 });
+  if (later) throw Object.assign(new Error(`This patient already has a later OPD Bill (Slip # ${later.serialNo})`), { status: 400 });
 
   const bill = await prisma.clinicPanelOpdBill.create({
     data: {
@@ -8693,21 +8693,21 @@ async function proposeOpdSubDept({ departmentId, subDepartmentText, doctorId }) 
 // What converting this Patients List slip would do, decided but not done.
 async function previewPatientVisitAsOpdSlip(patientVisitId) {
   const row = await prisma.patientVisit.findUnique({ where: { id: Number(patientVisitId) } });
-  if (!row) throw Object.assign(new Error('Patients List mein yeh slip nahi mili'), { status: 404 });
+  if (!row) throw Object.assign(new Error('This slip was not found in the Patients List'), { status: 404 });
 
   const blockers = [];
-  if (String(row.paymentType || '').toLowerCase() !== 'panel') blockers.push('Yeh slip panel ki nahi hai');
-  if (row.admitNo) blockers.push(`Yeh slip Admission # ${row.admitNo} se judi hai — Panel Provisional Bill se dekhein`);
+  if (String(row.paymentType || '').toLowerCase() !== 'panel') blockers.push('This slip is not a panel slip');
+  if (row.admitNo) blockers.push(`This slip is linked to Admission # ${row.admitNo} — view it in the Panel Provisional Bill`);
 
   const serial = row.serialNo == null ? '' : String(row.serialNo);
-  if (!serial) blockers.push('Is slip ka koi Slip # nahi');
+  if (!serial) blockers.push('This slip has no Slip #');
   const serialTaken = serial ? await prisma.clinicOpdVisit.findFirst({ where: { serialNo: serial }, select: { id: true } }) : null;
-  if (serialTaken) blockers.push(`Slip # ${serial} naye system mein pehle se mojood hai`);
+  if (serialTaken) blockers.push(`Slip # ${serial} already exists in the new system`);
 
   const dept = await resolveDepartment(row.department);
-  if (!dept) blockers.push(`Department "${row.department || '—'}" departments ki list mein nahi hai`);
+  if (!dept) blockers.push(`Department "${row.department || '—'}" is not in the departments list`);
   else if (!OPD_BILL_PRIMARY_DEPTS.some((d) => departmentKey(d) === departmentKey(dept.name))) {
-    blockers.push(`OPD Bill sirf ${OPD_BILL_PRIMARY_DEPTS.join(' / ')} ki slip se khulta hai — yeh ${dept.name} ki hai`);
+    blockers.push(`An OPD Bill opens only from a ${OPD_BILL_PRIMARY_DEPTS.join(' / ')} slip — this one is ${dept.name}`);
   }
 
   // Doctor: exact name first, then the same fuzzy compare the admission
@@ -8720,7 +8720,7 @@ async function previewPatientVisitAsOpdSlip(patientVisitId) {
     const target = normalizeForFuzzyMatch(row.doctor);
     doctor = all.find((d) => normalizeForFuzzyMatch(d.name) === target) || null;
   }
-  if (!doctor) blockers.push(`Doctor "${row.doctor || '—'}" doctors ki list mein nahi mila`);
+  if (!doctor) blockers.push(`Doctor "${row.doctor || '—'}" was not found in the doctors list`);
 
   const subDept = dept && doctor
     ? await proposeOpdSubDept({ departmentId: dept.id, subDepartmentText: row.subDepartment, doctorId: doctor.id })
@@ -8769,23 +8769,23 @@ async function convertPatientVisitToOpdBill(patientVisitId, { panelCompanyId, pa
     throw Object.assign(new Error(preview.blockers.join('; ')), { status: 400 });
   }
   if (!panelCompanyId) {
-    throw Object.assign(new Error('Panel company select karein'), { status: 400 });
+    throw Object.assign(new Error('Select a panel company'), { status: 400 });
   }
 
   const chosenId = Number(subDeptId) || preview.subDept.proposed?.id;
   if (!chosenId) {
-    throw Object.assign(new Error('Sub Department select karein'), { status: 400 });
+    throw Object.assign(new Error('Select a Sub Department'), { status: 400 });
   }
   const chosen = preview.subDept.options.find((s) => s.id === chosenId);
   if (!chosen) {
-    throw Object.assign(new Error('Yeh Sub Department is department ka nahi hai'), { status: 400 });
+    throw Object.assign(new Error('This Sub Department does not belong to this department'), { status: 400 });
   }
   // The slip's own "received" is 0 on a panel slip — the company settles later
   // — so the real price comes from the doctor's rate, exactly as the admission
   // promotion does. Without a rate there is nothing to bill.
   const rate = Number(chosen.rate || 0);
   if (!rate) {
-    throw Object.assign(new Error(`${preview.doctor.name} ka ${chosen.name} ka rate set nahi hai — Consultant Rates mein daalein`), { status: 400 });
+    throw Object.assign(new Error(`No rate is set for ${preview.doctor.name} — ${chosen.name}; add it in Consultant Rates`), { status: 400 });
   }
 
   const row = await prisma.patientVisit.findUnique({ where: { id: Number(patientVisitId) } });
@@ -8817,7 +8817,7 @@ async function convertPatientVisitToOpdBill(patientVisitId, { panelCompanyId, pa
     select: { serialNo: true },
   });
   if (later) {
-    throw Object.assign(new Error(`Is patient ka is slip ke baad wala OPD Bill (Slip # ${later.serialNo}) pehle se bana hua hai`), { status: 400 });
+    throw Object.assign(new Error(`This patient already has a later OPD Bill (Slip # ${later.serialNo})`), { status: 400 });
   }
 
   const created = await prisma.$transaction(async (tx) => {
@@ -8852,7 +8852,7 @@ async function convertPatientVisitToOpdBill(patientVisitId, { panelCompanyId, pa
 // with `admission` standing in for the bill and isOpd set.
 async function getPanelOpdBillDetail(billId) {
   const bill = await prisma.clinicPanelOpdBill.findUnique({ where: { id: Number(billId) } });
-  if (!bill) throw Object.assign(new Error('OPD Bill nahi mila'), { status: 404 });
+  if (!bill) throw Object.assign(new Error('OPD Bill not found'), { status: 404 });
 
   const [primary, members, items, outsideItems, panelCompany, panelEmployee, panelDependent] = await Promise.all([
     prisma.clinicOpdVisit.findUnique({ where: { id: bill.opdVisitId }, include: { doctors: { include: { doctor: true } } } }),
@@ -8992,7 +8992,7 @@ async function addPanelOpdBillItem(billId, { roomCategoryId, billHeadId, qty, ra
       where: { opdBillId: Number(billId), billHeadId: Number(billHeadId), roomCategoryId: roomCategoryId ? Number(roomCategoryId) : null, sourceOpdVisitId: null },
       select: { id: true },
     });
-    if (dup) throw Object.assign(new Error('Yeh Head pehle se bill mein hai — dobara add nahi ho sakta, wahi row edit karein'), { status: 400 });
+    if (dup) throw Object.assign(new Error('This head is already on the bill — it cannot be added again; edit that row'), { status: 400 });
   }
   const q = Number(qty) || 1;
   const r = Number(rate) || 0;
@@ -9014,10 +9014,10 @@ async function addPanelOpdBillItemFromVisit(billId, opdVisitId, overrideAmount) 
   const visit = await prisma.clinicOpdVisit.findUnique({ where: { id: Number(opdVisitId) } });
   if (!visit) throw Object.assign(new Error('Slip not found'), { status: 404 });
   const owner = await findOpdBillForVisit(visit);
-  if (!owner || owner.id !== bill.id) throw Object.assign(new Error('Yeh slip is OPD Bill ki nahi hai'), { status: 400 });
-  if (visit.department === 'Laboratory') throw Object.assign(new Error('Laboratory slips khud-ba-khud Diagnostic Bill mein aati hain'), { status: 400 });
+  if (!owner || owner.id !== bill.id) throw Object.assign(new Error('This slip does not belong to this OPD Bill'), { status: 400 });
+  if (visit.department === 'Laboratory') throw Object.assign(new Error('Laboratory slips come into the Diagnostic Bill automatically'), { status: 400 });
   const already = await prisma.clinicPanelOpdBillItem.findFirst({ where: { opdBillId: bill.id, sourceOpdVisitId: visit.id }, select: { id: true } });
-  if (already) throw Object.assign(new Error('Yeh slip pehle se bill mein hai'), { status: 400 });
+  if (already) throw Object.assign(new Error('This slip is already on the bill'), { status: 400 });
 
   const heads = await prisma.clinicBillHead.findMany({ where: { type: { in: ['provisional', 'both'] } } });
   const matchedHead = heads.find((h) => firstWordKey(h.description) === firstWordKey(visit.department)) || null;
@@ -9057,11 +9057,11 @@ async function deletePanelOpdBillItem(itemId) {
 
 async function addPanelOpdBillPharmacyItem(billId, { storeId, medicine, dosage, qty, unit, rate, medDate, remarks, createdByName }) {
   await assertOpdBillOpen(billId);
-  if (!storeId) throw Object.assign(new Error('Medical Store select karna zaroori hai'), { status: 400 });
+  if (!storeId) throw Object.assign(new Error('Select a Medical Store'), { status: 400 });
   const store = await prisma.clinicPharmacyStore.findUnique({ where: { id: Number(storeId) }, select: { id: true } });
-  if (!store) throw Object.assign(new Error('Yeh Medical Store nahi mila'), { status: 400 });
-  if (!medicine?.trim()) throw Object.assign(new Error('Medicine naam zaroori hai'), { status: 400 });
-  if (!medDate) throw Object.assign(new Error('Date zaroori hai'), { status: 400 });
+  if (!store) throw Object.assign(new Error('This Medical Store was not found'), { status: 400 });
+  if (!medicine?.trim()) throw Object.assign(new Error('Medicine name is required'), { status: 400 });
+  if (!medDate) throw Object.assign(new Error('Date is required'), { status: 400 });
   const q = Number(qty) || 1;
   const r = Number(rate) || 0;
   return prisma.clinicPanelOpdBillPharmacyItem.create({
@@ -9123,7 +9123,7 @@ async function deletePharmacyStore(id) {
   const inUse = await prisma.clinicProvisionalPharmacyItem.findFirst({ where: { storeId: Number(id) } })
     || await prisma.clinicPanelOpdBillPharmacyItem.findFirst({ where: { storeId: Number(id) } });
   if (inUse) {
-    throw Object.assign(new Error('Ye store kisi outside-pharmacy entry se linked hai — pehle "Disable" karein, delete nahi ho sakti'), { status: 400 });
+    throw Object.assign(new Error('This store is linked to an outside-pharmacy entry — it cannot be deleted; "Disable" it instead'), { status: 400 });
   }
   return prisma.clinicPharmacyStore.delete({ where: { id: Number(id) } });
 }
@@ -9141,11 +9141,11 @@ async function listProvisionalPharmacyItems(admissionId) {
 async function addProvisionalPharmacyItem(admissionId, { storeId, medicine, dosage, qty, unit, rate, medDate, remarks, createdByName }) {
   const admission = await prisma.clinicAdmission.findUnique({ where: { id: Number(admissionId) } });
   if (!admission) throw Object.assign(new Error('Admission not found'), { status: 404 });
-  if (!storeId) throw Object.assign(new Error('Medical Store select karna zaroori hai'), { status: 400 });
+  if (!storeId) throw Object.assign(new Error('Select a Medical Store'), { status: 400 });
   const store = await prisma.clinicPharmacyStore.findUnique({ where: { id: Number(storeId) }, select: { id: true } });
-  if (!store) throw Object.assign(new Error('Yeh Medical Store nahi mila'), { status: 400 });
-  if (!medicine?.trim()) throw Object.assign(new Error('Medicine naam zaroori hai'), { status: 400 });
-  if (!medDate) throw Object.assign(new Error('Date zaroori hai'), { status: 400 });
+  if (!store) throw Object.assign(new Error('This Medical Store was not found'), { status: 400 });
+  if (!medicine?.trim()) throw Object.assign(new Error('Medicine name is required'), { status: 400 });
+  if (!medDate) throw Object.assign(new Error('Date is required'), { status: 400 });
   const q = Number(qty) || 1;
   const r = Number(rate) || 0;
   return prisma.clinicProvisionalPharmacyItem.create({
@@ -9673,7 +9673,7 @@ async function addDischargeBillItem(admissionId, { billHeadId, doctorId, subDept
     });
     if (dup) {
       throw Object.assign(new Error(
-        `${billHead.description}${billHead.refDepartmentId ? ' (isi Doctor / Sub-Department ke saath)' : ''} pehle se bill mein hai — dobara add nahi ho sakta, wahi row ki Amount edit karein`
+        `${billHead.description}${billHead.refDepartmentId ? ' (with this Doctor / Sub-Department)' : ''} is already on the bill — it cannot be added again; edit that row's Amount`
       ), { status: 400 });
     }
   }
@@ -9683,12 +9683,12 @@ async function addDischargeBillItem(admissionId, { billHeadId, doctorId, subDept
   let rowAmount = amt;
   if (billHead?.refDepartmentId) {
     if (!doctorId || !subDeptId) {
-      throw Object.assign(new Error(`${billHead.description || 'Ye head'} ke liye Doctor aur Sub-Department dono select karna zaroori hai`), { status: 400 });
+      throw Object.assign(new Error(`Select both the Doctor and the Sub-Department for ${billHead.description || 'this head'}`), { status: 400 });
     }
     const link = await prisma.clinicDoctorSubDept.findFirst({
       where: { doctorId: Number(doctorId), subDeptId: Number(subDeptId) },
     });
-    if (!link) throw Object.assign(new Error('Is doctor ki is Sub-Department ke liye fees set nahi hai'), { status: 400 });
+    if (!link) throw Object.assign(new Error('No fee is set for this doctor in this Sub-Department'), { status: 400 });
     // A panel file's Distribution shares by the Panel % when set (migration 108).
     const split = feeSplitFor(amt, link, { panel: admission.patientCategory === 'panel' });
     doctorFee = split.doctorFee;
@@ -9726,7 +9726,7 @@ async function updateDischargeBillItem(itemId, { amount }) {
   const item = await prisma.clinicDischargeBillItem.findUnique({ where: { id: Number(itemId) } });
   if (!item) throw Object.assign(new Error('Row not found'), { status: 404 });
   const amt = Number(amount);
-  if (!Number.isFinite(amt) || amt < 0) throw Object.assign(new Error('Amount valid number honi chahiye'), { status: 400 });
+  if (!Number.isFinite(amt) || amt < 0) throw Object.assign(new Error('Amount must be a valid number'), { status: 400 });
   const qty = Number(item.qty) || 1;
   const data = { amount: amt, rate: qty ? amt / qty : amt };
 
@@ -9756,10 +9756,10 @@ async function deleteDischargeBillItem(itemId) {
 function resolveClosingDate(closingDate) {
   if (!closingDate) return null;
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(closingDate));
-  if (!m) throw Object.assign(new Error('Closing Date sahi nahi'), { status: 400 });
+  if (!m) throw Object.assign(new Error('Closing Date is not valid'), { status: 400 });
   const d = new Date();
   d.setFullYear(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-  if (Number.isNaN(d.getTime())) throw Object.assign(new Error('Closing Date sahi nahi'), { status: 400 });
+  if (Number.isNaN(d.getTime())) throw Object.assign(new Error('Closing Date is not valid'), { status: 400 });
   return d;
 }
 
@@ -9770,7 +9770,7 @@ async function finalizeDischarge(admissionId, { discountAmount, otherIncome, cas
   // This page never discharges anymore (Discharge Certificate does) — it
   // only finalizes/closes a file that's already in 'discharge' status.
   if (admission.status !== 'discharge') {
-    throw Object.assign(new Error('Sirf discharge ho chuke patients ki file yahan se close ho sakti hai'), { status: 400 });
+    throw Object.assign(new Error('Only a discharged patient\'s file can be closed here'), { status: 400 });
   }
 
   // File can only be closed once Balance Amount is fully cleared (Refund
@@ -9785,7 +9785,7 @@ async function finalizeDischarge(admissionId, { discountAmount, otherIncome, cas
   // is posted to Accounts for it. Cash files never get that option.
   const isPanel = admission.patientCategory === 'panel';
   if (otherIncome && !isPanel) {
-    throw Object.assign(new Error('Other Income sirf Panel file ke liye hai'), { status: 400 });
+    throw Object.assign(new Error('Other Income is for Panel files only'), { status: 400 });
   }
   if (cashPending && isPanel) {
     throw Object.assign(new Error('Cash Pending is for cash files — a panel file uses "Goes to Other Income"'), { status: 400 });
@@ -9811,8 +9811,8 @@ async function finalizeDischarge(admissionId, { discountAmount, otherIncome, cas
   if (balance > 0) {
     throw Object.assign(
       new Error(isPanel
-        ? `File close nahi ho sakti — Balance Rs. ${balance.toFixed(2)} baaki hai. Panel file ke liye "Goes to Other Income" tick karein`
-        : `File close nahi ho sakti — Balance Amount abhi bhi Rs. ${balance.toFixed(2)} baaki hai`),
+        ? `The file cannot be closed — Balance Rs. ${balance.toFixed(2)} is still due. For a Panel file tick "Goes to Other Income"`
+        : `The file cannot be closed — Balance Amount Rs. ${balance.toFixed(2)} is still due`),
       { status: 400 }
     );
   }
@@ -9854,13 +9854,13 @@ const DAY_CARE_CLOSED_BY = 'Auto Close (Day Care)';
 function dayCareHoldReason(admission, { balanceInfo, pendingSlips, pendingDiagnosticSlips }, reopened) {
   const bill = Math.round(balanceInfo.billAmount);
   const slips = pendingSlips.length + pendingDiagnosticSlips.length;
-  if (admission.patientCategory === 'panel') return 'Panel file hai';
+  if (admission.patientCategory === 'panel') return 'It is a panel file';
   // Staff opened it again on purpose — closing it once more would undo that.
-  if (reopened) return 'File dobara kholi gayi hai';
-  if (balanceInfo.amountReceived !== DAY_CARE_FILE_AMOUNT) return `Received Rs. ${balanceInfo.amountReceived} hai, Rs. ${DAY_CARE_FILE_AMOUNT} nahi`;
-  if (slips) return `${slips} slip Provisional Bill mein add honi baaki hai`;
-  if (balanceInfo.discount > 0) return 'Discount laga hua hai';
-  if (bill !== 0 && bill !== DAY_CARE_FILE_AMOUNT) return `Bill Rs. ${bill} hai, Rs. ${DAY_CARE_FILE_AMOUNT} nahi`;
+  if (reopened) return 'File reopened';
+  if (balanceInfo.amountReceived !== DAY_CARE_FILE_AMOUNT) return `Received is Rs. ${balanceInfo.amountReceived}, not Rs. ${DAY_CARE_FILE_AMOUNT}`;
+  if (slips) return `${slips} slip(s) still to be added to the Provisional Bill`;
+  if (balanceInfo.discount > 0) return 'A discount is applied';
+  if (bill !== 0 && bill !== DAY_CARE_FILE_AMOUNT) return `Bill is Rs. ${bill}, not Rs. ${DAY_CARE_FILE_AMOUNT}`;
   return null;
 }
 
@@ -9887,11 +9887,11 @@ async function getDayCareFiles() {
     const detail = await getProvisionalBillDetail(admission.id);
     const billAmount = Math.round(detail.balanceInfo.billAmount);
     let hold = dayCareHoldReason(admission, detail, reopened.has(admission.id));
-    if (!hold && !billAmount && !roomHead) hold = `"${DAY_CARE_ROOM_HEAD}" Bill Head nahi mila`;
+    if (!hold && !billAmount && !roomHead) hold = `"${DAY_CARE_ROOM_HEAD}" Bill Head not found`;
     // A discharged file may already carry its own Discharge and Refund rows.
     if (!hold && admission.status === 'discharge') {
       const finalBill = Math.round((await getDischargeBillDetail(admission.id)).billAmount);
-      if (finalBill && finalBill !== DAY_CARE_FILE_AMOUNT) hold = `Discharge Bill Rs. ${finalBill} hai, Rs. ${DAY_CARE_FILE_AMOUNT} nahi`;
+      if (finalBill && finalBill !== DAY_CARE_FILE_AMOUNT) hold = `Discharge Bill is Rs. ${finalBill}, not Rs. ${DAY_CARE_FILE_AMOUNT}`;
     }
     const closesAt = new Date(admission.createdAt.getTime() + DAY_CARE_HOURS * 3600000);
     files.push({
@@ -9974,9 +9974,9 @@ async function autoCloseDayCareFiles() {
 
 async function assertOpdDistOpen(billId) {
   const bill = await prisma.clinicPanelOpdBill.findUnique({ where: { id: Number(billId) } });
-  if (!bill) throw Object.assign(new Error('OPD Bill nahi mila'), { status: 404 });
-  if (!bill.closedAt) throw Object.assign(new Error('Pehle OPD Bill close karein — Distribution OPD us ke baad khulta hai'), { status: 400 });
-  if (bill.distClosedAt) throw Object.assign(new Error('Is OPD ki file close ho chuki hai'), { status: 400 });
+  if (!bill) throw Object.assign(new Error('OPD Bill not found'), { status: 404 });
+  if (!bill.closedAt) throw Object.assign(new Error('Close the OPD Bill first — Distribution OPD opens after that'), { status: 400 });
+  if (bill.distClosedAt) throw Object.assign(new Error('This OPD file is closed'), { status: 400 });
   return bill;
 }
 
@@ -10076,8 +10076,8 @@ async function importOpdBillIntoDistribution(bill) {
 // `admission` standing in for the OPD Bill, isOpd set.
 async function getPanelOpdDistDetail(billId) {
   let bill = await prisma.clinicPanelOpdBill.findUnique({ where: { id: Number(billId) } });
-  if (!bill) throw Object.assign(new Error('OPD Bill nahi mila'), { status: 404 });
-  if (!bill.closedAt) throw Object.assign(new Error('Pehle OPD Bill close karein — Distribution OPD us ke baad khulta hai'), { status: 400 });
+  if (!bill) throw Object.assign(new Error('OPD Bill not found'), { status: 404 });
+  if (!bill.closedAt) throw Object.assign(new Error('Close the OPD Bill first — Distribution OPD opens after that'), { status: 400 });
   if (!bill.distImported) {
     await importOpdBillIntoDistribution(bill);
     bill = await prisma.clinicPanelOpdBill.findUnique({ where: { id: bill.id } });
@@ -10164,15 +10164,15 @@ async function addPanelOpdDistItem(billId, { billHeadId, doctorId, subDeptId, am
       },
       select: { id: true },
     });
-    if (dup) throw Object.assign(new Error(`${billHead.description} pehle se bill mein hai — dobara add nahi ho sakta, wahi row ki Amount edit karein`), { status: 400 });
+    if (dup) throw Object.assign(new Error(`${billHead.description} is already on the bill — it cannot be added again; edit that row's Amount`), { status: 400 });
   }
   let doctorFee = null;
   let hospitalShare = null;
   let rowAmount = amt;
   if (billHead?.refDepartmentId) {
-    if (!doctorId || !subDeptId) throw Object.assign(new Error(`${billHead.description || 'Ye head'} ke liye Doctor aur Sub-Department dono select karna zaroori hai`), { status: 400 });
+    if (!doctorId || !subDeptId) throw Object.assign(new Error(`Select both the Doctor and the Sub-Department for ${billHead.description || 'this head'}`), { status: 400 });
     const link = await prisma.clinicDoctorSubDept.findFirst({ where: { doctorId: Number(doctorId), subDeptId: Number(subDeptId) } });
-    if (!link) throw Object.assign(new Error('Is doctor ki is Sub-Department ke liye fees set nahi hai'), { status: 400 });
+    if (!link) throw Object.assign(new Error('No fee is set for this doctor in this Sub-Department'), { status: 400 });
     // Distribution OPD is panel money — Panel % when set (migration 108).
     ({ doctorFee, hospitalShare } = feeSplitFor(amt, link, { panel: true }));
     rowAmount = doctorFee;
@@ -10190,7 +10190,7 @@ async function updatePanelOpdDistItem(itemId, { amount }) {
   if (!item) throw Object.assign(new Error('Row not found'), { status: 404 });
   await assertOpdDistOpen(item.opdBillId);
   const amt = Number(amount);
-  if (!Number.isFinite(amt) || amt < 0) throw Object.assign(new Error('Amount valid number honi chahiye'), { status: 400 });
+  if (!Number.isFinite(amt) || amt < 0) throw Object.assign(new Error('Amount must be a valid number'), { status: 400 });
   const qty = Number(item.qty) || 1;
   return prisma.clinicPanelOpdDistItem.update({
     where: { id: item.id },
@@ -10220,7 +10220,7 @@ async function finalizePanelOpdDist(billId, { discountAmount, otherIncome, chang
   const otherIncomeAmount = otherIncome ? outstanding : 0;
   const balance = outstanding - otherIncomeAmount;
   if (balance > 0) {
-    throw Object.assign(new Error(`File close nahi ho sakti — Balance Rs. ${balance.toFixed(2)} baaki hai. "Goes to Other Income" tick karein`), { status: 400 });
+    throw Object.assign(new Error(`The file cannot be closed — Balance Rs. ${balance.toFixed(2)} is still due. Tick "Goes to Other Income"`), { status: 400 });
   }
   return prisma.clinicPanelOpdBill.update({
     where: { id: Number(billId) },
@@ -11457,7 +11457,7 @@ async function importDoctorSubDeptRates(doctorId, rows, deptTitle, doctorName) {
     }
     if (!doctor) {
       const allDoctors2 = await prisma.clinicDoctor.findMany({ select: { id: true, name: true } });
-      throw new Error(`Doctor not found. DB mein yeh doctors hain: ${allDoctors2.map((d) => `[${d.id}] ${d.name}`).join(' | ')}`);
+      throw new Error(`Doctor not found. Doctors in the database: ${allDoctors2.map((d) => `[${d.id}] ${d.name}`).join(' | ')}`);
     }
   }
 
@@ -13804,10 +13804,10 @@ async function getMedicineList({ search, status } = {}) {
 async function createMedicine({ code, name, packSize, retailPrice, tradePrice }) {
   const cleanCode = String(code || '').trim();
   const cleanName = String(name || '').trim();
-  if (!cleanCode) throw Object.assign(new Error('Medicine code zaroori hai'), { status: 400 });
-  if (!cleanName) throw Object.assign(new Error('Medicine naam zaroori hai'), { status: 400 });
+  if (!cleanCode) throw Object.assign(new Error('Medicine code is required'), { status: 400 });
+  if (!cleanName) throw Object.assign(new Error('Medicine name is required'), { status: 400 });
   const existing = await prisma.clinicMedicine.findUnique({ where: { code: cleanCode } });
-  if (existing) throw Object.assign(new Error('Yeh code pehle se mojood hai'), { status: 400 });
+  if (existing) throw Object.assign(new Error('This code already exists'), { status: 400 });
   return prisma.clinicMedicine.create({
     data: {
       code: cleanCode,
@@ -13821,20 +13821,20 @@ async function createMedicine({ code, name, packSize, retailPrice, tradePrice })
 
 async function updateMedicine(id, { code, name, packSize, retailPrice, tradePrice, status }) {
   const medicine = await prisma.clinicMedicine.findUnique({ where: { id: Number(id) } });
-  if (!medicine) throw Object.assign(new Error('Medicine nahi mili'), { status: 404 });
+  if (!medicine) throw Object.assign(new Error('Medicine not found'), { status: 404 });
   const data = {};
   if (code !== undefined) {
     const cleanCode = String(code).trim();
-    if (!cleanCode) throw Object.assign(new Error('Medicine code zaroori hai'), { status: 400 });
+    if (!cleanCode) throw Object.assign(new Error('Medicine code is required'), { status: 400 });
     if (cleanCode !== medicine.code) {
       const dup = await prisma.clinicMedicine.findUnique({ where: { code: cleanCode } });
-      if (dup) throw Object.assign(new Error('Yeh code pehle se mojood hai'), { status: 400 });
+      if (dup) throw Object.assign(new Error('This code already exists'), { status: 400 });
     }
     data.code = cleanCode;
   }
   if (name !== undefined) {
     const cleanName = String(name).trim();
-    if (!cleanName) throw Object.assign(new Error('Medicine naam zaroori hai'), { status: 400 });
+    if (!cleanName) throw Object.assign(new Error('Medicine name is required'), { status: 400 });
     data.name = cleanName;
   }
   if (packSize !== undefined) data.packSize = packSize ? String(packSize).trim() : null;
@@ -13846,7 +13846,7 @@ async function updateMedicine(id, { code, name, packSize, retailPrice, tradePric
 
 async function deleteMedicine(id) {
   const medicine = await prisma.clinicMedicine.findUnique({ where: { id: Number(id) } });
-  if (!medicine) throw Object.assign(new Error('Medicine nahi mili'), { status: 404 });
+  if (!medicine) throw Object.assign(new Error('Medicine not found'), { status: 404 });
   await prisma.clinicMedicine.delete({ where: { id: Number(id) } });
   return { deleted: true };
 }
@@ -13854,7 +13854,7 @@ async function deleteMedicine(id) {
 // Dry-run: file ke rows ko live DB codes se compare karke sirf counts/warnings
 // deta hai, kuch likhta nahi — Panel Cheque import ka wahi established pattern.
 async function previewMedicineImport(rows) {
-  if (!Array.isArray(rows) || !rows.length) throw Object.assign(new Error('Koi row nahi mili'), { status: 400 });
+  if (!Array.isArray(rows) || !rows.length) throw Object.assign(new Error('No row found'), { status: 400 });
   const codes = [...new Set(rows.map((r) => String(r.code || '').trim()).filter(Boolean))];
   const existing = codes.length
     ? await prisma.clinicMedicine.findMany({ where: { code: { in: codes } }, select: { code: true } })
@@ -13884,7 +13884,7 @@ async function previewMedicineImport(rows) {
 // Re-upload hamesha safe hai: existing medicine ka naam/price bas refresh
 // hota hai, koi duplicate row nahi banti.
 async function confirmMedicineImport(rows) {
-  if (!Array.isArray(rows) || !rows.length) throw Object.assign(new Error('Koi row nahi mili'), { status: 400 });
+  if (!Array.isArray(rows) || !rows.length) throw Object.assign(new Error('No row found'), { status: 400 });
   const codes = [...new Set(rows.map((r) => String(r.code || '').trim()).filter(Boolean))];
   const existing = codes.length
     ? await prisma.clinicMedicine.findMany({ where: { code: { in: codes } }, select: { code: true } })
@@ -13926,7 +13926,7 @@ async function listReceptionAssets() {
 }
 
 async function createReceptionAsset({ name, quantity, condition, notes }) {
-  if (!name || !String(name).trim()) throw Object.assign(new Error('Item name zaroori hai'), { status: 400 });
+  if (!name || !String(name).trim()) throw Object.assign(new Error('Item name is required'), { status: 400 });
   return prisma.clinicReceptionAsset.create({
     data: {
       name: String(name).trim(),
@@ -13981,7 +13981,7 @@ function handoverBusinessDate() {
 // via raw SQL string literals, not a JS Date passed through Prisma's
 // `where`, to avoid the UTC-offset shift bug already fixed elsewhere.
 async function getHandoverSummary(userId) {
-  if (!userId) throw Object.assign(new Error('userId zaroori hai'), { status: 400 });
+  if (!userId) throw Object.assign(new Error('userId is required'), { status: 400 });
   const businessDate = handoverBusinessDate();
   const uid = String(userId);
 
@@ -14271,7 +14271,7 @@ async function getHandoverSummary(userId) {
 // (see canBackDate-style helper in permissions.js) — has THIS user already
 // submitted a handover for today's business day?
 async function getHandoverStatusToday(userId) {
-  if (!userId) throw Object.assign(new Error('userId zaroori hai'), { status: 400 });
+  if (!userId) throw Object.assign(new Error('userId is required'), { status: 400 });
   const businessDate = handoverBusinessDate();
   const existing = await prisma.clinicHandover.findFirst({
     where: { fromUserId: String(userId), businessDate },
@@ -14290,8 +14290,8 @@ async function createHandover({ fromUserId, fromUserName, assetToUserId, assetTo
       const name = String(e?.name ?? '').trim().slice(0, 120);
       const amt = Number(e?.amount);
       if (!name && !(amt > 0)) continue;
-      if (!name) throw Object.assign(new Error('Other Expense: har raqam ke saath naam likhein'), { status: 400 });
-      if (!(amt > 0)) throw Object.assign(new Error(`Other Expense "${name}": raqam likhein`), { status: 400 });
+      if (!name) throw Object.assign(new Error('Other Expense: enter a name with each amount'), { status: 400 });
+      if (!(amt > 0)) throw Object.assign(new Error(`Other Expense "${name}": enter the amount`), { status: 400 });
       otherList.push({ name, amount: Math.round(amt * 100) / 100 });
     }
     otherExpense = otherList.length ? Math.round(otherList.reduce((s, e) => s + e.amount, 0) * 100) / 100 : null;
@@ -14299,8 +14299,8 @@ async function createHandover({ fromUserId, fromUserName, assetToUserId, assetTo
   if (!fromUserId || !fromUserName) throw Object.assign(new Error('From user required'), { status: 400 });
   // Asset Handover and Cash Handover can go to two different employees —
   // each needs its own receiving user selected, independently.
-  if (!assetToUserId || !assetToUserName) throw Object.assign(new Error('Asset Handover kis employee ko de rahe hain, select karein'), { status: 400 });
-  if (!cashToUserId || !cashToUserName) throw Object.assign(new Error('Cash Handover kis employee ko de rahe hain, select karein'), { status: 400 });
+  if (!assetToUserId || !assetToUserName) throw Object.assign(new Error('Select the employee you are handing the assets over to'), { status: 400 });
+  if (!cashToUserId || !cashToUserName) throw Object.assign(new Error('Select the employee you are handing the cash over to'), { status: 400 });
 
   // The cash is worked out here, on Save, not taken from the screen (owner,
   // 2026-12-09): the screen loads its summary once, and cash taken while it
@@ -14315,10 +14315,10 @@ async function createHandover({ fromUserId, fromUserName, assetToUserId, assetTo
   if (differs(now.totalCash, totalCash) || Number(now.slipCount) !== (Number(slipCount) || 0) || differs(now.draftPaymentsTotal, draftPaymentsTotal) || cancelChanged) {
     const rs = (n) => `Rs ${Number(n || 0).toLocaleString('en-PK', { maximumFractionDigits: 2 })}`;
     throw Object.assign(new Error(
-      `Screen khulne ke baad hisaab badla hai: Total Cash ${rs(totalCash)} se ${rs(now.totalCash)} (${now.slipCount} receipts)`
+      `The figures changed after the screen was opened: Total Cash went from ${rs(totalCash)} to ${rs(now.totalCash)} (${now.slipCount} receipts)`
       + `${differs(now.draftPaymentsTotal, draftPaymentsTotal) ? `, Draft Payments ${rs(now.draftPaymentsTotal)}` : ''}`
       + `${cancelChanged ? `, Cancelled Slips ${rs(now.cancelled.amount)}` : ''}.`
-      + ' Naye number dekh kar cash dobara ginein, phir Save karein.',
+      + ' Check the new figures, count the cash again, then Save.',
     ), { status: 409 });
   }
   const otherNum = (otherExpense != null && otherExpense !== '') ? Number(otherExpense) : 0;
@@ -14343,14 +14343,14 @@ async function createHandover({ fromUserId, fromUserName, assetToUserId, assetTo
   // opening columns stay only for the handovers saved with them.
   const petty = Number(pettyCash);
   if (pettyCash === '' || pettyCash == null || !Number.isFinite(petty) || petty < 0) {
-    throw Object.assign(new Error('Petty Cash likhein (0 ya zyada)'), { status: 400 });
+    throw Object.assign(new Error('Enter Petty Cash (0 or more)'), { status: 400 });
   }
   const expectedCash = netCash;
   // Temporary Slips (owner, 2026-12-10; migration 099): one optional amount
   // written under Petty Cash — blank = none; not in the note count.
   const tempSlips = temporarySlips === '' || temporarySlips == null ? null : Number(temporarySlips);
   if (tempSlips != null && (!Number.isFinite(tempSlips) || tempSlips < 0)) {
-    throw Object.assign(new Error('Temporary Slips ki raqam sahi likhein (0 ya zyada)'), { status: 400 });
+    throw Object.assign(new Error('Enter a valid Temporary Slips amount (0 or more)'), { status: 400 });
   }
 
   // The note count is required (owner, 2026-12-09): handovers went in with no
@@ -14359,15 +14359,15 @@ async function createHandover({ fromUserId, fromUserName, assetToUserId, assetTo
   // Cash by a rupee or more (short / extra), the reason must be written.
   const counts = Array.isArray(denominations) ? denominations : [];
   if (counts.some((d) => Number(d?.qty) < 0 || !Number.isFinite(Number(d?.qty ?? 0)))) {
-    throw Object.assign(new Error('Noton ki ginti mein ghalat qty hai'), { status: 400 });
+    throw Object.assign(new Error('The note count has a wrong quantity'), { status: 400 });
   }
   const counted = Math.round(counts.reduce((sum, d) => sum + (Number(d?.denomination) || 0) * (Number(d?.qty) || 0), 0) * 100) / 100;
   if (expectedCash > 0 && !counts.some((d) => Number(d?.qty) > 0)) {
-    throw Object.assign(new Error('Noton ki ginti (Cash Denomination Count) bharein — bina ginti ke handover save nahi hoga'), { status: 400 });
+    throw Object.assign(new Error('Fill in the Cash Denomination Count — the handover cannot be saved without it'), { status: 400 });
   }
   if (Math.abs(counted - expectedCash) >= 1 && !String(notes ?? '').trim()) {
     const diff = Math.round((counted - expectedCash) * 100) / 100;
-    throw Object.assign(new Error(`Ginti Rs ${counted.toLocaleString('en-PK')} aur Net Cash Rs ${expectedCash.toLocaleString('en-PK')} — Rs ${Math.abs(diff).toLocaleString('en-PK')} ${diff < 0 ? 'kami' : 'ziyada'} hai, Notes mein wajah likhein`), { status: 400 });
+    throw Object.assign(new Error(`Counted Rs ${counted.toLocaleString('en-PK')} vs Net Cash Rs ${expectedCash.toLocaleString('en-PK')} — Rs ${Math.abs(diff).toLocaleString('en-PK')} ${diff < 0 ? 'short' : 'over'}; write the reason in Notes`), { status: 400 });
   }
 
   const businessDate = handoverBusinessDate();
@@ -14463,13 +14463,13 @@ async function buildFullEditWarnings(visit) {
   const warnings = [];
   const isCancelled = ['canceled', 'cancelled'].includes(String(visit.status || '').toLowerCase());
   if (isCancelled) {
-    warnings.push({ code: 'cancelled', message: 'Yeh slip Cancelled hai — edit karne se cancel status nahi hatega.' });
+    warnings.push({ code: 'cancelled', message: 'This slip is Cancelled — editing it will not remove the cancelled status.' });
   }
 
   const paidRows = (visit.doctors || []).filter((d) => d.isPaid);
   if (paidRows.length) {
     const names = paidRows.map((d) => `${d.subDept?.name || 'Test'} (${d.doctor?.name || '-'})`).join(', ');
-    warnings.push({ code: 'doctor-paid', message: `In lines ki doctor fee voucher se pay ho chuki hai: ${names}. Amount badalne se paid voucher waisa hi rahega; yeh lines hataayi nahi ja sakti.` });
+    warnings.push({ code: 'doctor-paid', message: `The doctor fee of these lines has been paid by voucher: ${names}. Changing the amount leaves the paid voucher as it is; these lines cannot be removed.` });
   }
 
   // Business day = 08:00 → 07:59:59. createdAt is a naive timestamp, so do
@@ -14487,10 +14487,10 @@ async function buildFullEditWarnings(visit) {
     Number(visit.id),
   );
   if (dayRow?.closed) {
-    warnings.push({ code: 'day-closed', message: `Is slip ka din (${dayRow.biz}) Day Close ho chuka hai — us din ka auto income voucher purani amount par bana hai, woh khud nahi badlega.` });
+    warnings.push({ code: 'day-closed', message: `This slip's day (${dayRow.biz}) is Day Closed — that day's auto income voucher was made with the old amount and will not change by itself.` });
   }
   if (dayRow?.handed) {
-    warnings.push({ code: 'handover', message: `Is slip ka cash ${visit.createdByName || 'cashier'} ke Handover mein shamil ho chuka hai — Received badalne se Handover ka total nahi badlega.` });
+    warnings.push({ code: 'handover', message: `This slip's cash is already in ${visit.createdByName || 'cashier'}'s Handover — changing Received will not change the Handover total.` });
   }
 
   if (visit.admitNo && visit.adjustPayment) {
@@ -14498,24 +14498,24 @@ async function buildFullEditWarnings(visit) {
     warnings.push({
       code: 'admission',
       message: provItem
-        ? `Yeh slip Admission # ${visit.admitNo} ke Provisional Bill mein ${provItem.amount} ki amount par add ho chuki hai — wahan amount khud nahi badlegi.`
-        : `Yeh slip Admission # ${visit.admitNo} se linked hai (Adjust Payment) — patient ke bill par asar pad sakta hai.`,
+        ? `This slip is on the Provisional Bill of Admission # ${visit.admitNo} at ${provItem.amount} — the amount there will not change by itself.`
+        : `This slip is linked to Admission # ${visit.admitNo} (Adjust Payment) — the patient's bill may be affected.`,
     });
   }
 
   const panelHeader = await prisma.clinicPanelOpdBillingHeader.findUnique({ where: { opdVisitId: Number(visit.id) }, select: { opdVisitId: true } }).catch(() => null);
   if (panelHeader) {
-    warnings.push({ code: 'panel-billing', message: 'Is slip ki Panel Billing ban chuki hai — Panel Billing ki amounts khud nahi badlengi.' });
+    warnings.push({ code: 'panel-billing', message: 'Panel Billing is already made for this slip — the Panel Billing amounts will not change by themselves.' });
   }
 
   const panelCheque = await prisma.clinicPanelChequeReceiptOpdItem.findUnique({ where: { opdVisitId: Number(visit.id) }, select: { id: true } }).catch(() => null);
   if (panelCheque) {
-    warnings.push({ code: 'panel-cheque', message: 'Is slip ka Panel Cheque receive ho chuka hai — cheque ki amount khud nahi badlegi.' });
+    warnings.push({ code: 'panel-cheque', message: 'The Panel Cheque for this slip has been received — the cheque amount will not change by itself.' });
   }
 
   const balancePaid = await prisma.clinicOpdBalancePayment.aggregate({ where: { visitId: Number(visit.id) }, _sum: { amount: true }, _count: true }).catch(() => null);
   if (balancePaid?._count) {
-    warnings.push({ code: 'balance-paid', message: `Is slip ka baqaya baad mein ${balancePaid._count} dafa wasool hua (${Number(balancePaid._sum.amount || 0)}) — Received badalne se woh payments waisi rahengi.` });
+    warnings.push({ code: 'balance-paid', message: `This slip's balance was collected later ${balancePaid._count} time(s) (${Number(balancePaid._sum.amount || 0)}) — changing Received leaves those payments as they are.` });
   }
   return warnings;
 }
@@ -14537,7 +14537,7 @@ async function loadVisitForFullEdit(id) {
 
 async function getOpdVisitForFullEdit(id) {
   const visit = await loadVisitForFullEdit(id);
-  if (!visit) throw Object.assign(new Error('Slip nahi mili'), { status: 404 });
+  if (!visit) throw Object.assign(new Error('Slip not found'), { status: 404 });
   const [warnings, ccConfig, panelCompany, panelEmployee] = await Promise.all([
     buildFullEditWarnings(visit),
     getCcConfig(),
@@ -14596,7 +14596,7 @@ const pktMinuteOf = (d) => new Date(new Date(d).getTime() + 5 * 3600 * 1000).toI
 
 async function updateOpdVisitFull(id, payload = {}, { isSuperAdmin = false } = {}) {
   const before = await loadVisitForFullEdit(id);
-  if (!before) throw Object.assign(new Error('Slip nahi mili'), { status: 404 });
+  if (!before) throw Object.assign(new Error('Slip not found'), { status: 404 });
 
   // Slip date & time (owner, 2026-11-21) — Super Admin only, typed in PKT
   // ("YYYY-MM-DDTHH:mm"). Not in the future. Its test lines move with it (a
@@ -14605,36 +14605,36 @@ async function updateOpdVisitFull(id, payload = {}, { isSuperAdmin = false } = {
   if (payload.createdAt) {
     const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})/.exec(String(payload.createdAt));
     const at = m ? new Date(`${m[1]}T${m[2]}:${m[3]}:00+05:00`) : null;
-    if (!at || Number.isNaN(at.getTime())) throw Object.assign(new Error('Slip ki date / time sahi nahi'), { status: 400 });
+    if (!at || Number.isNaN(at.getTime())) throw Object.assign(new Error('Slip date / time is not valid'), { status: 400 });
     if (`${m[1]}T${m[2]}:${m[3]}` !== pktMinuteOf(before.createdAt)) {
-      if (!isSuperAdmin) throw Object.assign(new Error('Slip ki date / time badalne ki ijazat nahi — Super Admin se "Full Slip Edit" ki ijazat lein'), { status: 403 });
-      if (at.getTime() > Date.now() + 60 * 1000) throw Object.assign(new Error('Aage ki date / time nahi di ja sakti'), { status: 400 });
+      if (!isSuperAdmin) throw Object.assign(new Error('You may not change the slip date / time — get the "Full Slip Edit" permission from the Super Admin'), { status: 403 });
+      if (at.getTime() > Date.now() + 60 * 1000) throw Object.assign(new Error('A future date / time is not allowed'), { status: 400 });
       createdAt = at;
     }
   }
 
   const patientName = String(payload.patientName || '').trim();
   const serialNo = String(payload.serialNo || '').trim();
-  if (!patientName) throw Object.assign(new Error('Patient name zaroori hai'), { status: 400 });
-  if (!serialNo) throw Object.assign(new Error('Slip # zaroori hai'), { status: 400 });
+  if (!patientName) throw Object.assign(new Error('Patient name is required'), { status: 400 });
+  if (!serialNo) throw Object.assign(new Error('Slip # is required'), { status: 400 });
   if (serialNo !== before.serialNo) await assertSerialNoAvailable(serialNo, { patientName });
 
   const rows = Array.isArray(payload.doctors) ? payload.doctors : [];
   // Slips that never had test lines (Ambulance, older slips) are edited by
   // amount; every other slip keeps at least one test/doctor line.
   const amountOnly = before.doctors.length === 0 && rows.length === 0;
-  if (!rows.length && !amountOnly) throw Object.assign(new Error('Kam az kam ek test/doctor zaroori hai'), { status: 400 });
-  if (amountOnly && !(Number(payload.baseAmount) >= 0)) throw Object.assign(new Error('Amount sahi likhein'), { status: 400 });
+  if (!rows.length && !amountOnly) throw Object.assign(new Error('At least one test/doctor is required'), { status: 400 });
+  if (amountOnly && !(Number(payload.baseAmount) >= 0)) throw Object.assign(new Error('Enter a valid amount'), { status: 400 });
   for (const [i, r] of rows.entries()) {
     if (!Number(r.doctorId) || !Number(r.subDeptId)) throw Object.assign(new Error(`Line ${i + 1}: doctor/test missing`), { status: 400 });
-    if (!(Number(r.amount) >= 0)) throw Object.assign(new Error(`Line ${i + 1}: amount sahi nahi`), { status: 400 });
+    if (!(Number(r.amount) >= 0)) throw Object.assign(new Error(`Line ${i + 1}: amount is not valid`), { status: 400 });
   }
 
   const keptIds = new Set(rows.map((r) => Number(r.id)).filter(Boolean));
   const removed = before.doctors.filter((d) => !keptIds.has(d.id));
   const removedPaid = removed.filter((d) => d.isPaid);
   if (removedPaid.length) {
-    throw Object.assign(new Error(`Yeh lines hataayi nahi ja sakti kyunki in ki doctor fee voucher se pay ho chuki hai: ${removedPaid.map((d) => d.subDept?.name || d.id).join(', ')}`), { status: 400 });
+    throw Object.assign(new Error(`These lines cannot be removed because their doctor fee has been paid by voucher: ${removedPaid.map((d) => d.subDept?.name || d.id).join(', ')}`), { status: 400 });
   }
 
   const paymentType = String(payload.paymentType || before.paymentType || 'cash');
@@ -14824,45 +14824,45 @@ async function buildOtherSlipWarnings(source, r) {
     where: { source: 'auto', entityType: 'non-corporate', status: 'posted', voucherDate: { gte: new Date(`${biz}T00:00:00.000Z`), lte: new Date(`${biz}T23:59:59.999Z`) } },
     select: { id: true },
   });
-  if (closed) warnings.push({ code: 'day-closed', message: `Is slip ka din (${biz}) Day Close ho chuka hai — us din ka auto income voucher purani amount par bana hai, woh khud nahi badlega.` });
+  if (closed) warnings.push({ code: 'day-closed', message: `This slip's day (${biz}) is Day Closed — that day's auto income voucher was made with the old amount and will not change by itself.` });
 
   if (source === 'pv') {
-    warnings.push({ code: 'excel-import', message: 'Yeh slip Excel se aayi hai — us din ki file dobara Replace karne par yeh edit mit jayegi.' });
-    if (r.isPaid) warnings.push({ code: 'doctor-paid', message: 'Is line ki doctor fee voucher se pay ho chuki hai — amount badalne se paid voucher waisa hi rahega.' });
-    if (Number(r.refund) > 0) warnings.push({ code: 'refund', message: `Is slip par ${Number(r.refund)} ka refund ho chuka hai — woh waisa hi rahega.` });
+    warnings.push({ code: 'excel-import', message: 'This slip came from Excel — replacing that day\'s file again will undo this edit.' });
+    if (r.isPaid) warnings.push({ code: 'doctor-paid', message: 'This line\'s doctor fee has been paid by voucher — changing the amount leaves the paid voucher as it is.' });
+    if (Number(r.refund) > 0) warnings.push({ code: 'refund', message: `A refund of ${Number(r.refund)} has been made on this slip — it stays as it is.` });
     if (r.serialNo != null) {
       const lines = await prisma.patientVisit.count({ where: { serialNo: r.serialNo, visitDate: r.visitDate } });
-      if (lines > 1) warnings.push({ code: 'multi-line', message: `Is slip ki ${lines} lines hain — Slip # aur naam sab lines par lagega, baaqi tabdeeli sirf is line par.` });
+      if (lines > 1) warnings.push({ code: 'multi-line', message: `This slip has ${lines} lines — the Slip # and name apply to all lines; other changes only to this line.` });
     }
     if (isAdmissionPvRow(r)) {
-      warnings.push({ code: 'admission-bill', message: `Yeh Admission # ${r.admitNo ?? '-'} ki receipt hai — Received badalne se us file ka Provisional Bill aur Discharge ka hisaab badlega.` });
+      warnings.push({ code: 'admission-bill', message: `This is a receipt of Admission # ${r.admitNo ?? '-'} — changing Received changes that file's Provisional Bill and discharge figures.` });
       const twin = r.serialNo != null
         ? await prisma.clinicAdmissionPayment.findUnique({ where: { serialNo: String(r.serialNo) }, select: { id: true } })
         : null;
-      if (twin) warnings.push({ code: 'receipt-pair', message: 'Is receipt ki dobara entry (Receiving against Admission) isi Slip # par bani hai — Slip # badla to Provisional Bill mein raqam do dafa ginegi.' });
+      if (twin) warnings.push({ code: 'receipt-pair', message: 'A second entry of this receipt (Receiving against Admission) uses this same Slip # — changing the Slip # would count the amount twice on the Provisional Bill.' });
     }
     return warnings;
   }
 
   const admission = source === 'admission' ? r : source === 'admission-payment' ? r.admission : null;
   if (admission) {
-    warnings.push({ code: 'admission-bill', message: `Amount badalne se Admission # ${admission.admissionNo} ka Provisional Bill aur Discharge ka hisaab badlega.` });
-    if (admission.status !== 'active') warnings.push({ code: 'file-status', message: `Yeh file ${admission.status === 'closed' ? 'Closed' : 'Discharge'} ho chuki hai — us ka bana hua hisaab khud nahi badlega.` });
+    warnings.push({ code: 'admission-bill', message: `Changing the amount changes the Provisional Bill and discharge figures of Admission # ${admission.admissionNo}.` });
+    if (admission.status !== 'active') warnings.push({ code: 'file-status', message: `This file is ${admission.status === 'closed' ? 'Closed' : 'Discharge'} — its saved figures will not change by themselves.` });
   }
   if (source === 'admission-payment') {
     const no = Number(r.serialNo);
     const twin = Number.isInteger(no) && no > 0 && no <= 2147483647
       ? await prisma.patientVisit.findFirst({ where: { serialNo: no, admitNo: Number(r.admission?.admissionNo) || 0 }, select: { id: true, department: true, subDepartment: true } })
       : null;
-    if (twin && isAdmissionPvRow(twin)) warnings.push({ code: 'receipt-pair', message: 'Yeh receipt Excel ki isi Slip # wali receipt ki dobara entry hai — Slip # badla to Provisional Bill mein raqam do dafa ginegi.' });
+    if (twin && isAdmissionPvRow(twin)) warnings.push({ code: 'receipt-pair', message: 'This receipt is a second entry of the Excel receipt with this Slip # — changing the Slip # would count the amount twice on the Provisional Bill.' });
   }
-  if (source === 'antenatal' && r.isPaid) warnings.push({ code: 'doctor-paid', message: 'Is slip ki doctor fee voucher se pay ho chuki hai — amount badalne se paid voucher waisa hi rahega.' });
+  if (source === 'antenatal' && r.isPaid) warnings.push({ code: 'doctor-paid', message: 'This slip\'s doctor fee has been paid by voucher — changing the amount leaves the paid voucher as it is.' });
   return warnings;
 }
 
 async function getOtherSlipForFullEdit(source, id) {
   const r = await loadOtherSlip(source, id);
-  if (!r) throw Object.assign(new Error('Slip nahi mili'), { status: 404 });
+  if (!r) throw Object.assign(new Error('Slip not found'), { status: 404 });
   const [warnings, logs] = await Promise.all([
     buildOtherSlipWarnings(source, r),
     prisma.clinicOpdVisitEditLog.findMany({ where: { source, visitId: r.id }, orderBy: { editedAt: 'desc' } }),
@@ -14873,25 +14873,25 @@ async function getOtherSlipForFullEdit(source, id) {
 function slipAmount(value, label, { positive = false } = {}) {
   const n = Number(value);
   if (value === '' || value == null || !Number.isFinite(n) || n < 0 || (positive && n === 0)) {
-    throw Object.assign(new Error(`${label} sahi likhein`), { status: 400 });
+    throw Object.assign(new Error(`Enter a valid ${label}`), { status: 400 });
   }
   return n;
 }
 
 async function updateOtherSlip(source, id, payload = {}) {
   const before = await loadOtherSlip(source, id);
-  if (!before) throw Object.assign(new Error('Slip nahi mili'), { status: 404 });
+  if (!before) throw Object.assign(new Error('Slip not found'), { status: 404 });
   const warnings = await buildOtherSlipWarnings(source, before);
   const serialNo = String(payload.serialNo ?? '').trim();
   const patientName = String(payload.patientName ?? '').trim();
-  const needName = () => { if (!patientName) throw Object.assign(new Error('Patient name zaroori hai'), { status: 400 }); };
+  const needName = () => { if (!patientName) throw Object.assign(new Error('Patient name is required'), { status: 400 }); };
   let siblings = [];
 
   if (source === 'pv') {
     needName();
     const newNo = serialNo === '' ? null : Number(serialNo);
     if (serialNo === '' ? before.serialNo != null : !(Number.isInteger(newNo) && newNo > 0 && newNo <= 2147483647)) {
-      throw Object.assign(new Error('Slip # sahi number likhein'), { status: 400 });
+      throw Object.assign(new Error('Enter a valid Slip # number'), { status: 400 });
     }
     if (newNo != null && newNo !== before.serialNo) {
       await assertSerialNoAvailable(serialNo, { patientName, admissionNo: before.admitNo, source: 'pv', excludePvId: before.id });
@@ -14924,7 +14924,7 @@ async function updateOtherSlip(source, id, payload = {}) {
     if (serialNo && serialNo !== before.serialNo) await assertSerialNoAvailable(serialNo, { admissionNo: before.admissionNo, patientName });
     await prisma.clinicAdmission.update({ where: { id: before.id }, data: { serialNo: serialNo || null, patientName, advancePayment: amount } });
   } else if (source === 'admission-payment') {
-    if (!serialNo) throw Object.assign(new Error('Slip # zaroori hai'), { status: 400 });
+    if (!serialNo) throw Object.assign(new Error('Slip # is required'), { status: 400 });
     const amount = slipAmount(payload.amount, 'Amount', { positive: true });
     if (serialNo !== before.serialNo) await assertSerialNoAvailable(serialNo, { admissionNo: before.admission?.admissionNo, patientName: before.admission?.patientName });
     await prisma.clinicAdmissionPayment.update({
@@ -15427,10 +15427,10 @@ const BILLING_DETAIL_HEAD_OF = {
 };
 
 async function getPanelBillingDetails({ from, to, panelCompanyId, panelEmployeeId, consultantId } = {}) {
-  if (!from || !to) throw Object.assign(new Error('From aur To date zaroori hain'), { status: 400 });
+  if (!from || !to) throw Object.assign(new Error('From and To dates are required'), { status: 400 });
   const start = new Date(`${from}T00:00:00+05:00`);
   const end = new Date(`${to}T23:59:59.999+05:00`);
-  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) throw Object.assign(new Error('Date sahi nahi'), { status: 400 });
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) throw Object.assign(new Error('Date is not valid'), { status: 400 });
 
   const inPeriod = { gte: start, lte: end };
   const where = {
@@ -15718,10 +15718,10 @@ async function getBillComparisons() {
 // the Panel Billing total sent to the company, DEFF = Bill Amount − Amount
 // (owner, 2026-10-26 — same as the legacy Excel).
 async function getBillComparisonLive({ mode, from, to, panelCompanyId, billed }) {
-  if (!from || !to) throw Object.assign(new Error('From aur To date zaroori hain'), { status: 400 });
+  if (!from || !to) throw Object.assign(new Error('From and To dates are required'), { status: 400 });
   const start = new Date(`${from}T00:00:00+05:00`);
   const end = new Date(`${to}T23:59:59.999+05:00`);
-  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) throw Object.assign(new Error('Date sahi nahi'), { status: 400 });
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) throw Object.assign(new Error('Date is not valid'), { status: 400 });
   const companyId = panelCompanyId && String(panelCompanyId) !== 'ALL' ? Number(panelCompanyId) : null;
   const bill = ['billed', 'unbilled'].includes(billed) ? billed : 'all';
   const isOpd = mode === 'opd';
@@ -16183,7 +16183,7 @@ async function getSurgeryInformationForAdmission(admissionNo) {
     orderBy: { id: 'desc' },
     include: { surgeryInformation: true },
   });
-  if (!admission) throw Object.assign(new Error('Is Admission # ka koi record nahi mila'), { status: 404 });
+  if (!admission) throw Object.assign(new Error('No record found for this Admission #'), { status: 404 });
   assertSurgeryFile(admission);
 
   // Also return all doctors (with staff categories) so frontend can build staff grids

@@ -32,12 +32,12 @@ const todayPkt = () => new Date(Date.now() + 5 * 3600000).toISOString().slice(0,
 // createdByUserId = the user who did the cancel / refund (login token), so the
 // refund's cash comes off THAT cashier's handover (owner, 2026-12-13 — these
 // drafts never carried it, so no handover ever deducted a refund).
-async function tryCreateRefundDraft({ entityType, kind, ref, payeeName, amount, voucherDate, createdByUserId, createdByName, what = 'Refund save ho gaya' }) {
+async function tryCreateRefundDraft({ entityType, kind, ref, payeeName, amount, voucherDate, createdByUserId, createdByName, what = 'Refund saved' }) {
   try {
     const chain = await accountsService.getRefundVoucherAccountChain(entityType);
     if (!chain) {
       const book = entityType === 'corporate' ? 'Corporate' : 'Cash GL';
-      return { warning: `${what}, lekin Pending Draft nahi bana — Accounts → ${book} → Parameters → List Attachments mein "Slip/Admission Refund" head ko pehle kisi account se link karein.` };
+      return { warning: `${what}, but no Pending Draft was made — first link the "Slip/Admission Refund" head to an account in Accounts → ${book} → Parameters → List Attachments.` };
     }
     // Back Date (permission-gated in the refund screens) sets the draft's
     // business day; otherwise today's.
@@ -48,7 +48,7 @@ async function tryCreateRefundDraft({ entityType, kind, ref, payeeName, amount, 
     });
     return { drafted: true, draftId: draft.id };
   } catch (err) {
-    return { warning: `${what}, lekin Pending Draft banate waqt error aayi: ${err.message}` };
+    return { warning: `${what}, but making the Pending Draft failed: ${err.message}` };
   }
 }
 
@@ -62,7 +62,7 @@ async function tryCreateDiscountVoucher({ entityType, payeeName, amount, particu
     const chain = await accountsService.getDiscountVoucherAccountChain(entityType);
     if (!chain) {
       const book = entityType === 'corporate' ? 'Corporate' : 'Cash GL';
-      return { warning: `Discount save ho gaya, lekin voucher nahi bana — Accounts → ${book} → Parameters → List Attachments mein "Admission Discount" head ko pehle kisi account se link karein.` };
+      return { warning: `Discount saved, but no voucher was made — first link the "Admission Discount" head to an account in Accounts → ${book} → Parameters → List Attachments.` };
     }
     const voucherDate = requestedDate ? String(requestedDate).slice(0, 10) : todayPkt();
     const voucher = await accountsService.createVoucherExpense({
@@ -84,7 +84,7 @@ async function tryCreateDiscountVoucher({ entityType, payeeName, amount, particu
     });
     return { voucherNo: voucher.voucherNo };
   } catch (err) {
-    return { warning: `Discount save ho gaya, lekin voucher banate waqt error aayi: ${err.message}` };
+    return { warning: `Discount saved, but making the voucher failed: ${err.message}` };
   }
 }
 

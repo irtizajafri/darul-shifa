@@ -128,7 +128,7 @@ function cashHandoverSlipHtml({ fromUserName, cashToUserName, assetToUserName, p
   // Slips this cashier cancelled — paid back from the drawer, taken off Net
   // Cash (owner, 2026-12-16). Printed only when there are some.
   const cancelledHtml = cancelled?.count ? `
-      <div class="hop-expense-title">CANCELLED SLIPS — PAISA WAPAS DIYA</div>
+      <div class="hop-expense-title">CANCELLED SLIPS — MONEY RETURNED</div>
       <table class="hop-expense-tbl">
         <thead><tr><th>#</th><th>Slip #</th><th>Patient</th><th class="hop-r">Amount</th></tr></thead>
         <tbody>${(cancelled.rows || []).map((r, i) => `<tr><td>${i + 1}</td><td>${r.source === 'antenatal' ? 'Antenatal ' : ''}${escHtml(r.serialNo)}</td><td>${escHtml(r.patientName || '—')}</td><td class="hop-r">${fmt2(r.amount)}</td></tr>`).join('')}</tbody>
@@ -164,7 +164,7 @@ function cashHandoverSlipHtml({ fromUserName, cashToUserName, assetToUserName, p
       <div class="hop-split">
         <div class="hop-left">
         ${part?.no === 1 ? `
-        <div class="hop-count-note">Noton ki ginti poore drawer ki hai — Page 2 (Part 2) par, dono parts ke Kul se.</div>` : `
+        <div class="hop-count-note">The note count is for the whole drawer — on Page 2 (Part 2), against the total of both parts.</div>` : `
         <table class="hop-denom-tbl">
           <thead><tr><th>Note</th><th>Qty</th><th class="hop-r">Amount</th></tr></thead>
           <tbody>${denomRows}</tbody>
@@ -172,7 +172,7 @@ function cashHandoverSlipHtml({ fromUserName, cashToUserName, assetToUserName, p
         </table>`}
         ${nonCash ? `
         <table class="hop-denom-tbl">
-          <thead><tr><th>Non-cash (drawer mein nahi)</th><th>Qty</th><th class="hop-r">Amount</th></tr></thead>
+          <thead><tr><th>Non-cash (not in the drawer)</th><th>Qty</th><th class="hop-r">Amount</th></tr></thead>
           <tbody>${NON_CASH.map(([k, l]) => `<tr><td>${l}</td><td>${nonCash[k]?.count || 0}</td><td class="hop-r">${fmt2(nonCash[k]?.amount || 0)}</td></tr>`).join('')}</tbody>
         </table>` : ''}
         </div>
@@ -190,15 +190,15 @@ function cashHandoverSlipHtml({ fromUserName, cashToUserName, assetToUserName, p
             <tr><td>Other Exp</td><td class="hop-r">${fmt2(otherExpense)}</td></tr>
             <tr class="hop-net"><td>Total</td><td class="hop-r">${fmt2(netCash)}</td></tr>
             ${part?.no === 2 ? `
-            <tr><td>Part 1 (raat) Total</td><td class="hop-r">${fmt2(part.prevNet)}</td></tr>
-            <tr class="hop-net"><td>Kul (dono parts)</td><td class="hop-r">${fmt2(part.countTarget)}</td></tr>` : ''}
+            <tr><td>Part 1 (night) Total</td><td class="hop-r">${fmt2(part.prevNet)}</td></tr>
+            <tr class="hop-net"><td>Total (both parts)</td><td class="hop-r">${fmt2(part.countTarget)}</td></tr>` : ''}
             ${pettyCash != null ? `<tr><td>Petty Cash</td><td class="hop-r">${fmt2(pettyCash)}</td></tr>` : ''}
             ${temporarySlips != null ? `<tr><td>Temporary Slips</td><td class="hop-r">${fmt2(temporarySlips)}</td></tr>` : ''}
             ${hasOpening ? `
             <tr><td>Opening Cash</td><td class="hop-r">${fmt2(openingCash)}</td></tr>
-            <tr><td>Opening Parchiyan</td><td class="hop-r">${fmt2(openingParchiyan)}</td></tr>
-            <tr><td>Parchiyan (abhi)</td><td class="hop-r">− ${fmt2(closingParchiyan)}</td></tr>
-            <tr class="hop-net"><td>Drawer mein</td><td class="hop-r">${fmt2(expectedCash)}</td></tr>` : ''}
+            <tr><td>Opening Slips</td><td class="hop-r">${fmt2(openingParchiyan)}</td></tr>
+            <tr><td>Slips (now)</td><td class="hop-r">− ${fmt2(closingParchiyan)}</td></tr>
+            <tr class="hop-net"><td>In the drawer</td><td class="hop-r">${fmt2(expectedCash)}</td></tr>` : ''}
           </tbody>
         </table>
       </div>
@@ -242,7 +242,7 @@ export function handoverSlipsHtml({ parts, ...args }) {
     draftPaymentsTotal: p1.draftPaymentsTotal, drafts: p1.drafts, cancelled: p1.cancelled || null,
     otherExpense: 0, otherExpenses: [], netCash: p1.netCash, nonCash: p1.nonCash,
     pettyCash: null, temporarySlips: null, assets: [], notes: null,
-    part: { no: 1, label: `${shift}Raat — ${fmtDateLong(p1.businessDate)} ka din, subah 7:59:59 AM tak` },
+    part: { no: 1, label: `${shift}Night — business day ${fmtDateLong(p1.businessDate)}, up to 7:59:59 AM` },
   });
   const page2 = cashHandoverSlipHtml({
     ...args,
@@ -252,7 +252,7 @@ export function handoverSlipsHtml({ parts, ...args }) {
     totalCash: p2.totalCash, cashBreakdown: p2.cashBreakdown,
     draftPaymentsTotal: p2.draftPaymentsTotal, drafts: p2.drafts, cancelled: p2.cancelled || null,
     netCash: round2(Number(args.netCash) - Number(p1.netCash)), nonCash: p2.nonCash,
-    part: { no: 2, label: `${shift}Subah — ${fmtDateLong(p2.businessDate)} ka din, 8:00 AM se`, prevNet: p1.netCash, countTarget: args.netCash },
+    part: { no: 2, label: `${shift}Morning — business day ${fmtDateLong(p2.businessDate)}, from 8:00 AM`, prevNet: p1.netCash, countTarget: args.netCash },
   });
   return `${page1}${PAGE_BREAK}${page2}`;
 }

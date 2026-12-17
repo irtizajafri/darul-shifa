@@ -35,7 +35,7 @@ export default function DepartmentMonthlyComparisonFilter() {
   const removeMonth = (ym) => setMonths(prev => prev.filter(m => m !== ym));
 
   const handlePreview = () => {
-    if (!months.length) { toast.error('Kam az kam ek Month add karein (>> button se)'); return; }
+    if (!months.length) { toast.error('Add at least one Month (with the >> button)'); return; }
     const params = new URLSearchParams({
       deptFrom,
       deptTo,
@@ -94,7 +94,7 @@ export default function DepartmentMonthlyComparisonFilter() {
                     {monthLabel(m)}
                   </div>
                 ))}
-                {!months.length && <div className="dmc-month-empty">Koi month add nahi hua</div>}
+                {!months.length && <div className="dmc-month-empty">No month added</div>}
               </div>
             </div>
 

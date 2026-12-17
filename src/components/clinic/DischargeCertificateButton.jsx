@@ -210,7 +210,7 @@ export default function DischargeCertificateButton({ admissionId, visible, class
       });
       setDcOpen(true);
     } catch (e) {
-      toast.error(e.message || 'Discharge Certificate load nahi hui');
+      toast.error(e.message || 'Could not load the Discharge Certificate');
     }
   }
 
@@ -219,9 +219,9 @@ export default function DischargeCertificateButton({ admissionId, visible, class
   }
 
   async function handleDcSaveAndPrint() {
-    if (!dcForm.dischargeDate) { toast.error('Discharge Date select karein'); return; }
+    if (!dcForm.dischargeDate) { toast.error('Select the Discharge Date'); return; }
     const isPanel = dcHeader?.admission?.patientCategory === 'panel';
-    if (!isPanel && !dcForm.reasonOfDischarge) { toast.error('Reason of Discharge select karein'); return; }
+    if (!isPanel && !dcForm.reasonOfDischarge) { toast.error('Select the Reason of Discharge'); return; }
     setDcSaving(true);
     const printWin = openPrintWindow('width=700,height=900');
     try {
@@ -236,8 +236,8 @@ export default function DischargeCertificateButton({ admissionId, visible, class
         }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.message || 'Save nahi hui');
-      toast.success('Discharge Certificate save ho gaya — patient discharge ho gaya, bed free ho gaya');
+      if (!res.ok) throw new Error(json.message || 'Could not save');
+      toast.success('Discharge Certificate saved — patient discharged and bed freed');
       setDcOpen(false);
       openDischargeCertificatePopup({ ...dcHeader, certificate: json.data, printedBy: printedByCode(user) }, printWin);
       if (onDischarged) onDischarged();

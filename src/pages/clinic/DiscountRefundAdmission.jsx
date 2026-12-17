@@ -113,7 +113,7 @@ function AdmissionLookupModal({ onSelect, onClose, closedFilesOnly }) {
                   </tr>
                 ))}
                 {!filtered.length && (
-                  <tr><td colSpan={3} className="dra-td-empty">{closedFilesOnly ? 'Koi discharged/closed file nahi mili' : 'Koi admission nahi mila'}</td></tr>
+                  <tr><td colSpan={3} className="dra-td-empty">{closedFilesOnly ? 'No discharged/closed file found' : 'No admission found'}</td></tr>
                 )}
               </tbody>
             </table>
@@ -250,17 +250,17 @@ export default function DiscountRefundAdmission() {
     try {
       await loadAdmissionByNo(row.admissionNo);
     } catch (e) {
-      toast.error(e.message || 'Admission load nahi hui');
+      toast.error(e.message || 'Could not load the admission');
     }
   }
 
   async function handleAdd() {
-    if (!admission) { toast.error('Pehle admission select karein'); return; }
-    if (discountAmt <= 0 && refundAmt <= 0) { toast.error('Discount ya Refund amount daalein'); return; }
+    if (!admission) { toast.error('Select an admission first'); return; }
+    if (discountAmt <= 0 && refundAmt <= 0) { toast.error('Enter a Discount or Refund amount'); return; }
     // receivedAmount is already net of every earlier refund (backend), so it
     // is exactly what is still available to give back.
     if (refundAmt > receivedAmount + 0.005) {
-      toast.error(`Refund ${fmt2(refundAmt)} zyada hai — wapas karne ke liye sirf ${fmt2(receivedAmount)} bacha hai`);
+      toast.error(`Refund ${fmt2(refundAmt)} is too much — only ${fmt2(receivedAmount)} is left to refund`);
       return;
     }
     // A refund prints its slip after the save — open that window now, on the
@@ -285,22 +285,22 @@ export default function DiscountRefundAdmission() {
         }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.message || 'Save nahi hui');
+      if (!res.ok) throw new Error(json.message || 'Could not save');
       // Show success / warning for Refund voucher
       if (json.data?.voucherWarning) {
         toast(json.data.voucherWarning, { icon: '⚠️', duration: 7000 });
       } else if (json.data?.voucherDrafted) {
-        toast.success('Refund save ho gaya — Pending Draft mein gaya, Day Close par voucher banega');
+        toast.success('Refund saved — sent to Pending Draft; the voucher will be made at Day Close');
       }
       // Show success / warning for Discount voucher
       if (json.data?.discountVoucherWarning) {
         toast(json.data.discountVoucherWarning, { icon: '⚠️', duration: 7000 });
       } else if (json.data?.discountVoucherNo) {
-        toast.success(`Discount save ho gaya — Voucher ${json.data.discountVoucherNo} auto-create ho gaya`);
+        toast.success(`Discount saved — Voucher ${json.data.discountVoucherNo} was created automatically`);
       }
       // Fallback if neither voucher was created
       if (!json.data?.voucherNo && !json.data?.discountVoucherNo && !json.data?.voucherWarning && !json.data?.discountVoucherWarning) {
-        toast.success('Discount/Refund save ho gaya');
+        toast.success('Discount/Refund saved');
       }
       // Reload the same admission (not resetForm/blank) so Net Balance and
       // history immediately reflect the discount that was just saved.
@@ -339,7 +339,7 @@ export default function DiscountRefundAdmission() {
       if (certificate) {
         openDischargeCertificatePopup({ ...header, certificate, printedBy: printedByCode(user) });
       } else {
-        toast.error('Is admission ka Discharge Certificate abhi tak nahi bana — pehle bana lein');
+        toast.error('This admission has no Discharge Certificate yet — make it first');
         setDcForm({
           dischargeDate: toDateInputValue(), reasonOfDischarge: '', diagnosis: '', furtherTreatmentNeeded: '',
           medicinePrescribed: '', followUp: '', medicalOfficer: '',
@@ -347,7 +347,7 @@ export default function DiscountRefundAdmission() {
         setDcOpen(true);
       }
     } catch (e) {
-      toast.error(e.message || 'Admission load nahi hui');
+      toast.error(e.message || 'Could not load the admission');
     }
   }
 
@@ -359,9 +359,9 @@ export default function DiscountRefundAdmission() {
   }, []);
 
   async function handleDcSaveAndPrint() {
-    if (!dcForm.dischargeDate) { toast.error('Discharge Date select karein'); return; }
+    if (!dcForm.dischargeDate) { toast.error('Select the Discharge Date'); return; }
     const isPanel = dcHeader?.admission?.patientCategory === 'panel';
-    if (!isPanel && !dcForm.reasonOfDischarge) { toast.error('Reason of Discharge select karein'); return; }
+    if (!isPanel && !dcForm.reasonOfDischarge) { toast.error('Select the Reason of Discharge'); return; }
     const printWin = openPrintWindow('width=700,height=900');
     setDcSaving(true);
     try {
@@ -376,10 +376,10 @@ export default function DiscountRefundAdmission() {
         }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.message || 'Save nahi hui');
+      if (!res.ok) throw new Error(json.message || 'Could not save');
       // Saving the certificate is the discharge action itself — backend also
       // flips admission status to 'discharge' and frees the bed.
-      toast.success('Discharge Certificate save ho gaya — patient discharge ho gaya, bed free ho gaya');
+      toast.success('Discharge Certificate saved — patient discharged and bed freed');
       setDcOpen(false);
       openDischargeCertificatePopup({ ...dcHeader, certificate: json.data, printedBy: printedByCode(user) }, printWin);
     } catch (e) {
@@ -500,7 +500,7 @@ export default function DiscountRefundAdmission() {
                     min={allowBackDating ? undefined : todayStr()}
                     max={allowBackDating ? undefined : todayStr()}
                     onChange={e => setVoucherDate(e.target.value)}
-                    title="Accounts mein refund voucher isi date pe reflect hoga"
+                    title="The refund voucher will show in Accounts on this date"
                   />
                 </div>
               )}
@@ -544,7 +544,7 @@ export default function DiscountRefundAdmission() {
                             <td className="dra-td-voucher">{h.voucherNo || (Number(h.refundAmount) > 0 ? 'Draft' : '—')}</td>
                             <td>
                               {Number(h.refundAmount) > 0 && (
-                                <button type="button" className="dra-print-btn" onClick={() => openRefundSlipPopup(h)} title="Payment Refund Slip print karein">
+                                <button type="button" className="dra-print-btn" onClick={() => openRefundSlipPopup(h)} title="Print the Payment Refund Slip">
                                   Print
                                 </button>
                               )}

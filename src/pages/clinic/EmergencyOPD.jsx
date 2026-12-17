@@ -173,7 +173,7 @@ function AdmitPatientLookupModal({ onSelect, onClose, searchAdmissionsForAdjustm
                   </tr>
                 ))}
                 {!results.length && (
-                  <tr><td colSpan={2} className="gopd-modal-empty">Koi admit patient nahi mila</td></tr>
+                  <tr><td colSpan={2} className="gopd-modal-empty">No admitted patient found</td></tr>
                 )}
               </tbody>
             </table>
@@ -476,7 +476,7 @@ export default function EmergencyOPD() {
     if (phoneErr) { toast.error(phoneErr); return; }
     const ageErr = validateAge(form.age, form.ageMonths, form.ageDays);
     if (ageErr) { toast.error(ageErr); return; }
-    if (rightDoctors.length === 0) { toast.error('Kam az kam ek doctor/test select karo — bina selection ke slip nahi banegi'); return; }
+    if (rightDoctors.length === 0) { toast.error('Select at least one doctor/test — a slip cannot be made without one'); return; }
     // Direct printing: the slip to this PC's thermal / normal printer, the
     // form to the normal one (printRelay — dialog if not set up).
     // "Thermal & Save" prints the thermal slip only — no A4 form (owner,

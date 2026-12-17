@@ -40,7 +40,7 @@ function parseBillingExcel(file) {
         // header row = the row whose first cell contains "admit"
         let hIdx = -1;
         for (let i = 0; i < 15; i++) { if (norm((raw[i] || [])[0]).includes('admit')) { hIdx = i; break; } }
-        if (hIdx === -1) { reject(new Error('Header row (Admit #) nahi mila')); return; }
+        if (hIdx === -1) { reject(new Error('Header row (Admit #) not found')); return; }
 
         const col = {};
         (raw[hIdx] || []).forEach((c, idx) => {

@@ -169,7 +169,7 @@ export default function OpdAdmitReportImportModal({ onClose }) {
     setParsing(true);
     try {
       const data = await parseAdmitPanelExcel(file);
-      if (!data.admissions.length) { toast.error('Excel mein koi valid admission nahi mili'); return; }
+      if (!data.admissions.length) { toast.error('No valid admission found in the Excel file'); return; }
       const admissionNos = data.admissions.map((a) => a.admissionNo);
       const companyNames = [...new Set(data.admissions.map((a) => a.companyName).filter(Boolean))];
       const prev = await previewPanelAdmitReportImport({
@@ -182,7 +182,7 @@ export default function OpdAdmitReportImportModal({ onClose }) {
       setNewCodes(codes);
       setStep('preview');
     } catch (err) {
-      toast.error(err.message || 'File parse/preview nahi hui');
+      toast.error(err.message || 'Could not read/preview the file');
     } finally {
       setParsing(false);
       e.target.value = '';
@@ -196,7 +196,7 @@ export default function OpdAdmitReportImportModal({ onClose }) {
       for (const name of preview.unmatchedCompanies) {
         const key = name.trim().toLowerCase();
         const code = (newCodes[key] || suggestCode(name)).trim();
-        if (!code) { toast.error(`"${name}" ke liye code zaroori hai`); setStep('preview'); return; }
+        if (!code) { toast.error(`A code is required for "${name}"`); setStep('preview'); return; }
         const company = await createPanelCompany({ code, name: name.trim(), status: 'active' });
         companyNameMap[key] = company.id;
       }
@@ -218,9 +218,9 @@ export default function OpdAdmitReportImportModal({ onClose }) {
       }
       setResult(totals);
       setStep('done');
-      toast.success(`${totals.imported + totals.refreshed} admission record(s) import ho gaye`);
+      toast.success(`${totals.imported + totals.refreshed} admission record(s) imported`);
     } catch (err) {
-      toast.error(err.message || 'Import fail ho gaya');
+      toast.error(err.message || 'Import failed');
       setStep('preview');
     }
   }
@@ -238,7 +238,7 @@ export default function OpdAdmitReportImportModal({ onClose }) {
         <div className="oar-modal-body">
           {step === 'pick' && (
             <div className="oar-import-pick">
-              <p>"ADMISSION WISE PANEL REPORT" (RptAdmitPanel.rpt) jaisa .xls file select karein — plain ya "with slip" (dept ke andar individual slip breakdown) dono variant khud detect ho jayenge.</p>
+              <p>Select a .xls file like "ADMISSION WISE PANEL REPORT" (RptAdmitPanel.rpt) — both the plain and the "with slip" (per-slip breakdown inside each dept) variants are detected automatically.</p>
               <input ref={fileRef} type="file" accept=".xls,.xlsx" style={{ display: 'none' }} onChange={handlePickFile} />
               <button className="oar-btn oar-btn--upload" onClick={() => fileRef.current?.click()} disabled={parsing}>
                 <Upload size={14} /> {parsing ? 'Parsing…' : 'Select File'}
@@ -252,18 +252,17 @@ export default function OpdAdmitReportImportModal({ onClose }) {
 
               {parsed.truncated && (
                 <div className="oar-import-warning">
-                  Yeh file 65,535 rows pe cut ho gayi hai — purane .xls format ki hard limit hai. Zaroorat ho to .xlsx
-                  format mein dobara export kar ke check kar lein.
+                  This file is cut off at 65,535 rows — the hard limit of the old .xls format. If needed, export again as .xlsx and check.
                 </div>
               )}
               {parsed.corruptDates > 0 && (
                 <div className="oar-import-warning">
-                  {parsed.corruptDates} admission(s) ki Admit Date parse nahi hui (corrupt source data) — yeh skip ho jayengi.
+                  {parsed.corruptDates} admission(s) have an unreadable Admit Date (corrupt source data) — they will be skipped.
                 </div>
               )}
               {parsed.disBeforeAdmit > 0 && (
                 <div className="oar-import-warning">
-                  {parsed.disBeforeAdmit} admission(s) mein Dis Date, Admit Date se pehle hai — yeh source file ka apna data hai, as-is import hoga.
+                  {parsed.disBeforeAdmit} admission(s) have a Dis Date before the Admit Date — this is the source file's own data and is imported as-is.
                 </div>
               )}
 
@@ -277,7 +276,7 @@ export default function OpdAdmitReportImportModal({ onClose }) {
 
               {preview.unmatchedCompanies.length > 0 && (
                 <div className="oar-import-unmatched">
-                  <div className="oar-import-unmatched-title">Ye company naam DB mein nahi milay — nayi company banegi is code ke sath:</div>
+                  <div className="oar-import-unmatched-title">These company names were not found in the database — a new company will be made with this code:</div>
                   {preview.unmatchedCompanies.map((name) => {
                     const key = name.trim().toLowerCase();
                     return (
@@ -298,7 +297,7 @@ export default function OpdAdmitReportImportModal({ onClose }) {
 
           {step === 'importing' && (
             <div className="oar-import-progress">
-              <p>Import ho raha hai — batch {progress.done} / {progress.total}…</p>
+              <p>Importing — batch {progress.done} / {progress.total}…</p>
               <div className="oar-import-progress-bar">
                 <div className="oar-import-progress-fill" style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }} />
               </div>

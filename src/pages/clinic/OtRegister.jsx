@@ -107,7 +107,7 @@ function AdmissionLookupModal({ onSelect, onClose }) {
                   </tr>
                 ))}
                 {!filtered.length && (
-                  <tr><td colSpan={3} className="otr-td-empty">Koi admission nahi mila</td></tr>
+                  <tr><td colSpan={3} className="otr-td-empty">No admission found</td></tr>
                 )}
               </tbody>
             </table>
@@ -160,8 +160,7 @@ function DoctorPickerModal({ title, doctors, onSelect, onClose }) {
               ))}
               {!filtered.length && (
                 <tr><td colSpan={3} className="otr-td-empty">
-                  Is Staff Category ka koi doctor nahi mila — pehle Parameters {'>'} Doctors mein
-                  is role ke doctor ki Staff Category set karein.
+                  No doctor found in this Staff Category — first go to Parameters {'>'} Doctors and set this Staff Category on a doctor of this role.
                 </td></tr>
               )}
             </tbody>
@@ -254,7 +253,7 @@ export default function OtRegister() {
     try {
       await loadAdmission(row.admissionNo);
     } catch (e) {
-      toast.error(e.message || 'Admission load nahi hui');
+      toast.error(e.message || 'Could not load the admission');
     }
   }
 
@@ -274,8 +273,8 @@ export default function OtRegister() {
   }
 
   async function handleSave() {
-    if (!admission) { toast.error('Pehle admission select karein'); return; }
-    if (form.anaesthesiologistId && !form.anaesthesiaType) { toast.error('Anaesthesia Type chunein — General, Spinal ya Local'); return; }
+    if (!admission) { toast.error('Select an admission first'); return; }
+    if (form.anaesthesiologistId && !form.anaesthesiaType) { toast.error('Choose the Anaesthesia Type — General, Spinal or Local'); return; }
     setSaving(true);
     try {
       const res = await fetch(`${API}/admission/ot-register/${admission.id}/save`, {
@@ -288,8 +287,8 @@ export default function OtRegister() {
         }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.message || 'Save nahi hui');
-      toast.success(form.id ? 'OT entry update ho gayi' : 'OT Register save ho gaya');
+      if (!res.ok) throw new Error(json.message || 'Could not save');
+      toast.success(form.id ? 'OT entry updated' : 'OT Register saved');
       // Stay on this admission: refresh its list, form back to a new entry.
       await loadAdmission(admission.admissionNo);
     } catch (e) {
@@ -360,7 +359,7 @@ export default function OtRegister() {
                       </label>
                     ))}
                   </div>
-                  {!form.anaesthesiaType && <span className="otr-type-hint">zaroori</span>}
+                  {!form.anaesthesiaType && <span className="otr-type-hint">required</span>}
                 </div>
               )}
               <DoctorField
@@ -434,7 +433,7 @@ export default function OtRegister() {
           <div className="otr-list">
             <div className="otr-list-title">Is admission ki OT entries <span>{otList.length}</span></div>
             {otList.length === 0 ? (
-              <div className="otr-list-empty">Abhi koi entry nahi — upar bhar kar Save karein.</div>
+              <div className="otr-list-empty">No entries yet — fill in the form above and Save.</div>
             ) : (
               <table className="otr-list-table">
                 <thead>

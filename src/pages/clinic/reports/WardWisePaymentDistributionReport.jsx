@@ -33,7 +33,7 @@ const COLS = [
 ];
 
 
-const PATIENT_TYPE_LABEL = { cash: 'Cash', panel: 'Panel', both: 'Dono (Cash + Panel)' };
+const PATIENT_TYPE_LABEL = { cash: 'Cash', panel: 'Panel', both: 'Both (Cash + Panel)' };
 export default function WardWisePaymentDistributionReport() {
   const [params] = useSearchParams();
 

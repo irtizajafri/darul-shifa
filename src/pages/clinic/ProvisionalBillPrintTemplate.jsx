@@ -177,7 +177,7 @@ export function ProvisionalBillPrintTemplate({ detail, isDuplicate, printedBy })
             </div>
           );
         })}
-        {!Object.keys(groups).length && <div className="pb-print-no-items">Koi bill item nahi hai</div>}
+        {!Object.keys(groups).length && <div className="pb-print-no-items">No bill items</div>}
 
         <table className="pb-print-summary-tbl">
           <tbody>

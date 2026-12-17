@@ -118,7 +118,7 @@ export default function PanelChequesImportModal({ onClose, onImported }) {
     setParsing(true);
     try {
       const { rows, skippedOpd: opdCount, skippedOpdAmount } = await parsePanelChequeExcel(file);
-      if (!rows.length) { toast.error('Excel mein koi valid Admission row nahi mili'); return; }
+      if (!rows.length) { toast.error('No valid Admission row found in the Excel file'); return; }
       const prev = await previewPanelChequeImport(rows);
       setParsedRows(rows);
       setSkippedOpd({ count: opdCount, amount: skippedOpdAmount });
@@ -128,7 +128,7 @@ export default function PanelChequesImportModal({ onClose, onImported }) {
       setNewCodes(codes);
       setStep('preview');
     } catch (err) {
-      toast.error(err.message || 'File parse/preview nahi hui');
+      toast.error(err.message || 'Could not read/preview the file');
     } finally {
       setParsing(false);
       e.target.value = '';
@@ -142,7 +142,7 @@ export default function PanelChequesImportModal({ onClose, onImported }) {
       for (const name of preview.unmatchedCompanies) {
         const key = name.trim().toLowerCase();
         const code = (newCodes[key] || suggestCode(name)).trim();
-        if (!code) { toast.error(`"${name}" ke liye code zaroori hai`); setImporting(false); return; }
+        if (!code) { toast.error(`A code is required for "${name}"`); setImporting(false); return; }
         const company = await createPanelCompany({ code, name: name.trim(), status: 'active' });
         companyNameMap[key] = company.id;
       }
@@ -151,7 +151,7 @@ export default function PanelChequesImportModal({ onClose, onImported }) {
       setStep('done');
       toast.success(`${res.imported} admissions imported`);
     } catch (err) {
-      toast.error(err.message || 'Import fail ho gaya');
+      toast.error(err.message || 'Import failed');
     } finally {
       setImporting(false);
     }
@@ -168,7 +168,7 @@ export default function PanelChequesImportModal({ onClose, onImported }) {
         <div className="pcqr-modal-body">
           {step === 'pick' && (
             <div className="pcqr-import-pick">
-              <p>"PENAL IPD SUMMARY REPORT" jaisa .xls file select karein — Company/Month/Patient structure khud detect ho jayega.</p>
+              <p>Select a .xls file like "PENAL IPD SUMMARY REPORT" — the Company/Month/Patient layout is detected automatically.</p>
               <input ref={fileRef} type="file" accept=".xls,.xlsx" style={{ display: 'none' }} onChange={handlePickFile} />
               <button className="pcqr-btn pcqr-btn--upload" onClick={() => fileRef.current?.click()} disabled={parsing}>
                 <Upload size={14} /> {parsing ? 'Parsing…' : 'Select File'}
@@ -191,7 +191,7 @@ export default function PanelChequesImportModal({ onClose, onImported }) {
 
               {preview.unmatchedCompanies.length > 0 && (
                 <div className="pcqr-import-unmatched">
-                  <div className="pcqr-import-unmatched-title">Ye company naam DB mein nahi milay — nayi company banegi is code ke sath:</div>
+                  <div className="pcqr-import-unmatched-title">These company names were not found in the database — a new company will be made with this code:</div>
                   {preview.unmatchedCompanies.map((name) => {
                     const key = name.trim().toLowerCase();
                     return (

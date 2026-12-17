@@ -22,7 +22,7 @@ export default function AdmissionWiseFilter() {
   const [reportType, setReportType] = useFilterState('reportType', 'detail'); // detail | headers | summary | withSlip
 
   const handleOk = () => {
-    if (scope !== 'admission') { toast.error('OPD scope abhi available nahi hai'); return; }
+    if (scope !== 'admission') { toast.error('OPD scope is not available yet'); return; }
     const params = new URLSearchParams({ fromDate, toDate, statusMode, patientType, reportType });
     navigate(`/clinic/reports/admission-wise/view?${params}`);
   };

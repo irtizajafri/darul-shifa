@@ -406,14 +406,14 @@ function validateAdmissionForm(form) {
   // value (NO_ADVANCE_CATEGORIES). Every other category still requires a real advance.
   if (!NO_ADVANCE_CATEGORIES.includes(form.patientCategory)) {
     if (form.advancePayment === '' || form.advancePayment == null || Number(form.advancePayment) < 1) {
-      return 'Advance Payment kam se kam Rs. 1 honi chahiye';
+      return 'Advance Payment must be at least Rs. 1';
     }
   }
 
-  if (form.surgery == null) return 'General Admission ya Surgery select karo';
-  if (form.surgery && !form.surgeryTypeId) return 'Surgery Type select karo';
-  if (form.referralPatient === 'yes' && !form.referralNote.trim()) return 'Referral note likho (referred by name/hospital)';
-  if (form.antenatal && !form.antenatalNo.trim()) return 'Antenatal number likho';
+  if (form.surgery == null) return 'Select General Admission or Surgery';
+  if (form.surgery && !form.surgeryTypeId) return 'Select the Surgery Type';
+  if (form.referralPatient === 'yes' && !form.referralNote.trim()) return 'Enter a referral note (referred by name/hospital)';
+  if (form.antenatal && !form.antenatalNo.trim()) return 'Enter the Antenatal number';
 
   return null;
 }
@@ -521,7 +521,7 @@ export default function Admission() {
       try {
         const res = await fetch(`${API}/admission/by-number/${encodeURIComponent(reprintNo)}`);
         const json = await res.json();
-        if (!res.ok) { toast.error(json.message || 'Admission nahi mili'); return; }
+        if (!res.ok) { toast.error(json.message || 'Admission not found'); return; }
         const rec = json.data;
         setForm(f => ({
           ...f,
@@ -616,7 +616,7 @@ export default function Admission() {
     setForm(f => ({ ...f, panelCompanyId, panelEmployeeId, panelDependentId, patientName, panelLabel, ...panelRelation(pick, f.relationType), ...(patientTitle ? { patientTitle } : {}), ...(gender ? { gender } : {}) }));
     setShowPanelModal(false);
     // "Baby" doesn't say boy or girl, and panel records mostly keep "male".
-    if (checkGender) toast(`Baby — Sex check karein (panel record: ${gender === 'female' ? 'Female' : 'Male'})`, { icon: '⚠️', duration: 6000 });
+    if (checkGender) toast(`Baby — check the Sex (panel record: ${gender === 'female' ? 'Female' : 'Male'})`, { icon: '⚠️', duration: 6000 });
   }
 
   async function handleAdmissionLookup() {
@@ -741,7 +741,7 @@ export default function Admission() {
     // only the Super Admin can type one.
     const admissionNoErr = form.admissionNo.trim() ? validateAdmissionNo(form.admissionNo) : null;
     if (admissionNoErr) return toast.error(admissionNoErr);
-    if (admissionNoDup) return toast.error(`Admission # ${form.admissionNo.trim()} pehle se exist karta hai (Patient: ${admissionNoDup.patientName})`);
+    if (admissionNoDup) return toast.error(`Admission # ${form.admissionNo.trim()} already exists (Patient: ${admissionNoDup.patientName})`);
     if (!form.patientName.trim()) return toast.error('Patient Name is required');
     const formErr = validateAdmissionForm(form);
     if (formErr) return toast.error(formErr);
@@ -766,7 +766,7 @@ export default function Admission() {
     // only the Super Admin can type one.
     const admissionNoErr = form.admissionNo.trim() ? validateAdmissionNo(form.admissionNo) : null;
     if (admissionNoErr) return toast.error(admissionNoErr);
-    if (admissionNoDup) return toast.error(`Admission # ${form.admissionNo.trim()} pehle se exist karta hai (Patient: ${admissionNoDup.patientName})`);
+    if (admissionNoDup) return toast.error(`Admission # ${form.admissionNo.trim()} already exists (Patient: ${admissionNoDup.patientName})`);
     if (!form.patientName.trim()) return toast.error('Patient Name is required');
     const formErr = validateAdmissionForm(form);
     if (formErr) return toast.error(formErr);
@@ -874,7 +874,7 @@ export default function Admission() {
                   </div>
                   {admissionNoDup && (
                     <span className="adm-dup-warning">
-                      Admission # {form.admissionNo.trim()} pehle se exist karta hai (Patient: {admissionNoDup.patientName})
+                      Admission # {form.admissionNo.trim()} already exists (Patient: {admissionNoDup.patientName})
                     </span>
                   )}
                 </div>

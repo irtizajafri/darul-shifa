@@ -154,19 +154,19 @@ export default function PatientsListFilter() {
     if (!file) return;
     const ext = file.name.split('.').pop().toLowerCase();
     if (!['xlsx', 'xls'].includes(ext)) {
-      toast.error('Sirf Excel file upload karo (.xlsx / .xls)');
+      toast.error('Upload an Excel file only (.xlsx / .xls)');
       e.target.value = ''; return;
     }
     setUploading(true);
     try {
       const rows = await parseExcelFile(file);
-      if (!rows.length) { toast.error('File mein valid data nahi mila'); return; }
+      if (!rows.length) { toast.error('No valid data in the file'); return; }
 
       const uniqueDates = [...new Set(rows.map(r => r.visitDate))].sort();
       const dateLabel   = uniqueDates.map(formatDateDisplay).join(', ');
       if (!(await confirmDialog({
         title: 'Import data',
-        message: `Excel file mein is date ka data mila hai: ${dateLabel}\n\nKya aap yeh data import karna chahte hain?`,
+        message: `The Excel file has data for: ${dateLabel}\n\nDo you want to import it?`,
         confirmLabel: 'Import',
       }))) {
         return;
@@ -185,13 +185,13 @@ export default function PatientsListFilter() {
         // Replaces the old window.prompt ("type R or M") — the same three
         // outcomes, as buttons: 'R' | 'M' | null (cancelled / dismissed).
         const choice = await confirmDialog({
-          title: 'Data pehle se mojood hai',
+          title: 'Data already exists',
           message:
-            `${label} ka data pehle se mojood hai (${totalExisting} records).\n\n` +
-            `Kya karna chahte hain?\n` +
-            `  Replace = is file ke Slip # ki purani lines hata kar file wali lines dalo\n` +
-            `  Merge = existing raho, sirf naye serial add karo\n` +
-            `  Cancel = kuch mat karo`,
+            `Data for ${label} already exists (${totalExisting} records).\n\n` +
+            `What do you want to do?\n` +
+            `  Replace = remove the old lines of this file's Slip #s and add the file's lines\n` +
+            `  Merge = keep the existing ones, add only new serials\n` +
+            `  Cancel = do nothing`,
           choices: [
             { label: 'Replace', value: 'R', danger: true },
             { label: 'Merge', value: 'M' },
@@ -199,7 +199,7 @@ export default function PatientsListFilter() {
           cancelLabel: 'Cancel',
         });
         if (!choice) {
-          toast('Upload cancel kar diya, purana data waisa hi hai');
+          toast('Upload cancelled; the old data is unchanged');
           return;
         }
         if (choice === 'R') {
@@ -221,7 +221,7 @@ export default function PatientsListFilter() {
       if (!res.ok) throw new Error(json.message);
       const d = json.data || {};
       toast.success(
-        [`${d.inserted} lines import`, d.deleted ? `${d.deleted} purani lines replace` : '', d.autoDeduped ? `${d.autoDeduped} duplicate hataye` : '']
+        [`${d.inserted} lines import`, d.deleted ? `${d.deleted} old lines replaced` : '', d.autoDeduped ? `${d.autoDeduped} duplicate hataye` : '']
           .filter(Boolean).join(' · '),
         { duration: 6000 },
       );

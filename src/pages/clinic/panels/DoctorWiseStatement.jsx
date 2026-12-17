@@ -51,13 +51,13 @@ export default function DoctorWiseStatement() {
   const [loading, setLoading] = useState(true);
 
   const handlePreview = useCallback(async () => {
-    if (!doctorId) { toast.error('Doctor select karein'); setLoading(false); return; }
+    if (!doctorId) { toast.error('Select a doctor'); setLoading(false); return; }
     setLoading(true);
     try {
       const res = await fetchDoctorStatement({ doctorId, fromDate, toDate });
       setData(res);
     } catch (err) {
-      toast.error(err.message || 'Report load nahi hui');
+      toast.error(err.message || 'Could not load the report');
     } finally {
       setLoading(false);
     }
@@ -68,7 +68,7 @@ export default function DoctorWiseStatement() {
   const hasRows = data && data.companies && data.companies.length > 0;
 
   function handlePrint() {
-    if (!hasRows) { toast.error('Print ke liye koi data nahi'); return; }
+    if (!hasRows) { toast.error('No data to print'); return; }
     printDoctorWiseStatement(bodyRef.current);
   }
 
@@ -76,7 +76,7 @@ export default function DoctorWiseStatement() {
   // each voucher's Total Patients / Total For Doctor (+ amount in words and
   // signee), then the company total.
   function handleExport() {
-    if (!hasRows) { toast.error('Export ke liye koi data nahi'); return; }
+    if (!hasRows) { toast.error('No data to export'); return; }
     const aoa = [
       ['Statement of Consultant for Indoor Files'],
       [`${data.doctor.code}  ${data.doctor.name}`],
@@ -113,7 +113,7 @@ export default function DoctorWiseStatement() {
         {loading ? (
           <div className="dws-report"><div className="dws-empty">Loading…</div></div>
         ) : !hasRows ? (
-          <div className="dws-report"><div className="dws-empty">Is filter par koi record nahi mila.</div></div>
+          <div className="dws-report"><div className="dws-empty">No records found for this filter.</div></div>
         ) : (
           data.companies.map((c) => (
             <div className="dws-report dws-company-page" key={c.companyName}>

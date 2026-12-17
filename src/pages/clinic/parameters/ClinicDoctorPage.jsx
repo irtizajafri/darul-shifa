@@ -84,8 +84,8 @@ function panelSplitText(f) {
   const pct = Number(f.panelPercent) || 0;
   if (rate > 0 && pct > 0 && pct <= 100) return `Doctor ${fmtSplit(rate * pct / 100)} · Hospital ${fmtSplit(rate - rate * pct / 100)}`;
   if (pct > 0 && pct <= 100) return `Normal Charges ka ${pct}% doctor ka`;
-  if (rate > 0) return 'Percentage khaali: Normal Fees ka qaida';
-  return 'Khaali: panel slip Normal Charges / Normal Fees pe';
+  if (rate > 0) return 'Percentage empty: the Normal Fees rule applies';
+  return 'Empty: panel slips use Normal Charges / Normal Fees';
 }
 
 const EMPTY_SUBDEPT = {
@@ -222,7 +222,7 @@ export default function ClinicDoctorPage() {
 
   function addSubDeptRow() {
     if (!subDeptForm.subDeptId) return toast.error('Select a sub department');
-    if (Number(subDeptForm.panelPercent) > 100 || Number(subDeptForm.panelPercent) < 0) return toast.error('Panel Percentage 0 se 100 ke beech honi chahiye');
+    if (Number(subDeptForm.panelPercent) > 100 || Number(subDeptForm.panelPercent) < 0) return toast.error('Panel Percentage must be between 0 and 100');
     const subDept = subDepartments.find((s) => String(s.id) === String(subDeptForm.subDeptId));
     const dept = departments.find((d) => String(d.id) === String(subDeptForm.departmentId));
 
@@ -301,8 +301,8 @@ export default function ClinicDoctorPage() {
   }
 
   function applyBulkRate() {
-    if (!bulkRate && bulkRate !== 0) return toast.error('Rate daalo pehle');
-    if (!selectedRows.length) return toast.error('Pehle sub-departments select karo');
+    if (!bulkRate && bulkRate !== 0) return toast.error('Enter a rate first');
+    if (!selectedRows.length) return toast.error('Select sub-departments first');
     setSubDeptRows((rows) =>
       rows.map((r, i) =>
         selectedRows.includes(i)
@@ -310,7 +310,7 @@ export default function ClinicDoctorPage() {
           : r
       )
     );
-    toast.success(`${selectedRows.length} sub-dept(s) pe ${bulkRate}% apply ho gaya`);
+    toast.success(`${bulkRate}% applied to ${selectedRows.length} sub-dept(s)`);
   }
 
   // Administrative Expense by department (owner, 2026-12-04; migration 094):
@@ -336,7 +336,7 @@ export default function ClinicDoctorPage() {
     if (!form.code.trim()) return toast.error('Code is required');
     if (!form.name.trim()) return toast.error('Name is required');
     if (form.administrativeExpenseEnabled && adminDeptsTicked().length === 0) {
-      return toast.error('Administrative Expenses: kam az kam ek department tick karein (ya Administrative Expenses band karein)');
+      return toast.error('Administrative Expenses: tick at least one department (or turn Administrative Expenses off)');
     }
     setSaving(true);
     const payload = {
@@ -394,7 +394,7 @@ export default function ClinicDoctorPage() {
         (d) => d.name.trim().toLowerCase() === (deptTitle || '').trim().toLowerCase()
       );
       setUploadDeptTitle(match ? match.name : '');
-      toast.success(`${rows.length} tests mile${match ? ` — Department: ${match.name}` : ' — ab Department chuno'}`);
+      toast.success(`${rows.length} tests mile${match ? ` — Department: ${match.name}` : ' — now choose the Department'}`);
     } catch {
       toast.error('Excel parse failed');
       setUploadRows([]);
@@ -404,9 +404,9 @@ export default function ClinicDoctorPage() {
   }
 
   async function handleUploadSubmit() {
-    if (!uploadDoctorId) return toast.error('Doctor select karo pehle');
-    if (uploadRows.length === 0) return toast.error('Koi rows nahi mili Excel mein');
-    if (!uploadDeptTitle.trim()) return toast.error('Department naam daalo (Excel mein title nahi mila)');
+    if (!uploadDoctorId) return toast.error('Select a doctor first');
+    if (uploadRows.length === 0) return toast.error('No rows found in the Excel file');
+    if (!uploadDeptTitle.trim()) return toast.error('Enter the Department name (no title found in the Excel file)');
     setUploading(true);
     try {
       const uploadDoctor = doctors.find((d) => String(d.id) === uploadDoctorId);
@@ -418,8 +418,8 @@ export default function ClinicDoctorPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || 'Upload failed');
       const r = data.data;
-      toast.success(`${r.matched} import hue (${r.created} naye, ${r.updated} update)`);
-      if (r.notFound?.length) toast(`${r.notFound.length} test names match nahi hue`, { icon: '⚠' });
+      toast.success(`${r.matched} imported (${r.created} new, ${r.updated} updated)`);
+      if (r.notFound?.length) toast(`${r.notFound.length} test names did not match`, { icon: '⚠' });
       const savedId = uploadDoctorId;
       const savedName = uploadDoctor?.name || '';
       setShowUploadModal(false);
@@ -724,8 +724,7 @@ export default function ClinicDoctorPage() {
                     </label>
                   ))}
                   <p className="cdp-admin-depts__hint">
-                    Jahan tick nahi, us department ki slip pe is doctor ka admin charge nahi lagega
-                    (jaise Consultant + Sonologist: sirf Consultant OPD tick).
+                    Where there is no tick, this doctor's admin charge is not added to that department's slips (e.g. Consultant + Sonologist: tick only Consultant OPD).
                   </p>
                 </fieldset>
               )}
@@ -827,14 +826,14 @@ export default function ClinicDoctorPage() {
                   <label className="cdp-radio">
                     <input type="checkbox" checked={subDeptForm.quantityEditable}
                       onChange={(e) => setSubDeptForm((f) => ({ ...f, quantityEditable: e.target.checked }))} />
-                    Quantity (slip banate waqt quantity poochi jayegi, rate × quantity)
+                    Quantity (the quantity is asked when making the slip; rate × quantity)
                   </label>
                 </div>
                 <div className="cdp-field">
                   <label className="cdp-radio">
                     <input type="checkbox" checked={subDeptForm.priceEditable}
                       onChange={(e) => setSubDeptForm((f) => ({ ...f, priceEditable: e.target.checked }))} />
-                    Price (slip banate waqt custom rate poocha jayega)
+                    Price (a custom rate is asked when making the slip)
                   </label>
                 </div>
               </div>
@@ -1037,7 +1036,7 @@ export default function ClinicDoctorPage() {
 
           {/* File picker */}
           <div className="cdp-field">
-            <label className="cdp-label">Excel File (.xlsx / .xls) select karo</label>
+            <label className="cdp-label">Select an Excel file (.xlsx / .xls)</label>
             <input
               ref={uploadFileRef}
               type="file"
@@ -1051,7 +1050,7 @@ export default function ClinicDoctorPage() {
           <div className="cdp-field mt-3">
             <label className="cdp-label">
               Department <span style={{ color: '#ef4444' }}>*</span>
-              <span style={{ fontWeight: 400, color: '#888' }}> — inn tests ka department (list se chuno)</span>
+              <span style={{ fontWeight: 400, color: '#888' }}> — the department for these tests (choose from the list)</span>
             </label>
             <SearchableSelect
               options={departments}
@@ -1059,18 +1058,18 @@ export default function ClinicDoctorPage() {
               onChange={(v) => setUploadDeptTitle(v)}
               getKey={(d) => d.name}
               getLabel={(d) => d.name}
-              placeholder="— Department chuno —"
+              placeholder="— Choose a Department —"
               size="sm"
               wrapperClassName="mt-1"
             />
             {detectedTitle && !uploadDeptTitle && (
               <p className="cdp-upload-info">
-                File ka title: <strong>{detectedTitle}</strong> — is naam ka exact department nahi mila, upar list se sahi department chuno.
+                File title: <strong>{detectedTitle}</strong> — no department has exactly this name; choose the right department from the list above.
               </p>
             )}
             {uploadFile && !uploadDeptTitle && (
               <p className="cdp-upload-info" style={{ color: '#b45309' }}>
-                ⚠ Department chuno warna tests kisi department mein sync nahi honge.
+                ⚠ Choose a Department, otherwise the tests will not sync to any department.
               </p>
             )}
           </div>
@@ -1103,7 +1102,7 @@ export default function ClinicDoctorPage() {
                     ))}
                     {uploadRows.length > 50 && (
                       <tr><td colSpan={3} style={{textAlign:'center', color:'#888', fontStyle:'italic'}}>
-                        …aur {uploadRows.length - 50} rows
+                        …and {uploadRows.length - 50} rows
                       </td></tr>
                     )}
                   </tbody>
@@ -1114,16 +1113,16 @@ export default function ClinicDoctorPage() {
 
           {!uploadParsing && uploadFile && uploadRows.length === 0 && (
             <div className="cdp-upload-preview cdp-upload-preview--warn">
-              ⚠ Koi valid rows nahi mili — column headers check karo (Sr# | Test Name | Rate (Rs.))
+              ⚠ No valid rows found — check the column headers (Sr# | Test Name | Rate (Rs.))
             </div>
           )}
 
           {/* Format hint */}
           <div className="cdp-upload-hint">
-            <strong>Do format chalte hain:</strong><br />
-            <u>Title row ke sath</u> (Radiology.xlsx): Row 1 = ULTRA SOUND → suggestion dikhega, chaho to use karo<br />
-            <u>Bina title (lab_tests.xlsx):</u> Row 1 = Sr# | Test Name | Rate<br />
-            <strong>Department hamesha aap khud select karo</strong> — file ka title zaroori nahi department ho.<br />
+            <strong>Two formats work:</strong><br />
+            <u>With a title row</u> (Radiology.xlsx): Row 1 = ULTRA SOUND → a suggestion shows; use it if you like<br />
+            <u>Without a title (lab_tests.xlsx):</u> Row 1 = Sr# | Test Name | Rate<br />
+            <strong>Always select the Department yourself</strong> — the file title need not be the department.<br />
             Data: 1 &nbsp;|&nbsp; BREAST BOTH &nbsp;|&nbsp; 1600
           </div>
         </div>

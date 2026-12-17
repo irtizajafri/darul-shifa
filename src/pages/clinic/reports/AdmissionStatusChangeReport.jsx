@@ -140,7 +140,7 @@ export default function AdmissionStatusChangeReport() {
                   </tr>
                 ))}
                 {!rows.length && (
-                  <tr><td colSpan={8} className="ascr-empty-row">Koi wiped-out admission nahi mila</td></tr>
+                  <tr><td colSpan={8} className="ascr-empty-row">No wiped-out admission found</td></tr>
                 )}
               </tbody>
             </table>

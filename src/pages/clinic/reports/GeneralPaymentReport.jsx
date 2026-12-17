@@ -39,7 +39,7 @@ export default function GeneralPaymentReport() {
       const q = new URLSearchParams({ fromDate, toDate, ...(doctorId ? { doctorId } : {}) });
       const res = await fetch(`${API}/reports/general-payment?${q}`).then(r => r.json());
       setData(res.data || { rows: [], cashTotal: 0, panelTotal: 0, total: 0 });
-    } catch { toast.error('Data load nahi hua'); }
+    } catch { toast.error('Could not load the data'); }
     finally { setLoading(false); }
   };
 
@@ -116,7 +116,7 @@ export default function GeneralPaymentReport() {
             </div>
           )}
           {loading && <div className="ddp-empty">Loading data…</div>}
-          {!loading && !data?.rows?.length && <div className="ddp-empty">Is filter mein koi pending payment nahi.</div>}
+          {!loading && !data?.rows?.length && <div className="ddp-empty">No pending payments for this filter.</div>}
 
           {!loading && data?.rows?.length > 0 && pages.map((pg, i) => (
             <section key={`${pg.date}-${pg.book}`} className={`gpr-sheet${i > 0 ? ' gpr-sheet-break' : ''}`}>
