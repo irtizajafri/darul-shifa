@@ -69,7 +69,7 @@ export default function VoucherSearch({ entityType, onSelect, disabled = false, 
       setList(await listExpenseVouchers(entityType));
     } catch {
       setList([]);
-      toast.error('Vouchers load nahi hue');
+      toast.error('Could not load the vouchers');
     }
   };
 
@@ -118,11 +118,11 @@ export default function VoucherSearch({ entityType, onSelect, disabled = false, 
             placeholder="Voucher #, date ya Main GL se dhoondein"
           />
           {list === null ? (
-            <div className="vsrch__hint">Vouchers load ho rahe hain…</div>
+            <div className="vsrch__hint">Loading vouchers…</div>
           ) : busy ? (
-            <div className="vsrch__hint">Voucher khul raha hai…</div>
+            <div className="vsrch__hint">Opening voucher…</div>
           ) : matches.length === 0 ? (
-            <div className="vsrch__hint">Koi voucher nahi mila</div>
+            <div className="vsrch__hint">No voucher found</div>
           ) : matches.map((v) => (
             <button type="button" key={v.id} className="vsrch__item" onClick={() => pick(v)}>
               <span className="vsrch__code">{v.voucherNo}</span>

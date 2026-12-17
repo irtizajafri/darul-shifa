@@ -107,7 +107,7 @@ async function loadReport(sourceType, rawParentId, day) {
   const src = SOURCES[sourceType];
   const parentId = toInt(rawParentId);
   if (!src || !parentId) throw fail(400, 'Bill not found');
-  if (!isIsoDate(day)) throw fail(400, 'Date sahi nahi');
+  if (!isIsoDate(day)) throw fail(400, 'Date is not valid');
   const parent = await src.load(parentId);
   if (!parent || ['cancelled', 'canceled'].includes(String(parent.status).toLowerCase())) throw fail(404, 'Bill not found');
 
@@ -198,7 +198,7 @@ async function getReport(sourceType, parentId, day) {
 async function saveReport(sourceType, parentId, day, { serialNo, tests, userName } = {}) {
   const rep = await loadReport(sourceType, parentId, day);
   const serial = text(serialNo);
-  if (serial && serial.length > SERIAL_MAX) throw fail(400, `Serial # ${SERIAL_MAX} characters se lamba nahi ho sakta`);
+  if (serial && serial.length > SERIAL_MAX) throw fail(400, `Serial # cannot be longer than ${SERIAL_MAX} characters`);
   const who = text(userName);
   const group = patientGroup(rep.person);
   const lineByItem = new Map(rep.lines.map((l) => [l.itemId, l]));
@@ -210,7 +210,7 @@ async function saveReport(sourceType, parentId, day, { serialNo, tests, userName
   const plans = [];
   for (const t of Array.isArray(tests) ? tests : []) {
     const line = lineByItem.get(Number(t.itemId));
-    if (!line) throw fail(400, 'Yeh test is report pe nahi hai');
+    if (!line) throw fail(400, 'This test is not on this report');
     const params = (line.subDeptId && rep.setupBySub.get(line.subDeptId)?.parameters) || [];
     const entered = t.values && typeof t.values === 'object' ? t.values : {};
     const values = params.map((p, i) => {

@@ -995,7 +995,7 @@ export default function AddEmployee({ edit }) {
               <Input label="Basic Salary" type="number" {...register('basicSalary', { required: true, valueAsNumber: true })} error={errors.basicSalary?.message} />
               <div className="col-span-2 allowance-section">
                 <div className="flex justify-between items-center mb-2">
-                  <label className="font-medium">Extra Allowances <span style={{ fontWeight: 400, fontSize: '0.8rem', color: '#64748b' }}>(net salary mein add, attendance se nahi katega)</span></label>
+                  <label className="font-medium">Extra Allowances <span style={{ fontWeight: 400, fontSize: '0.8rem', color: '#64748b' }}>(added to net salary, not cut by attendance)</span></label>
                   <Button type="button" label="+ Add Extra Allowance" size="sm" variant="outline" onClick={() => appendExtra({ type: '', amount: 0 })} />
                 </div>
                 <div className="space-y-2">
@@ -1036,7 +1036,7 @@ export default function AddEmployee({ edit }) {
                       <button type="button" onClick={() => removeExtra(i)} className="text-danger">✕</button>
                     </div>
                   ))}
-                  {extraFields.length === 0 && <p style={{ fontSize: '0.8rem', color: '#94a3b8' }}>Koi extra allowance nahi. "+ Add Extra Allowance" se add karo.</p>}
+                  {extraFields.length === 0 && <p style={{ fontSize: '0.8rem', color: '#94a3b8' }}>No extra allowances. Add one with "+ Add Extra Allowance".</p>}
                 </div>
               </div>
               <Input label="Increment (Months)" type="number" min="1" placeholder="e.g. 12" {...register('incrementMonths', { valueAsNumber: true })} />
@@ -1128,7 +1128,7 @@ export default function AddEmployee({ edit }) {
                     checked={rosterEffectiveMode === 'today'}
                     onChange={() => { setRosterEffectiveMode('today'); setRosterEffectiveDate(''); }}
                   />
-                  Aaj ki date
+                  Today's date
                 </label>
                 <label className="flex items-center gap-2 text-sm text-amber-700 cursor-pointer">
                   <input
@@ -1153,8 +1153,7 @@ export default function AddEmployee({ edit }) {
             {dutyType === 'alternative' && (
               <div className="mb-4 p-4 bg-blue-50 border border-blue-200 rounded-lg">
                 <p className="text-sm text-blue-800">
-                  <strong>Alternative Shift:</strong> Roster table hide rahegi. Sirf timings set karein — system ON/OFF
-                  alternate days khud calculate karega.
+                  <strong>Alternative Shift:</strong> The roster table stays hidden. Just set the timings — the system works out the ON/OFF alternate days.
                 </p>
                 
                 {/* Night Shift Checkbox */}
@@ -1534,7 +1533,7 @@ export default function AddEmployee({ edit }) {
                 <div className="flex justify-between items-center mb-2">
                   <label className="font-medium">
                     Education Documents
-                    <span style={{ fontWeight: 400, fontSize: '0.8rem', color: '#64748b', marginLeft: '0.5rem' }}>(PNG/JPG, har document ka title bhi likho)</span>
+                    <span style={{ fontWeight: 400, fontSize: '0.8rem', color: '#64748b', marginLeft: '0.5rem' }}>(PNG/JPG, give each document a title)</span>
                   </label>
                   <Button
                     type="button"
@@ -1588,7 +1587,7 @@ export default function AddEmployee({ edit }) {
                     </div>
                   ))}
                   {educationDocs.length === 0 && (
-                    <p style={{ fontSize: '0.8rem', color: '#94a3b8' }}>Koi education document nahi. "+ Add Document" se add karo.</p>
+                    <p style={{ fontSize: '0.8rem', color: '#94a3b8' }}>No education documents. Add one with "+ Add Document".</p>
                   )}
                 </div>
               </div>

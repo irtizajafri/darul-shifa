@@ -368,7 +368,7 @@ export default function SalesInvoice() {
       };
       await createSalesInvoiceWithItems(payload);
       await fetchSalesInvoiceHeaders(filters);
-      toast.success(`${admPendingLines.length} line(s) admission ${admQuery} ke bill mein add ho gayin`);
+      toast.success(`${admPendingLines.length} line(s) added to the bill of admission ${admQuery}`);
       // Reload the same admission so the just-saved items stay on screen,
       // now marked "Billed", instead of the search clearing to empty.
       await handleAdmSearch(admQuery, { fromAutoSave: true });
@@ -609,7 +609,7 @@ export default function SalesInvoice() {
           </div>
           <Button label={admLoading ? 'Searching...' : 'Search'} disabled={admLoading} onClick={() => handleAdmSearch()} />
           <Button label="Browse" variant="outline" onClick={() => setShowAdmPicker(true)} />
-          {admSaving && <span className="text-xs text-slate-500">Bill mein add ho raha hai…</span>}
+          {admSaving && <span className="text-xs text-slate-500">Adding to the bill…</span>}
           {admGINs !== null && (
             <button
               onClick={() => { setAdmGINs(null); setAdmQuery(''); setAdmInvoices([]); setBilledRateDrafts({}); }}
@@ -719,7 +719,7 @@ export default function SalesInvoice() {
                     <>
                       <tr className="bg-amber-50">
                         <td colSpan={5} className="px-3 py-1.5 text-xs font-semibold text-amber-800 uppercase tracking-wide">
-                          Wapsi (MRN) — patient ne jo medicine wapas ki
+                          Returns (MRN) — medicine the patient returned
                         </td>
                       </tr>
                       {admReturnLines.map((l) => (

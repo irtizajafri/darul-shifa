@@ -173,17 +173,17 @@ export default function GoodsReturn() {
   const refWord = isSlipMode ? 'slip' : 'admission';
   const loadAdmission = async (admissionNoOverride) => {
     const no = String(admissionNoOverride ?? admQuery).trim();
-    if (!no) return toast.error(isSlipMode ? 'Slip # likhein' : 'Admission # likhein');
+    if (!no) return toast.error(isSlipMode ? 'Enter the Slip #' : 'Enter the Admission #');
     setAdmLoading(true);
     try {
       const data = await (isSlipMode ? fetchSlipReturnables(no) : fetchAdmissionReturnables(no));
       setAdmData(data);
       setAdmQuery(no);
       setAdmQtys({});
-      if (!data?.gins?.length) toast(`Is ${refWord} par koi GIN nahi mili`);
+      if (!data?.gins?.length) toast(`No GIN found on this ${refWord}`);
     } catch (err) {
       setAdmData(null);
-      toast.error(err.message || `${isSlipMode ? 'Slip' : 'Admission'} load nahi hui`);
+      toast.error(err.message || `Could not load the ${isSlipMode ? 'Slip' : 'Admission'}`);
     } finally {
       setAdmLoading(false);
     }
@@ -198,14 +198,14 @@ export default function GoodsReturn() {
     : ['closed', 'wipeout'].includes(admData.admission?.status));
 
   const handleAdmissionSubmit = async (andPrint) => {
-    if (!admData) return toast.error(`Pehle ${refWord} search karein`);
-    if (admClosed) return toast.error(isSlipMode ? 'Yeh slip active nahi — wapsi nahi ho sakti' : 'Is admission ki file closed hai — wapsi nahi ho sakti');
+    if (!admData) return toast.error(`Search the ${refWord} first`);
+    if (admClosed) return toast.error(isSlipMode ? 'This slip is not active — no return possible' : 'This admission\'s file is closed — no return possible');
     const items = admLines
       .map((l) => ({ line: l, qty: parseFloat(admQtys[l.ginItemId]) || 0 }))
       .filter((x) => x.qty > 0);
-    if (!items.length) return toast.error('Kam az kam ek item ki wapsi qty enter karein');
+    if (!items.length) return toast.error('Enter a return qty for at least one item');
     const over = items.find((x) => x.qty > x.line.returnable + 0.0001);
-    if (over) return toast.error(`"${over.line.itemName}": sirf ${fmt(over.line.returnable)} wapas ho sakti hai`);
+    if (over) return toast.error(`"${over.line.itemName}": only ${fmt(over.line.returnable)} can be returned`);
 
     setSaving(true);
     // Print window opened on the click, before the save (popup blockers).
@@ -219,7 +219,7 @@ export default function GoodsReturn() {
         createdByName,
         items: items.map((x) => ({ ginItemId: x.line.ginItemId, returnedQty: x.qty })),
       });
-      toast.success(`MRN ${mrn.code} bana diya — stock wapas aur patient ke bill se minus`);
+      toast.success(`MRN ${mrn.code} made — stock restored and taken off the patient's bill`);
       await Promise.all([fetchMRNs(), fetchItems()]);
       clearAdmission();
       setReturnDate(today());
@@ -237,13 +237,13 @@ export default function GoodsReturn() {
   const handleSubmit = async (e, andPrint = false) => {
     e.preventDefault();
     if (mode !== 'gin') return handleAdmissionSubmit(andPrint);
-    if (!selectedGIN) return toast.error('GIN select karein pehle');
+    if (!selectedGIN) return toast.error('Select a GIN first');
 
     const items = Object.entries(returnQtys)
       .map(([itemId, qty]) => ({ itemId: Number(itemId), returnedQty: parseFloat(qty) || 0 }))
       .filter((x) => x.returnedQty > 0);
 
-    if (!items.length) return toast.error('Kam az kam ek item ki wapsi qty enter karein');
+    if (!items.length) return toast.error('Enter a return qty for at least one item');
 
     setSaving(true);
     // Print window opened on the click, before the save (popup blockers).
@@ -257,7 +257,7 @@ export default function GoodsReturn() {
         notes: notes.trim() || undefined,
         items,
       });
-      toast.success(`MRN ${mrn.code} bana diya`);
+      toast.success(`MRN ${mrn.code} made`);
       await Promise.all([
         fetchMRNs(),
         fetchItems(),
@@ -302,13 +302,13 @@ export default function GoodsReturn() {
         </div>
         <div>
           <h1 className="text-xl font-bold text-slate-800">Material Return Note (MRN)</h1>
-          <p className="text-sm text-slate-500">Department ya admitted patient se maal wapas lena — stock restore hoga</p>
+          <p className="text-sm text-slate-500">Take goods back from a department or admitted patient — stock is restored</p>
         </div>
       </div>
 
       {/* Create Form */}
       <Card className="p-5">
-        <h2 className="text-base font-semibold text-slate-700 mb-4">Naya MRN</h2>
+        <h2 className="text-base font-semibold text-slate-700 mb-4">New MRN</h2>
 
         <form onSubmit={handleSubmit} className="space-y-4">
 
@@ -337,7 +337,7 @@ export default function GoodsReturn() {
                     value={admQuery}
                     onChange={(e) => { setAdmQuery(e.target.value); setAdmData(null); }}
                     onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); loadAdmission(); } }}
-                    placeholder={isSlipMode ? 'Panel slip number likhein...' : 'Admission number likhein...'}
+                    placeholder={isSlipMode ? 'Enter the panel slip number...' : 'Enter the admission number...'}
                     className={`${inputCls} pl-9`}
                   />
                 </div>
@@ -357,11 +357,11 @@ export default function GoodsReturn() {
                   </div>
                   {admClosed && (
                     <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2">
-                      {isSlipMode ? 'Yeh slip active nahi — wapsi nahi ho sakti.' : 'Is admission ki file closed hai — bill final ho chuka, wapsi nahi ho sakti.'}
+                      {isSlipMode ? 'This slip is not active — no return possible.' : 'This admission\'s file is closed — the bill is final; no return possible.'}
                     </p>
                   )}
                   {admData.gins.length === 0 ? (
-                    <div className="text-sm text-slate-400 text-center py-4">Is {refWord} par koi GIN nahi mili</div>
+                    <div className="text-sm text-slate-400 text-center py-4">No GIN found on this {refWord}</div>
                   ) : (
                     <div className="overflow-x-auto">
                       <table className="w-full text-sm">
@@ -369,8 +369,8 @@ export default function GoodsReturn() {
                           <tr className="bg-white border border-slate-200">
                             <th className="px-3 py-2 text-left text-xs font-semibold text-slate-600">Item</th>
                             <th className="px-3 py-2 text-right text-xs font-semibold text-slate-600">Issued</th>
-                            <th className="px-3 py-2 text-right text-xs font-semibold text-slate-600">Pehle Wapas</th>
-                            <th className="px-3 py-2 text-right text-xs font-semibold text-slate-600">Wapas Ho Sakti</th>
+                            <th className="px-3 py-2 text-right text-xs font-semibold text-slate-600">Returned Before</th>
+                            <th className="px-3 py-2 text-right text-xs font-semibold text-slate-600">Returnable</th>
                             <th className="px-3 py-2 text-right text-xs font-semibold text-slate-600">Rate</th>
                             <th className="px-3 py-2 text-right text-xs font-semibold text-emerald-700">Wapsi Qty</th>
                             <th className="px-3 py-2 text-right text-xs font-semibold text-slate-600">Amount</th>
@@ -401,7 +401,7 @@ export default function GoodsReturn() {
                                     <td className="px-3 py-2 text-right text-slate-600">{fmt(l.rate)}</td>
                                     <td className="px-3 py-2 text-right">
                                       {l.returnable <= 0 ? (
-                                        <span className="text-xs text-slate-400 italic">Sab wapas</span>
+                                        <span className="text-xs text-slate-400 italic">Return all</span>
                                       ) : (
                                         <input
                                           type="number" step="0.01" min="0" max={l.returnable}
@@ -420,7 +420,7 @@ export default function GoodsReturn() {
                             </Fragment>
                           ))}
                           <tr className="bg-amber-50 font-semibold">
-                            <td colSpan={6} className="px-3 py-2 text-right text-slate-700">Wapsi Total (bill se minus hoga)</td>
+                            <td colSpan={6} className="px-3 py-2 text-right text-slate-700">Return Total (taken off the bill)</td>
                             <td className="px-3 py-2 text-right text-amber-700">{fmt(admReturnTotal)}</td>
                           </tr>
                         </tbody>
@@ -435,7 +435,7 @@ export default function GoodsReturn() {
           {/* GIN Search */}
           {mode === 'gin' && (
           <div className="relative">
-            <label className={labelCls}>GIN Select karein *</label>
+            <label className={labelCls}>Select a GIN *</label>
             <div className="relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
               <input
@@ -457,7 +457,7 @@ export default function GoodsReturn() {
             {showGINDropdown && !selectedGIN && (
               <div className="absolute z-50 left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg max-h-60 overflow-y-auto">
                 {filteredGINs.length === 0 ? (
-                  <div className="px-4 py-3 text-sm text-slate-400">Koi GIN nahi mili</div>
+                  <div className="px-4 py-3 text-sm text-slate-400">No GIN found</div>
                 ) : (
                   filteredGINs.map((g) => (
                     <button key={g.id} type="button"
@@ -514,7 +514,7 @@ export default function GoodsReturn() {
                           <td className="px-3 py-2 text-right font-semibold text-slate-700">{fmt(maxRet)}</td>
                           <td className="px-3 py-2 text-right">
                             {maxRet <= 0 ? (
-                              <span className="text-xs text-slate-400 italic">Sab wapas</span>
+                              <span className="text-xs text-slate-400 italic">Return all</span>
                             ) : (
                               <input
                                 type="number"
@@ -556,12 +556,12 @@ export default function GoodsReturn() {
             <div className="sm:col-span-2">
               <label className={labelCls}>Notes</label>
               <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)}
-                className={`${inputCls} resize-none`} placeholder="Wajah ya remarks..." />
+                className={`${inputCls} resize-none`} placeholder="Reason or remarks..." />
             </div>
           </div>
 
           <div className="flex gap-2 pt-1">
-            <Button type="submit" label={saving ? 'Saving...' : 'MRN Save Karein'} disabled={saving || (mode === 'gin' ? !selectedGIN : (!admData || admClosed))} />
+            <Button type="submit" label={saving ? 'Saving...' : 'Save MRN'} disabled={saving || (mode === 'gin' ? !selectedGIN : (!admData || admClosed))} />
             <Button type="button" label="Save + Print"
               onClick={(e) => handleSubmit(e, true)}
               disabled={saving || (mode === 'gin' ? !selectedGIN : (!admData || admClosed))} variant="outline"
@@ -597,7 +597,7 @@ export default function GoodsReturn() {
             />
 
             {filteredMRNs.length === 0 ? (
-              <div className="text-center py-8 text-slate-400 text-sm">Koi MRN nahi mili</div>
+              <div className="text-center py-8 text-slate-400 text-sm">No MRN found</div>
             ) : (
               <div className="space-y-2">
                 {filteredMRNs.map((mrn) => (

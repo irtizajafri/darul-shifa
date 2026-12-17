@@ -76,7 +76,7 @@ export default function FuelTankReport({ onBack }) {
         <td>${r.amount ? fmtNum(r.amount) : '-'}</td>
         <td>${r.supplier || '-'}</td>
         <td>${r.notes || '-'}</td>
-      </tr>`).join('') || '<tr><td colspan="7" style="text-align:center">Koi record nahi</td></tr>';
+      </tr>`).join('') || '<tr><td colspan="7" style="text-align:center">No records</td></tr>';
 
     const genRows = data.genTransfers.map((r) => `
       <tr>
@@ -85,7 +85,7 @@ export default function FuelTankReport({ onBack }) {
         <td>${r.generator?.name || '-'}</td>
         <td>${fmtNum(r.quantity)}</td>
         <td>${r.notes || '-'}</td>
-      </tr>`).join('') || '<tr><td colspan="5" style="text-align:center">Koi record nahi</td></tr>';
+      </tr>`).join('') || '<tr><td colspan="5" style="text-align:center">No records</td></tr>';
 
     const tankOutRows = data.tankTransfersOut.map((r) => `
       <tr>
@@ -94,7 +94,7 @@ export default function FuelTankReport({ onBack }) {
         <td>${r.toTank?.name || '-'}</td>
         <td>${fmtNum(r.quantity)}</td>
         <td>${r.notes || '-'}</td>
-      </tr>`).join('') || '<tr><td colspan="5" style="text-align:center">Koi record nahi</td></tr>';
+      </tr>`).join('') || '<tr><td colspan="5" style="text-align:center">No records</td></tr>';
 
     const tankInRows = data.tankTransfersIn.map((r) => `
       <tr>
@@ -103,7 +103,7 @@ export default function FuelTankReport({ onBack }) {
         <td>${r.toTank?.name || '-'}</td>
         <td>${fmtNum(r.quantity)}</td>
         <td>${r.notes || '-'}</td>
-      </tr>`).join('') || '<tr><td colspan="5" style="text-align:center">Koi record nahi</td></tr>';
+      </tr>`).join('') || '<tr><td colspan="5" style="text-align:center">No records</td></tr>';
 
     win.document.write(`<!DOCTYPE html><html><head><title>${title}</title><style>${PRINT_CSS}</style></head><body>
       <h2>${title}</h2>
@@ -436,5 +436,5 @@ function Td({ children, right, className = '' }) {
 }
 
 function Empty() {
-  return <p className="text-xs text-slate-400 text-center py-6">Is period mein koi record nahi hai</p>;
+  return <p className="text-xs text-slate-400 text-center py-6">No records in this period</p>;
 }

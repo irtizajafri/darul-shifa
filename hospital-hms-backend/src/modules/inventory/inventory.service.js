@@ -1035,11 +1035,11 @@ async function assertAdmissionOpenForIssue(admissionNumber, action = 'issue') {
     select: { status: true, patientTitle: true, patientName: true },
   });
   if (!admission) {
-    throw Object.assign(new Error(`Admission # ${admNo} system mein nahi mila — sahi admission number chunein`), { status: 400 });
+    throw Object.assign(new Error(`Admission # ${admNo} is not in the system — choose a valid admission number`), { status: 400 });
   }
   if (admission.status === 'closed' || admission.status === 'wipeout') {
-    const what = action === 'return' ? 'medicine wapas nahi li ja sakti (bill final ho chuka)' : 'medicine issue nahi ho sakti';
-    throw Object.assign(new Error(`Admission # ${admNo} ki file ${admission.status === 'closed' ? 'closed' : 'wipe-out'} ho chuki hai — is par ${what}`), { status: 400 });
+    const what = action === 'return' ? 'medicine cannot be returned (the bill is final)' : 'medicine cannot be issued';
+    throw Object.assign(new Error(`The file of Admission # ${admNo} is ${admission.status === 'closed' ? 'closed' : 'wipe-out'} — ${what}`), { status: 400 });
   }
   return admission;
 }
@@ -1054,15 +1054,15 @@ async function assertPanelSlipOpenForIssue(slipNo, action = 'issue') {
     where: { serialNo: no },
     select: { id: true, status: true, paymentType: true, patientName: true },
   });
-  if (!visit) throw Object.assign(new Error(`Slip # ${no} system mein nahi mili — sahi panel slip chunein`), { status: 400 });
+  if (!visit) throw Object.assign(new Error(`Slip # ${no} is not in the system — choose a valid panel slip`), { status: 400 });
   if (String(visit.paymentType || '').toLowerCase() !== 'panel') {
-    throw Object.assign(new Error(`Slip # ${no} panel ki slip nahi hai`), { status: 400 });
+    throw Object.assign(new Error(`Slip # ${no} is not a panel slip`), { status: 400 });
   }
-  if (visit.status !== 'active') throw Object.assign(new Error(`Slip # ${no} cancel ho chuki hai`), { status: 400 });
+  if (visit.status !== 'active') throw Object.assign(new Error(`Slip # ${no} is cancelled`), { status: 400 });
   const cheque = await prisma.clinicPanelChequeReceiptOpdItem.findUnique({ where: { opdVisitId: visit.id }, select: { id: true } });
   if (cheque) {
-    const what = action === 'return' ? 'medicine wapas nahi li ja sakti' : 'medicine issue nahi ho sakti';
-    throw Object.assign(new Error(`Slip # ${no} ka panel cheque aa chuka hai (bill final) — is par ${what}`), { status: 400 });
+    const what = action === 'return' ? 'medicine cannot be returned' : 'medicine cannot be issued';
+    throw Object.assign(new Error(`The panel cheque for Slip # ${no} has been received (bill final) — ${what}`), { status: 400 });
   }
   return visit;
 }
@@ -1482,7 +1482,7 @@ async function createGDBatch({ departmentId, items = [], admissionNumber, opdSli
   if (!department) throw new Error('Department not found');
   if (department.status !== ACTIVE) throw new Error('Department is inactive');
   if (String(admissionNumber || '').trim() && String(opdSlipNo || '').trim()) {
-    throw Object.assign(new Error('GD ya Admission ki hogi ya Panel Slip ki — dono ek saath nahi'), { status: 400 });
+    throw Object.assign(new Error('A GD is for an Admission or a Panel Slip — not both'), { status: 400 });
   }
   await assertAdmissionOpenForIssue(admissionNumber);
   const slipVisit = await assertPanelSlipOpenForIssue(opdSlipNo);
@@ -2304,7 +2304,7 @@ async function createSalesInvoiceWithItems(payload) {
     // the whole save rolls back — so the same medicine can't land on the
     // patient's bill twice.
     const alreadyBilled = Object.assign(
-      new Error('Is invoice ki kuch GIN lines pehle hi bill ho chuki hain — screen refresh karke dobara dekhein'),
+      new Error('Some GIN lines of this invoice are already billed — refresh the screen and check again'),
       { status: 409 },
     );
     if (allGinIds.length) {
@@ -2813,7 +2813,7 @@ async function updateItem(itemId, payload) {
     });
     if (untouched.length < removeCount) {
       throw new Error(
-        `Opening stock ko sirf ${untouched.length} unit(s) tak kam kiya ja sakta hai — baqi units already issue/shift ho chuki hain, unhe hataya nahi ja sakta.`,
+        `Opening stock can be reduced by only ${untouched.length} unit(s) — the other units are already issued/shifted and cannot be removed.`,
       );
     }
     instancesToRemove = untouched.map((i) => i.id);
@@ -3024,7 +3024,7 @@ async function listLocations({ search, status }) {
 
 async function createLocation(payload) {
   const name = String(payload.name || '').trim();
-  if (!name) throw new Error('Location name zaroori hai');
+  if (!name) throw new Error('Location name is required');
   const duplicate = await prisma.inventoryLocation.findFirst({ where: { name: { equals: name, mode: 'insensitive' } }, select: { id: true } });
   if (duplicate) throw new Error('Location with this name already exists');
 
@@ -3038,7 +3038,7 @@ async function updateLocation(id, payload) {
   const existing = await prisma.inventoryLocation.findUnique({ where: { id: Number(id) } });
   if (!existing) throw new Error('Location not found');
   const name = String(payload.name || '').trim();
-  if (!name) throw new Error('Location name zaroori hai');
+  if (!name) throw new Error('Location name is required');
   const duplicate = await prisma.inventoryLocation.findFirst({
     where: { name: { equals: name, mode: 'insensitive' }, id: { not: Number(id) } },
     select: { id: true },
@@ -4513,17 +4513,17 @@ function describeGinForTransfer(gin, { sale, mrnItems }) {
   };
 }
 
-const LEGACY_BILL_MSG = (code) => `GIN # ${code} ka bill purane tareeqe (Sales Invoice) se bana tha — us ki bill line is GIN se juri nahi, is liye transfer khud nahi ho sakta`;
+const LEGACY_BILL_MSG = (code) => `GIN # ${code} was billed the old way (Sales Invoice) — its bill line is not linked to this GIN, so it cannot be transferred automatically`;
 
 async function getGinForTransfer(code) {
   const c = String(code || '').trim();
-  if (!c) throw Object.assign(new Error('GIN # likhein'), { status: 400 });
+  if (!c) throw Object.assign(new Error('Enter the GIN #'), { status: 400 });
   const gin = await prisma.inventoryGIN.findFirst({ where: { code: { equals: c, mode: 'insensitive' } }, include: GIN_TRANSFER_INCLUDE });
-  if (!gin) throw Object.assign(new Error(`GIN # ${c} nahi mila`), { status: 404 });
+  if (!gin) throw Object.assign(new Error(`GIN # ${c} not found`), { status: 404 });
   if (!gin.admissionNumber) {
     throw Object.assign(new Error(gin.opdSlipNo
-      ? `GIN # ${gin.code} Panel Slip # ${gin.opdSlipNo} pe hai — abhi sirf Admission # wale GIN transfer hote hain`
-      : `GIN # ${gin.code} kisi Admission # pe nahi hai`), { status: 400 });
+      ? `GIN # ${gin.code} is on Panel Slip # ${gin.opdSlipNo} — only Admission # GINs can be transferred for now`
+      : `GIN # ${gin.code} is not on any Admission #`), { status: 400 });
   }
   const siblings = gin.gdHeaderId
     ? await prisma.inventoryGIN.findMany({
@@ -4535,7 +4535,7 @@ async function getGinForTransfer(code) {
   const admission = await ginTransferAdmissionCard(prisma, gin.admissionNumber);
   let blocked = null;
   if (admission && ['closed', 'wipeout'].includes(admission.status)) {
-    blocked = `Admission # ${gin.admissionNumber} ki file ${admission.status === 'closed' ? 'closed' : 'wipe-out'} ho chuki hai — is ka bill final hai, GIN transfer nahi ho sakta`;
+    blocked = `The file of Admission # ${gin.admissionNumber} is ${admission.status === 'closed' ? 'closed' : 'wipe-out'} — its bill is final; the GIN cannot be transferred`;
   }
   const main = describeGinForTransfer(gin, bill);
   if (!blocked && main.billState === 'legacy') blocked = LEGACY_BILL_MSG(gin.code);
@@ -4544,7 +4544,7 @@ async function getGinForTransfer(code) {
     siblings: siblings.map((g) => describeGinForTransfer(g, bill)),
     admission,
     blocked,
-    warnings: admission?.status === 'discharge' ? [`Admission # ${gin.admissionNumber} discharge ho chuka hai — us ka bill shayad print ho chuka ho`] : [],
+    warnings: admission?.status === 'discharge' ? [`Admission # ${gin.admissionNumber} is discharged — its bill may already be printed`] : [],
   };
 }
 
@@ -4578,18 +4578,18 @@ async function moveGinBillLines(tx, lineIds, toNo) {
 
 async function transferGin({ ginId, toAdmissionNumber, reason, includeSiblings = false, createdByName, createdByUserId } = {}) {
   const why = String(reason || '').trim();
-  if (!why) throw Object.assign(new Error('Transfer ki wajah likhein'), { status: 400 });
+  if (!why) throw Object.assign(new Error('Write the reason for the transfer'), { status: 400 });
   const gin = await prisma.inventoryGIN.findUnique({ where: { id: Number(ginId) || 0 }, include: GIN_TRANSFER_INCLUDE });
-  if (!gin) throw Object.assign(new Error('GIN nahi mila'), { status: 404 });
+  if (!gin) throw Object.assign(new Error('GIN not found'), { status: 404 });
   const fromNo = gin.admissionNumber;
-  if (!fromNo) throw Object.assign(new Error(`GIN # ${gin.code} kisi Admission # pe nahi hai`), { status: 400 });
+  if (!fromNo) throw Object.assign(new Error(`GIN # ${gin.code} is not on any Admission #`), { status: 400 });
   const toNo = String(toAdmissionNumber || '').trim();
-  if (!toNo) throw Object.assign(new Error('Sahi Admission # chunein'), { status: 400 });
-  if (toNo === fromNo) throw Object.assign(new Error(`GIN # ${gin.code} pehle hi Admission # ${toNo} pe hai`), { status: 400 });
+  if (!toNo) throw Object.assign(new Error('Choose a valid Admission #'), { status: 400 });
+  if (toNo === fromNo) throw Object.assign(new Error(`GIN # ${gin.code} is already on Admission # ${toNo}`), { status: 400 });
 
   const fromAdm = await ginTransferAdmissionCard(prisma, fromNo);
   if (fromAdm && ['closed', 'wipeout'].includes(fromAdm.status)) {
-    throw Object.assign(new Error(`Admission # ${fromNo} ki file ${fromAdm.status === 'closed' ? 'closed' : 'wipe-out'} ho chuki hai — is ka bill final hai, GIN transfer nahi ho sakta`), { status: 400 });
+    throw Object.assign(new Error(`The file of Admission # ${fromNo} is ${fromAdm.status === 'closed' ? 'closed' : 'wipe-out'} — its bill is final; the GIN cannot be transferred`), { status: 400 });
   }
   await assertAdmissionOpenForIssue(toNo); // must exist, not closed / wiped out
   const toAdm = await ginTransferAdmissionCard(prisma, toNo);
@@ -4607,7 +4607,7 @@ async function transferGin({ ginId, toAdmissionNumber, reason, includeSiblings =
   }
   const warnings = [fromAdm, toAdm]
     .filter((a) => a?.status === 'discharge')
-    .map((a) => `Admission # ${a.admissionNo} discharge ho chuka tha`);
+    .map((a) => `Admission # ${a.admissionNo} was already discharged`);
   const amount = round2([...bill.sale, ...bill.ret].reduce((sum, l) => sum + Number(l.totalAmount || 0), 0));
   const toName = toAdm?.patientName || null;
   const ids = gins.map((g) => g.id);
@@ -4746,12 +4746,12 @@ const MRN_INCLUDE = {
 // rate a return would be credited at.
 async function getAdmissionReturnables(admissionNumber) {
   const admNo = String(admissionNumber || '').trim();
-  if (!admNo) throw Object.assign(new Error('Admission # likhein'), { status: 400 });
+  if (!admNo) throw Object.assign(new Error('Enter the Admission #'), { status: 400 });
   const admission = await prisma.clinicAdmission.findUnique({
     where: { admissionNo: admNo },
     select: { admissionNo: true, patientTitle: true, patientName: true, status: true },
   });
-  if (!admission) throw Object.assign(new Error(`Admission # ${admNo} system mein nahi mila`), { status: 404 });
+  if (!admission) throw Object.assign(new Error(`Admission # ${admNo} is not in the system`), { status: 404 });
   return buildReturnables({ kind: 'admission', no: admNo, customerType: 'admission', field: 'admissionNumber' }, {
     admissionNo: admission.admissionNo,
     patientName: admissionPatientName(admission),
@@ -4763,9 +4763,9 @@ async function getAdmissionReturnables(admissionNumber) {
 // issued against a panel OPD slip (migration 050).
 async function getSlipReturnables(slipNo) {
   const no = String(slipNo || '').trim();
-  if (!no) throw Object.assign(new Error('Slip # likhein'), { status: 400 });
+  if (!no) throw Object.assign(new Error('Enter the Slip #'), { status: 400 });
   const visit = await prisma.clinicOpdVisit.findUnique({ where: { serialNo: no }, select: { serialNo: true, patientName: true, status: true, paymentType: true } });
-  if (!visit) throw Object.assign(new Error(`Slip # ${no} system mein nahi mili`), { status: 404 });
+  if (!visit) throw Object.assign(new Error(`Slip # ${no} is not in the system`), { status: 404 });
   return buildReturnables({ kind: 'slip', no, customerType: 'panel_opd', field: 'opdSlipNo' }, {
     admissionNo: visit.serialNo,
     opdSlipNo: visit.serialNo,
@@ -4836,7 +4836,7 @@ async function createAdmissionMRN({ admissionNumber, opdSlipNo, returnDate, rece
   const wanted = (Array.isArray(items) ? items : [])
     .map((e) => ({ ginItemId: Number(e.ginItemId), qty: parsePositiveNumber(e.returnedQty) }))
     .filter((e) => e.ginItemId > 0 && e.qty > 0);
-  if (!wanted.length) throw Object.assign(new Error('Kam az kam ek item ki wapsi qty likhein'), { status: 400 });
+  if (!wanted.length) throw Object.assign(new Error('Enter a return qty for at least one item'), { status: 400 });
 
   const ginItems = await prisma.inventoryGINItem.findMany({
     where: { id: { in: wanted.map((w) => w.ginItemId) } },
@@ -4850,11 +4850,11 @@ async function createAdmissionMRN({ admissionNumber, opdSlipNo, returnDate, rece
   for (const w of wanted) {
     const gi = byId.get(w.ginItemId);
     if (!gi || gi.gin?.[ref.field] !== admNo) {
-      throw Object.assign(new Error(`Ye item is ${ref.kind === 'slip' ? 'slip' : 'admission'} ki GIN ka nahi hai`), { status: 400 });
+      throw Object.assign(new Error(`This item is not on this ${ref.kind === 'slip' ? 'slip' : 'admission'}'s GIN`), { status: 400 });
     }
     const max = Number(gi.issuedQuantity) - (returned.get(gi.id) || 0);
     if (w.qty > max + 0.0001) {
-      throw Object.assign(new Error(`"${gi.item?.name || gi.itemId}": wapas ${w.qty} nahi ho sakta, sirf ${Math.max(0, max).toFixed(2)} returnable hai`), { status: 400 });
+      throw Object.assign(new Error(`"${gi.item?.name || gi.itemId}": ${w.qty} cannot be returned, only ${Math.max(0, max).toFixed(2)} is returnable`), { status: 400 });
     }
   }
 
@@ -4962,7 +4962,7 @@ async function createGinMRN({ ginId, returnDate, receivedBy, notes, createdByNam
       const maxReturnable = (issuedMap[itemId] || 0) - (alreadyReturned[itemId] || 0);
       if (qty > maxReturnable + 0.0001) {
         const itemName = ginItemMap[itemId]?.item?.name || String(itemId);
-        throw new Error(`"${itemName}": wapas ${qty} nahi ho sakta, sirf ${maxReturnable.toFixed(2)} returnable hai`);
+        throw new Error(`"${itemName}": ${qty} cannot be returned, only ${maxReturnable.toFixed(2)} is returnable`);
       }
 
       const gi = ginItemMap[itemId];

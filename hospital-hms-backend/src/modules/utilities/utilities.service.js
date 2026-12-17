@@ -133,8 +133,8 @@ async function upsertReading({ meterId, date, dayStart, dayEnd, nightStart, nigh
   if (!meterId) throw new Error('meterId is required');
   if (!date) throw new Error('date is required');
   const dS = parseNum(dayStart), dE = parseNum(dayEnd), nS = parseNum(nightStart), nE = parseNum(nightEnd);
-  if (dS != null && dE != null && dE < dS) throw new Error('Day End reading, Day Start se kam nahi ho sakti');
-  if (nS != null && nE != null && nE < nS) throw new Error('Night End reading, Night Start se kam nahi ho sakti');
+  if (dS != null && dE != null && dE < dS) throw new Error('Day End reading cannot be less than Day Start');
+  if (nS != null && nE != null && nE < nS) throw new Error('Night End reading cannot be less than Night Start');
   const units = computeUnits({ dayStart: dS, dayEnd: dE, nightStart: nS, nightEnd: nE });
   const d = startOfDay(date);
   return prisma.utilityMeterReading.upsert({
@@ -161,8 +161,8 @@ async function createActualBill({ meterId, fromDate, toDate, amount, unitsCharge
   if (!meterId) throw new Error('meterId is required');
   const meter = await prisma.utilityMeter.findUnique({ where: { id: Number(meterId) } });
   if (!meter) throw new Error('Meter not found');
-  if (meter.type !== 'billing') throw new Error('Actual bill sirf Billing Meter pe post ho sakta hai');
-  if (!fromDate || !toDate) throw new Error('From aur To date dono required hain');
+  if (meter.type !== 'billing') throw new Error('An actual bill can be posted only on a Billing Meter');
+  if (!fromDate || !toDate) throw new Error('Both From and To dates are required');
   const amt = requireNum(amount, 'Amount');
   return prisma.utilityActualBill.create({
     data: {

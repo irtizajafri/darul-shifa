@@ -520,16 +520,16 @@ export function accountsPermissionFor(rest) {
 // never change their own ID or another Manager. The server checks the same
 // keys (hospital-hms-backend/src/middleware/adminPower.js).
 export const ADMIN_POWERS = [
-  { key: 'user-management',      label: 'User Management',                      hint: 'Users banana / edit / band karna aur unhein module ki ijazat dena (Manager). Apni ID aur doosre Manager ko nahi badal sakta.' },
+  { key: 'user-management',      label: 'User Management',                      hint: 'Create / edit / deactivate users and give them module access (Manager). Cannot change their own ID or another Manager.' },
   { key: 'connected-pcs',        label: 'Connected PCs + Printer Setup',        hint: 'PCs allow / block, direct printing ke printers.' },
-  { key: 'reserved-numbers',     label: 'Reserved Numbers (page)',              hint: 'Slip # / Admission # reserve karna.' },
-  { key: 'number-counters',      label: 'Number Counters',                      hint: 'Slip # / Admission # / Antenatal # kahan se chalein.' },
-  { key: 'full-slip-edit',       label: 'Full Slip Edit',                       hint: 'Poori slip edit, slip ki date / time bhi.' },
-  { key: 'back-date',            label: 'Back Date — Clinic',                   hint: 'OPD / Admission / Receiving forms pe purani date.' },
+  { key: 'reserved-numbers',     label: 'Reserved Numbers (page)',              hint: 'Reserve Slip # / Admission #.' },
+  { key: 'number-counters',      label: 'Number Counters',                      hint: 'Where Slip # / Admission # / Antenatal # numbering starts.' },
+  { key: 'full-slip-edit',       label: 'Full Slip Edit',                       hint: 'Edit the whole slip, including its date / time.' },
+  { key: 'back-date',            label: 'Back Date — Clinic',                   hint: 'Past dates on the OPD / Admission / Receiving forms.' },
   { key: 'antenatal-number',     label: 'Antenatal # haath se likhna' },
   { key: 'admission-lookup',     label: 'Admission Lookup (↵) — Admission form' },
   { key: 'advance-edit',         label: 'Advance Payment edit — Admission Adjustment' },
-  { key: 'cancel-any-date',      label: 'Cancel Slip — har date ki slips',      hint: 'Baaqi staff sirf aaj ki slips cancel karta hai.' },
+  { key: 'cancel-any-date',      label: 'Cancel Slip — har date ki slips',      hint: 'Other staff can cancel only today\'s slips.' },
   { key: 'reprint-certificates', label: 'Reprint — Birth / Death Certificate' },
   { key: 'attendance-locked',    label: 'Attendance — locked rows edit' },
   { key: 'salary-lock',          label: 'Salary Lock — Accounts List Attachments' },

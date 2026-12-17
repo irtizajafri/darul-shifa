@@ -30,7 +30,7 @@ export default function UnpresentedChequeList() {
       const j = await r.json();
       setData(j.data || { unpresented: [], needsReview: [] });
     } catch {
-      toast.error('List load nahi hui');
+      toast.error('Could not load the list');
     } finally {
       setLoading(false);
     }
@@ -48,7 +48,7 @@ export default function UnpresentedChequeList() {
       });
       const j = await r.json();
       if (!r.ok || j?.ok === false) throw new Error(j?.message || 'Failed');
-      toast.success('Presented mark ho gaya');
+      toast.success('Marked presented');
       await load();
     } catch (err) {
       toast.error(err.message);
@@ -96,8 +96,8 @@ export default function UnpresentedChequeList() {
             {data.needsReview.map((g) => (
               <div key={g.key} style={{ border: '1px solid #fbbf24', background: '#fffbeb', borderRadius: 6, padding: '0.9rem 1.1rem' }}>
                 <div style={{ fontSize: '0.78rem', color: '#92400e', marginBottom: '0.6rem' }}>
-                  Amount <b>{fmt2(g.candidateEntries[0]?.amount)}</b> par <b>{g.candidateEntries.length}</b> cheque(s) hain,
-                  bank statement mein <b>{g.candidateLines.length}</b> matching debit line — kaunsa cheque presented hua, confirm karo:
+                  Amount <b>{fmt2(g.candidateEntries[0]?.amount)}</b> has <b>{g.candidateEntries.length}</b> cheque(s), and
+                  the bank statement has <b>{g.candidateLines.length}</b> matching debit line(s) — confirm which cheque was presented:
                 </div>
                 {g.candidateLines.map((line) => (
                   <div key={line.id} style={{ background: '#fff', border: '1px solid #fde68a', borderRadius: 5, padding: '0.5rem 0.75rem', marginBottom: '0.5rem', fontSize: '0.8rem', color: '#334155' }}>
@@ -145,7 +145,7 @@ export default function UnpresentedChequeList() {
               <tr><td colSpan={6} style={{ ...td, textAlign: 'center', color: '#64748b' }}>Loading…</td></tr>
             )}
             {!loading && !data.unpresented.length && (
-              <tr><td colSpan={6} style={{ ...td, textAlign: 'center', color: '#64748b' }}>Koi cheque un-presented nahi hai</td></tr>
+              <tr><td colSpan={6} style={{ ...td, textAlign: 'center', color: '#64748b' }}>No un-presented cheques</td></tr>
             )}
             {data.unpresented.map((e) => (
               <tr key={e.id} style={{ borderBottom: '1px solid #eef2f6' }}>

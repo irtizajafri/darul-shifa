@@ -13,7 +13,7 @@ const canManageUsers = async (req) => !req.user?.id || hasAdminPower(req, 'user-
 async function requireUserAdmin(req, res, next) {
   try {
     if (await canManageUsers(req)) return next();
-    return fail(res, 403, 'User Management ki ijazat nahi — Super Admin se kahein');
+    return fail(res, 403, 'You do not have User Management access — ask the Super Admin');
   } catch (err) { next(err); }
 }
 
@@ -105,7 +105,7 @@ async function pingActivity(req, res, next) {
 // Permission History (migration 104) — the Super Admin only.
 async function history(req, res, next) {
   try {
-    if (req.user?.id && !req.user.isSuperAdmin) return fail(res, 403, 'Permission History sirf Super Admin dekh sakta hai');
+    if (req.user?.id && !req.user.isSuperAdmin) return fail(res, 403, 'Only the Super Admin can see Permission History');
     return success(res, await service.history({ limit: req.query.limit, userId: req.query.userId }));
   } catch (err) { next(err); }
 }

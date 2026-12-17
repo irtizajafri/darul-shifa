@@ -132,7 +132,7 @@ export default function MeterDetail({ meter, onBack }) {
   const handleRateSubmit = async (e) => {
     e.preventDefault();
     const rt = Number(rateForm.rate);
-    if (!rt || rt <= 0) return toast.error('Valid rate darj karein');
+    if (!rt || rt <= 0) return toast.error('Enter a valid rate');
     setSavingRate(true);
     try {
       await createRate(meter.id, rateForm);
@@ -157,9 +157,9 @@ export default function MeterDetail({ meter, onBack }) {
   // ── Actual bills ─────────────────────────────────────────────────────────
   const handleBillSubmit = async (e) => {
     e.preventDefault();
-    if (!billForm.fromDate || !billForm.toDate) return toast.error('From aur To date dono required hain');
+    if (!billForm.fromDate || !billForm.toDate) return toast.error('Both From and To dates are required');
     const amt = Number(billForm.amount);
-    if (!amt || amt <= 0) return toast.error('Valid amount darj karein');
+    if (!amt || amt <= 0) return toast.error('Enter a valid amount');
     setSavingBill(true);
     try {
       await createBill({ meterId: meter.id, ...billForm });
@@ -255,7 +255,7 @@ export default function MeterDetail({ meter, onBack }) {
         </div>
         <div className="flex-1 min-w-0">
           <p className="text-xs font-semibold uppercase tracking-wide text-emerald-600">
-            {estimate?.sinceDate ? `Last Actual Bill ke baad ka andaza` : 'Ab tak ka andaza (koi actual bill posted nahi)'}
+            {estimate?.sinceDate ? `Estimate since the Last Actual Bill` : 'Estimate so far (no actual bill posted)'}
           </p>
           <p className="text-2xl font-bold text-emerald-700 leading-tight">Rs {fmtNum(estimate?.estimatedAmount)}</p>
           <p className="text-xs text-emerald-600 mt-0.5">
@@ -349,7 +349,7 @@ export default function MeterDetail({ meter, onBack }) {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {readings.length === 0 ? (
-                    <tr><td colSpan={7} className="text-center py-10 text-slate-400 text-sm">Koi reading nahi hai abhi tak</td></tr>
+                    <tr><td colSpan={7} className="text-center py-10 text-slate-400 text-sm">No readings yet</td></tr>
                   ) : readings.map((r) => (
                     <tr key={r.id} className="hover:bg-slate-50">
                       <td className="px-4 py-3 whitespace-nowrap text-slate-700">{fmtDate(r.date)}</td>
@@ -414,7 +414,7 @@ export default function MeterDetail({ meter, onBack }) {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {rates.length === 0 ? (
-                    <tr><td colSpan={3} className="text-center py-10 text-slate-400 text-sm">Koi rate add nahi hui abhi tak</td></tr>
+                    <tr><td colSpan={3} className="text-center py-10 text-slate-400 text-sm">No rates added yet</td></tr>
                   ) : rates.map((r) => (
                     <tr key={r.id} className="hover:bg-slate-50">
                       <td className="px-4 py-3 text-slate-700">{fmtDate(r.effectiveFrom)}</td>
@@ -492,7 +492,7 @@ export default function MeterDetail({ meter, onBack }) {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {bills.length === 0 ? (
-                    <tr><td colSpan={5} className="text-center py-10 text-slate-400 text-sm">Koi actual bill post nahi hua abhi tak</td></tr>
+                    <tr><td colSpan={5} className="text-center py-10 text-slate-400 text-sm">No actual bill posted yet</td></tr>
                   ) : bills.map((b) => (
                     <tr key={b.id} className="hover:bg-slate-50">
                       <td className="px-4 py-3 text-slate-700 whitespace-nowrap">{fmtDate(b.fromDate)} – {fmtDate(b.toDate)}</td>
@@ -510,7 +510,7 @@ export default function MeterDetail({ meter, onBack }) {
               </table>
             </div>
           </div>
-          <p className="text-xs text-slate-400 mt-3">Estimated vs Actual comparison ke liye "Report" button use karein aur usi period ki From/To date select karein.</p>
+          <p className="text-xs text-slate-400 mt-3">For Estimated vs Actual, use the "Report" button and select the same period's From/To dates.</p>
         </>
       )}
 
@@ -611,7 +611,7 @@ export default function MeterDetail({ meter, onBack }) {
                   className={`${inputCls} resize-none`}
                   value={printForm.note}
                   onChange={(e) => setPrintForm((p) => ({ ...p, note: e.target.value }))}
-                  placeholder="Bill ke saath note..."
+                  placeholder="A note with the bill..."
                 />
               </div>
               <div>

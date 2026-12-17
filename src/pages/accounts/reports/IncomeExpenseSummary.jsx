@@ -60,7 +60,7 @@ export default function IncomeExpenseSummary() {
   const dirty = useMemo(() => data && TYPED.some((k) => form[k] !== toForm(data.inputs)[k]), [data, form]);
   const save = async () => {
     for (const k of TYPED) {
-      if (form[k] !== '' && !Number.isFinite(Number(String(form[k]).replace(/,/g, '')))) { toast.error('Sirf number likhein'); return; }
+      if (form[k] !== '' && !Number.isFinite(Number(String(form[k]).replace(/,/g, '')))) { toast.error('Enter a number only'); return; }
     }
     setSaving(true);
     try {
@@ -69,7 +69,7 @@ export default function IncomeExpenseSummary() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ entityType, year: data.year, month: data.month, values: form }),
       }));
-      toast.success('Save ho gaya');
+      toast.success('Saved');
     } catch (e) {
       toast.error(e.message);
     } finally {
@@ -189,9 +189,9 @@ export default function IncomeExpenseSummary() {
           <h1>{title}</h1>
           <p className="ies-sub">{book}</p>
           {data.opening.source === 'missing' && (
-            <p className="ies-hint">Opening Balance abhi set nahi — pehle mahine ka Opening Balance neeche likh ke Save karein. Us ke baad har mahine pichle mahine ka Closing khud aayega.</p>
+            <p className="ies-hint">Opening Balance is not set yet — enter the first month's Opening Balance below and Save. After that, each month takes the previous month's Closing by itself.</p>
           )}
-          {dirty && <p className="ies-hint">Likhe hue figures abhi save nahi hue — Save dabayein.</p>}
+          {dirty && <p className="ies-hint">The figures you entered are not saved yet — press Save.</p>}
 
           <div className="ies-grid">
             <table className="ies-table">
@@ -201,9 +201,9 @@ export default function IncomeExpenseSummary() {
                   <td>
                     Opening Balance
                     <div className="ies-note">
-                      {data.opening.source === 'typed' && 'is mahine ke liye likha gaya (khali kar ke Save karein to pichle mahine ka Closing aayega)'}
-                      {data.opening.source === 'carried' && `pichle mahine ka Closing — ${money(data.opening.amount)}; badalna ho to likhein`}
-                      {data.opening.source === 'missing' && 'pehli dafa likhein'}
+                      {data.opening.source === 'typed' && 'entered for this month (empty it and Save to use the previous month\'s Closing)'}
+                      {data.opening.source === 'carried' && `previous month's Closing — ${money(data.opening.amount)}; type to change it`}
+                      {data.opening.source === 'missing' && 'enter it the first time'}
                     </div>
                   </td>
                   <td className="n">
@@ -219,7 +219,7 @@ export default function IncomeExpenseSummary() {
                   </td>
                   <td className={`n${neg(data.opening.amount)}`}>{money(data.opening.amount)}</td>
                 </tr>
-                {!data.receipts.lines.length && <tr><td colSpan={3} className="ies-muted">Is mahine koi posted Voucher Income nahi.</td></tr>}
+                {!data.receipts.lines.length && <tr><td colSpan={3} className="ies-muted">No posted Voucher Income this month.</td></tr>}
                 {data.receipts.lines.map((l) => <tr key={l.name}><td>{l.name}</td><td className="n">{money(l.amount)}</td><td /></tr>)}
                 <tr className="is-total"><td>Receipts</td><td /><td className="n">{money(data.receipts.total)}</td></tr>
                 <tr className="is-head"><td colSpan={3}>Other Deposits</td></tr>
@@ -233,10 +233,10 @@ export default function IncomeExpenseSummary() {
                 <tr className="is-total"><td>Other Deposits</td><td /><td className="n">{money(data.otherDeposits.total)}</td></tr>
                 {data.creditCard && (
                   <>
-                    <tr className="is-head"><td colSpan={3}>Credit Card <span className="ies-note-inline">(sirf jaankari — total me nahi)</span></td></tr>
+                    <tr className="is-head"><td colSpan={3}>Credit Card <span className="ies-note-inline">(for information only — not in the total)</span></td></tr>
                     <tr className="is-info"><td>Credit Card Slip Amount <div className="ies-note">is mahine bani CC slips</div></td><td className="n">{money(data.creditCard.slips)}</td><td /></tr>
                     <tr className="is-info"><td>Received Amount <div className="ies-note">bank se aaya (CC settlements)</div></td><td className="n">{money(data.creditCard.received)}</td><td /></tr>
-                    <tr className="is-info"><td>Farq <div className="ies-note">abhi bank ke paas / pichle mahine ki slips ka aaya</div></td><td className={`n${neg(data.creditCard.difference)}`}>{money(data.creditCard.difference)}</td><td /></tr>
+                    <tr className="is-info"><td>Farq <div className="ies-note">still with the bank / received for last month's slips</div></td><td className={`n${neg(data.creditCard.difference)}`}>{money(data.creditCard.difference)}</td><td /></tr>
                   </>
                 )}
                 <tr className="is-grand"><td>TOTAL</td><td /><td className={`n${neg(data.totals.receipts)}`}>{money(data.totals.receipts)}</td></tr>
@@ -246,13 +246,13 @@ export default function IncomeExpenseSummary() {
             <table className="ies-table">
               <thead><tr><th colSpan={3}>PAYMENTS</th></tr></thead>
               <tbody>
-                {!data.payments.lines.length && <tr><td colSpan={3} className="ies-muted">Is mahine koi Voucher Expense nahi.</td></tr>}
+                {!data.payments.lines.length && <tr><td colSpan={3} className="ies-muted">No Voucher Expense this month.</td></tr>}
                 {data.payments.lines.map((l) => <tr key={l.id}><td>{l.name}</td><td className="n">{money(l.amount)}</td><td /></tr>)}
                 <tr className="is-head"><td colSpan={3}>Bank (not in books)</td></tr>
                 {data.payments.bankLines.map((l) => <tr key={l.key}><td>{l.name}</td><td className="n">{moneyOrBlank(l.amount)}</td><td /></tr>)}
                 <tr className="is-total"><td>Total Payments</td><td /><td className="n">{money(data.payments.total)}</td></tr>
                 <tr>
-                  <td>Un-presented Cheques <div className="ies-note">{data.closingBalances.unpresentedCheques} cheque(s), mahine ke aakhir tak clear nahi hue — minus</div></td>
+                  <td>Un-presented Cheques <div className="ies-note">{data.closingBalances.unpresentedCheques} cheque(s) not cleared by month end — minus</div></td>
                   <td className="n">{money(-data.closingBalances.unpresented)}</td><td />
                 </tr>
                 <tr className="is-head"><td colSpan={3}>Closing Balances</td></tr>

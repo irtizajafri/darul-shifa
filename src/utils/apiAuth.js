@@ -73,10 +73,10 @@ export function installApiAuth() {
       if (!sendingToLogin) {
         sendingToLogin = true;
         useAuthStore.getState().logout();
-        toast.error('Login mix ho gaya tha — dobara login karein', { duration: 8000 });
+        toast.error('The login got mixed up — please log in again', { duration: 8000 });
         setTimeout(() => { window.location.assign('/login'); }, 1200);
       }
-      return new Response(JSON.stringify({ ok: false, message: 'Login mix ho gaya tha — dobara login karein' }), { status: 401, headers: { 'Content-Type': 'application/json' } });
+      return new Response(JSON.stringify({ ok: false, message: 'The login got mixed up — please log in again' }), { status: 401, headers: { 'Content-Type': 'application/json' } });
     }
     let opts = init;
     let sent = ''; // the token this request actually carries
@@ -124,7 +124,7 @@ export function installApiAuth() {
     if (res.status === 401 && url !== LOGIN_URL && !sendingToLogin && useAuthStore.getState().isAuthenticated) {
       sendingToLogin = true;
       useAuthStore.getState().logout();
-      toast.error('Session khatam ho gaya — dobara login karein');
+      toast.error('Session ended — please log in again');
       setTimeout(() => { window.location.assign('/login'); }, 600);
     }
     // This PC was blocked on Connected PCs (or waits for approval).

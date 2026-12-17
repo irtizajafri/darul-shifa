@@ -78,9 +78,9 @@ async function listDepositDays({ entityType: et, from: f, to: t, asOf } = {}) {
   const today = pktToday();
   const to = isDay(t) && t <= today ? t : today;
   const from = isDay(f) ? f : threeMonthsBack(to);
-  if (from > to) throw err(400, 'From date To se pehle honi chahiye');
+  if (from > to) throw err(400, 'From date must be before To');
   const days = daysBetween(from, to);
-  if (days.length > 200) throw err(400, '200 din se zyada ek saath nahi');
+  if (days.length > 200) throw err(400, 'Not more than 200 days at once');
   const [cash, jazz, deposits] = await Promise.all([
     cashOf(entityType, days),
     entityType === 'non-corporate' ? clinicCashByDay(from, to, 'JazzCash') : new Map(),

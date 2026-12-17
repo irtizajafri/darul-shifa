@@ -839,7 +839,7 @@ async function syncPunches(req, res, next) {
 
     return res.json({
       success: true,
-      message: `${synced} nayi punches save hui (${total} total cloud se aayi)`,
+      message: `${synced} new punches saved (${total} received from the cloud)`,
       synced,
       total,
     });

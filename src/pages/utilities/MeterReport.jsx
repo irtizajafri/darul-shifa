@@ -74,7 +74,7 @@ export default function MeterReport({ meter, onBack }) {
           <td>${fmtNum(r.totalUnits)}</td>
           <td>${fmtNum(r.rateApplied)}</td>
           <td>${fmtNum(r.estimatedAmount)}</td>
-        </tr>`).join('') || `<tr><td colspan="6" style="text-align:center;">Is range mein koi reading nahi hai</td></tr>`;
+        </tr>`).join('') || `<tr><td colspan="6" style="text-align:center;">No readings in this range</td></tr>`;
     const table = `
       <table>
         <thead><tr><th>Date</th><th>Day Units</th><th>Night Units</th><th>Total Units</th><th>Rate Applied</th><th>Estimated Amount</th></tr></thead>
@@ -176,7 +176,7 @@ export default function MeterReport({ meter, onBack }) {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {data.readings.length === 0 ? (
-                    <tr><td colSpan={6} className="text-center py-10 text-slate-400 text-sm">Is range mein koi reading nahi hai</td></tr>
+                    <tr><td colSpan={6} className="text-center py-10 text-slate-400 text-sm">No readings in this range</td></tr>
                   ) : data.readings.map((r) => (
                     <tr key={r.id} className="hover:bg-slate-50">
                       <td className="px-4 py-3 whitespace-nowrap text-slate-700">{fmtDate(r.date)}</td>

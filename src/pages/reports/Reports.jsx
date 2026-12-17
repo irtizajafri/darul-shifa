@@ -125,7 +125,7 @@ export default function Reports() {
       setApiAttendance([]);
       setLoadedForEmpCode(null);
     } catch (_) {
-      setSyncMsg('Sync fail — internet check karo');
+      setSyncMsg('Sync failed — check the internet');
     } finally {
       setSyncingPunches(false);
     }
@@ -222,9 +222,9 @@ export default function Reports() {
         if (!live) return;
         setSalaryStatus(j?.data
           ? { rows: Array.isArray(j.data.rows) ? j.data.rows : [], future: !!j.data.future, error: '' }
-          : { rows: [], future: false, error: j?.message || 'Report load nahi hui' });
+          : { rows: [], future: false, error: j?.message || 'Could not load the report' });
       })
-      .catch(() => { if (live) setSalaryStatus({ rows: [], future: false, error: 'Report load nahi hui' }); });
+      .catch(() => { if (live) setSalaryStatus({ rows: [], future: false, error: 'Could not load the report' }); });
     return () => { live = false; };
   }, [month, year]);
 
@@ -2018,7 +2018,7 @@ export default function Reports() {
   }), [missingSalaryRows]);
   const unpaidText = (r) => (r.state !== 'unpaid' ? '-'
     : r.slipSaved ? fmtPkr(r.unpaid)
-    : `Payslip save nahi (poori ${fmtPkr(r.gross)})`);
+    : `Payslip not saved (full ${fmtPkr(r.gross)})`);
 
   const fmtPkr = (n) => (n == null ? '—' : `PKR ${Math.round(Number(n) || 0).toLocaleString()}`);
   const missingSalaryExportRows = useMemo(() => [
@@ -2027,12 +2027,12 @@ export default function Reports() {
       'Paid Salary': r.paid == null ? '' : Math.round(Number(r.paid) || 0),
       'Unpaid Salary (Net)': r.state === 'unpaid' && !r.slipSaved ? '' : Math.round(Number(r.unpaid) || 0),
       Voucher: r.voucher,
-      Note: r.state === 'unpaid' && !r.slipSaved ? `Payslip save nahi - poori salary ${Math.round(Number(r.gross) || 0)}` : '',
+      Note: r.state === 'unpaid' && !r.slipSaved ? `Payslip not saved - full salary ${Math.round(Number(r.gross) || 0)}` : '',
     })),
     {
       Code: '', Name: `Total: ${missingSalaryTotals.count} (Paid ${missingSalaryTotals.paidCount}, Unpaid ${missingSalaryTotals.unpaidCount})`, Department: '', Month: '',
       'Paid Salary': Math.round(missingSalaryTotals.paid), 'Unpaid Salary (Net)': Math.round(missingSalaryTotals.unpaid), Voucher: '',
-      Note: missingSalaryTotals.slipMissing ? `${missingSalaryTotals.slipMissing} ki payslip baaqi` : '',
+      Note: missingSalaryTotals.slipMissing ? `${missingSalaryTotals.slipMissing} payslip(s) not saved` : '',
     },
   ], [missingSalaryRows, missingSalaryTotals]);
 
@@ -2817,7 +2817,7 @@ export default function Reports() {
         startY,
         head: [["Code", "Name", "Department", "Month", "Paid Salary", "Unpaid Salary (Net)", "Voucher"]],
         body: missingSalaryRows.map((r) => [r.code, r.name, r.department || "-", r.month, r.state === "unpaid" ? "-" : fmtPkr(r.paid), unpaidText(r), r.voucher || "-"]),
-        foot: [["", `Total: ${missingSalaryTotals.count} (Paid ${missingSalaryTotals.paidCount}, Unpaid ${missingSalaryTotals.unpaidCount})${missingSalaryTotals.slipMissing ? ` - ${missingSalaryTotals.slipMissing} ki payslip baaqi` : ""}`, "", "", fmtPkr(missingSalaryTotals.paid), fmtPkr(missingSalaryTotals.unpaid), ""]],
+        foot: [["", `Total: ${missingSalaryTotals.count} (Paid ${missingSalaryTotals.paidCount}, Unpaid ${missingSalaryTotals.unpaidCount})${missingSalaryTotals.slipMissing ? ` - ${missingSalaryTotals.slipMissing} payslip(s) not saved` : ""}`, "", "", fmtPkr(missingSalaryTotals.paid), fmtPkr(missingSalaryTotals.unpaid), ""]],
         styles: { fontSize: 8 }, headStyles: { fillColor: [37, 99, 235] }, footStyles: { fillColor: [226, 232, 240], textColor: 20, fontStyle: "bold" },
       });
     }
@@ -3177,7 +3177,7 @@ export default function Reports() {
               type="button"
               onClick={handleSyncPunches}
               disabled={syncingPunches}
-              title="Cloud se punches DB mein save karo — report fast load hogi"
+              title="Save the punches from the cloud into the database — the report loads faster"
               style={{
                 padding: '6px 14px', borderRadius: '6px', fontSize: '13px', cursor: syncingPunches ? 'not-allowed' : 'pointer',
                 background: syncingPunches ? '#94a3b8' : '#2563eb', color: '#fff', border: 'none', fontWeight: 600,
@@ -3194,7 +3194,7 @@ export default function Reports() {
               type="button"
               onClick={handleSavePayslip}
               disabled={isSaving || !emp}
-              title="Current attendance ko DB mein save karo — kal bhi yahi data load hoga"
+              title="Save the current attendance into the database — the same data loads tomorrow too"
               style={{
                 padding: '6px 14px', borderRadius: '6px', fontSize: '13px',
                 cursor: (isSaving || !emp) ? 'not-allowed' : 'pointer',
@@ -3206,14 +3206,14 @@ export default function Reports() {
             </button>
             {payslipSavedAt ? (
               <span
-                title="Yeh salary saved snapshot se aa rahi hai. Attendance edit ki hai? Save Payslip dabayein — salary nayi attendance se dobara calculate ho kar save hogi (Voucher Expense bhi yahi nayi amount lega)."
+                title="This salary comes from the saved snapshot. Edited the attendance? Press Save Payslip — the salary is recalculated from the new attendance and saved (Voucher Expense also takes this new amount)."
                 style={{ fontSize: '11px', color: '#16a34a', fontWeight: 600, padding: '3px 8px', borderRadius: '4px', background: '#dcfce7' }}
               >
                 📌 Showing SAVED salary — {new Date(payslipSavedAt).toLocaleString()} (locked)
               </span>
             ) : (
               <span
-                title="Is mahine ka koi saved snapshot nahi hai — salary live attendance se calculate ho rahi hai, attendance change hote hi yeh figure bhi badlega."
+                title="No saved snapshot for this month — the salary is calculated from live attendance and changes as soon as the attendance changes."
                 style={{ fontSize: '11px', color: '#b45309', fontWeight: 600, padding: '3px 8px', borderRadius: '4px', background: '#fef3c7' }}
               >
                 🔴 Live — not saved yet
@@ -3316,7 +3316,7 @@ export default function Reports() {
                   <tbody>
                     {detailedAttendanceRows.length === 0 ? (
                       <tr className="empty-row">
-                        <td colSpan={12}>Selected month ke liye detailed attendance data available nahi hai.</td>
+                        <td colSpan={12}>No detailed attendance data for the selected month.</td>
                       </tr>
                     ) : (
                       detailedAttendanceRows.map((r, idx) => (
@@ -3641,7 +3641,7 @@ export default function Reports() {
               {registerView === 'timestamps' ? (
                 <div style={{ overflowX: 'auto' }}>
                   {registerRows.length === 0 ? (
-                    <p style={{ color: '#94a3b8', fontSize: '13px', padding: '12px 0' }}>Generate karo pehle phir timestamps dikhenge.</p>
+                    <p style={{ color: '#94a3b8', fontSize: '13px', padding: '12px 0' }}>Generate first, then the timestamps show.</p>
                   ) : (
                     <>
                       <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
@@ -3895,8 +3895,8 @@ export default function Reports() {
                     <td style={{ textAlign: 'right', color: r.state === 'unpaid' ? '#94a3b8' : '#166534' }}>{r.state === 'unpaid' ? '-' : fmtPkr(r.paid)}</td>
                     <td style={{ textAlign: 'right', color: r.state === 'unpaid' ? '#b91c1c' : '#94a3b8', fontWeight: r.state === 'unpaid' ? 600 : 400 }}>
                       {r.state !== 'unpaid' ? '-' : r.slipSaved ? fmtPkr(r.unpaid) : (
-                        <span title="Reports → Payslip se is mahine ki payslip save karein — phir net salary aayegi">
-                          <span style={{ color: '#b45309', fontWeight: 600 }}>Payslip save nahi</span>
+                        <span title="Save this month's payslip from Reports → Payslip — then the net salary shows">
+                          <span style={{ color: '#b45309', fontWeight: 600 }}>Payslip not saved</span>
                           <span style={{ display: 'block', fontSize: 11, fontWeight: 400, color: '#94a3b8' }}>poori {fmtPkr(r.gross)}</span>
                         </span>
                       )}
@@ -3907,10 +3907,10 @@ export default function Reports() {
                 {missingSalaryRows.length === 0 && (
                   <tr><td colSpan={7} style={{ textAlign: 'center', color: salaryStatus.error ? '#b91c1c' : '#64748b' }}>
                     {salaryStatus.error ? salaryStatus.error
-                      : salaryStatus.future ? 'Yeh mahina abhi aaya nahi'
-                      : salaryFilter === 'unpaid' ? 'Is month ki saari salaries paid ho chuki hain'
-                      : salaryFilter === 'paid' ? 'Is month ki koi salary abhi pay nahi hui'
-                      : 'Koi employee nahi'}
+                      : salaryStatus.future ? 'This month has not come yet'
+                      : salaryFilter === 'unpaid' ? 'All salaries of this month are paid'
+                      : salaryFilter === 'paid' ? 'No salary of this month is paid yet'
+                      : 'No employees'}
                   </td></tr>
                 )}
               </tbody>
@@ -3919,7 +3919,7 @@ export default function Reports() {
                   <tr style={{ fontWeight: 700, background: '#f1f5f9' }}>
                     <td colSpan={4}>
                       Total: {missingSalaryTotals.count} (Paid {missingSalaryTotals.paidCount}, Unpaid {missingSalaryTotals.unpaidCount})
-                      {missingSalaryTotals.slipMissing > 0 && <span style={{ marginLeft: 10, color: '#b45309', fontWeight: 600 }}>· {missingSalaryTotals.slipMissing} ki payslip baaqi</span>}
+                      {missingSalaryTotals.slipMissing > 0 && <span style={{ marginLeft: 10, color: '#b45309', fontWeight: 600 }}>· {missingSalaryTotals.slipMissing} payslip(s) not saved</span>}
                     </td>
                     <td style={{ textAlign: 'right', color: '#166534' }}>{fmtPkr(missingSalaryTotals.paid)}</td>
                     <td style={{ textAlign: 'right', color: '#b91c1c' }}>{fmtPkr(missingSalaryTotals.unpaid)}</td>

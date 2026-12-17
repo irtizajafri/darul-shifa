@@ -114,7 +114,7 @@ export default function MeterList({ type, utility = 'electricity', onBack }) {
       {list.length === 0 ? (
         <div className="text-center py-16 text-slate-400">
           <Icon className="w-12 h-12 mx-auto mb-3 opacity-30" />
-          <p className="text-sm">Koi meter add nahi hua abhi tak</p>
+          <p className="text-sm">No meters added yet</p>
         </div>
       ) : (
         <div className="space-y-2">

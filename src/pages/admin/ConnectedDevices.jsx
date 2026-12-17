@@ -16,10 +16,10 @@ const PRINT_SETUP = { 'counter-done': 'Counter tayar — server-printers baqi', 
 const fmtWhen = (d) => (d ? new Date(d).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
 function ago(d, now) {
   const s = Math.max(0, Math.round((now - new Date(d).getTime()) / 1000));
-  if (s < 60) return 'abhi';
-  if (s < 3600) return `${Math.floor(s / 60)} min pehle`;
-  if (s < 86400) return `${Math.floor(s / 3600)} ghante pehle`;
-  return `${Math.floor(s / 86400)} din pehle`;
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  return `${Math.floor(s / 86400)} days ago`;
 }
 const STATUS = { allowed: 'Allowed', blocked: 'Blocked', pending: 'Waiting approval' };
 
@@ -94,23 +94,23 @@ export default function ConnectedDevices() {
   };
   const label = (d) => d.name || d.ip;
   const block = async (d) => {
-    const ok = await confirmDialog({ title: `${label(d)} block karein?`, message: `Is PC (${d.ip}) pe HMS band ho jayega — login bhi nahi hoga. Jo user abhi khula hai woh bahar ho jayega.`, confirmLabel: 'Block', danger: true });
-    if (ok) update(d, { status: 'blocked' }, `${label(d)} block ho gaya`);
+    const ok = await confirmDialog({ title: `Block ${label(d)}?`, message: `HMS stops working on this PC (${d.ip}) — no login either. Anyone logged in now is signed out.`, confirmLabel: 'Block', danger: true });
+    if (ok) update(d, { status: 'blocked' }, `${label(d)} blocked`);
   };
-  const allow = (d) => update(d, { status: 'allowed' }, `${label(d)} allow ho gaya`);
-  const toggleProtect = (d) => update(d, { protected: !d.protected }, d.protected ? 'Protection hata di' : `${label(d)} protected — kabhi block nahi hoga`);
+  const allow = (d) => update(d, { status: 'allowed' }, `${label(d)} allowed`);
+  const toggleProtect = (d) => update(d, { protected: !d.protected }, d.protected ? 'Protection hata di' : `${label(d)} is protected — it is never blocked`);
   const saveName = (d) => {
     const v = names[d.id];
     if (v === undefined || v === (d.name || '')) return;
-    update(d, { name: v }, 'Naam save ho gaya');
+    update(d, { name: v }, 'Name saved');
   };
   const savePrinter = (d, key) => {
     const v = prn[d.id]?.[key];
     if (v === undefined || v.trim() === (d[key] || '')) return;
-    update(d, { [key]: v.trim() }, v.trim() ? 'Printer save ho gaya' : 'Printer hata diya — is PC pe print dialog aayega');
+    update(d, { [key]: v.trim() }, v.trim() ? 'Printer saved' : 'Printer removed — this PC will show the print dialog');
   };
   const forget = async (d) => {
-    const ok = await confirmDialog({ title: `${label(d)} list se hatayein?`, message: 'Sirf list se hatega. Yeh PC dobara HMS kholega to phir se list me aa jayega.', confirmLabel: 'Hatayein', danger: true });
+    const ok = await confirmDialog({ title: `Remove ${label(d)} from the list?`, message: 'It is only removed from the list. If this PC opens HMS again it comes back into the list.', confirmLabel: 'Remove', danger: true });
     if (!ok) return;
     setBusy(d.id);
     try { await call(`/${d.id}`, 'DELETE'); await load(true); } catch (e) { toast.error(e.message); } finally { setBusy(null); }
@@ -118,10 +118,10 @@ export default function ConnectedDevices() {
   const toggleApproval = async () => {
     const on = !data.approvalMode;
     const ok = await confirmDialog(on
-      ? { title: 'Sirf approved PCs?', message: `Iske baad koi NAYA PC tab tak HMS nahi chala sakega jab tak aap yahan "Allow" na karein. Jo PCs abhi list me "Allowed" hain woh chalte rahenge. Yeh PC (${data.myIp}) aur server hamesha allowed rahenge.`, confirmLabel: 'On karein' }
-      : { title: 'Approval band karein?', message: 'Har naya PC phir se seedha HMS chala sakega (blocked PCs blocked hi rahenge).', confirmLabel: 'Off karein' });
+      ? { title: 'Approved PCs only?', message: `After this, a NEW PC cannot run HMS until you "Allow" it here. PCs already "Allowed" in the list keep working. This PC (${data.myIp}) and the server are always allowed.`, confirmLabel: 'Turn on' }
+      : { title: 'Turn approval off?', message: 'Every new PC can run HMS straight away again (blocked PCs stay blocked).', confirmLabel: 'Turn off' });
     if (!ok) return;
-    try { await call('/settings', 'PUT', { approvalMode: on }); toast.success(on ? 'Ab sirf approved PCs' : 'Approval band'); await load(true); } catch (e) { toast.error(e.message); }
+    try { await call('/settings', 'PUT', { approvalMode: on }); toast.success(on ? 'Approved PCs only now' : 'Approval off'); await load(true); } catch (e) { toast.error(e.message); }
   };
 
   return (
@@ -129,7 +129,7 @@ export default function ConnectedDevices() {
       <div className="cpc__head">
         <div>
           <h1><Monitor size={20} /> Connected PCs</h1>
-          <p>Har PC jo HMS chalata hai. Online = pichle 3 minute me dekha gaya. Block kiye gaye PC pe HMS nahi chalega.</p>
+          <p>Every PC that runs HMS. Online = seen in the last 3 minutes. HMS does not run on a blocked PC.</p>
         </div>
         <button type="button" className="cpc__btn" onClick={() => load()} disabled={loading}><RefreshCw size={14} /> Refresh</button>
       </div>
@@ -137,20 +137,20 @@ export default function ConnectedDevices() {
       {data && (
         <>
           <div className="cpc__stats">
-            <div><span>Online abhi</span><b className="cpc__on">{counts.online}</b></div>
+            <div><span>Online now</span><b className="cpc__on">{counts.online}</b></div>
             <div><span>Kul PCs</span><b>{counts.total}</b></div>
             <div><span>Blocked</span><b className={counts.blocked ? 'cpc__bad' : ''}>{counts.blocked}</b></div>
             <div><span>Approval ka intezar</span><b className={counts.pending ? 'cpc__warn' : ''}>{counts.pending}</b></div>
-            <div><span>Yeh PC</span><b className="cpc__mono">{data.myIp}</b></div>
+            <div><span>This PC</span><b className="cpc__mono">{data.myIp}</b></div>
           </div>
 
           <div className={`cpc__mode${data.approvalMode ? ' cpc__mode--on' : ''}`}>
             <div>
-              <b>Sirf approved PCs: {data.approvalMode ? 'ON' : 'OFF'}</b>
-              <span>{data.approvalMode ? 'Naya PC "Approval ka intezar" me aayega — Allow karne tak HMS nahi chalega.' : 'Abhi har naya PC seedha HMS chala sakta hai.'}</span>
-              {data.guardOff && <span className="cpc__bad">Server pe DEVICE_GUARD=off hai — block abhi kaam nahi kar raha.</span>}
+              <b>Approved PCs only: {data.approvalMode ? 'ON' : 'OFF'}</b>
+              <span>{data.approvalMode ? 'A new PC goes to "Waiting for approval" — HMS does not run on it until it is allowed.' : 'Right now every new PC can run HMS straight away.'}</span>
+              {data.guardOff && <span className="cpc__bad">DEVICE_GUARD=off on the server — blocking is not working right now.</span>}
             </div>
-            <button type="button" className="cpc__btn" onClick={toggleApproval}>{data.approvalMode ? 'Off karein' : 'On karein'}</button>
+            <button type="button" className="cpc__btn" onClick={toggleApproval}>{data.approvalMode ? 'Turn off' : 'Turn on'}</button>
           </div>
 
           <div className="cpc__card">
@@ -161,10 +161,10 @@ export default function ConnectedDevices() {
             <div className="table-wrap">
               <table className="cpc__table">
                 <thead>
-                  <tr><th>Online</th><th>PC ka naam</th><th>IP</th><th>MAC</th><th>Aakhri user</th><th>Aakhri dafa</th><th>Pehli dafa</th><th className="r">Calls</th><th title="Thermal & Save aur Save & Print seedha in printers pe — khali = print dialog">Printers</th><th>Access</th><th /></tr>
+                  <tr><th>Online</th><th>PC name</th><th>IP</th><th>MAC</th><th>Last user</th><th>Last seen</th><th>First seen</th><th className="r">Calls</th><th title="Thermal & Save and Save & Print go straight to these printers — empty = print dialog">Printers</th><th>Access</th><th /></tr>
                 </thead>
                 <tbody>
-                  {!devices.length && <tr><td colSpan={11} className="cpc__empty">{q ? 'Kuch nahi mila.' : 'Abhi tak koi PC note nahi hua.'}</td></tr>}
+                  {!devices.length && <tr><td colSpan={11} className="cpc__empty">{q ? 'Nothing found.' : 'No PC recorded yet.'}</td></tr>}
                   {devices.map((d) => {
                     const locked = d.isServer || d.isMe || d.protected;
                     return (
@@ -177,7 +177,7 @@ export default function ConnectedDevices() {
                           <input
                             className="cpc__name"
                             value={names[d.id] ?? d.name ?? ''}
-                            placeholder="naam likhein"
+                            placeholder="enter a name"
                             onChange={(e) => setNames((n) => ({ ...n, [d.id]: e.target.value }))}
                             onBlur={() => saveName(d)}
                             onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
@@ -188,7 +188,7 @@ export default function ConnectedDevices() {
                           {d.ip}
                           <div className="cpc__tags">
                             {d.isServer && <span className="cpc__tag cpc__tag--server">Server</span>}
-                            {d.isMe && <span className="cpc__tag cpc__tag--me">Yeh PC</span>}
+                            {d.isMe && <span className="cpc__tag cpc__tag--me">This PC</span>}
                             {d.protected && <span className="cpc__tag cpc__tag--prot">Protected</span>}
                           </div>
                         </td>
@@ -231,12 +231,12 @@ export default function ConnectedDevices() {
                             <button type="button" className="cpc__btn cpc__btn--sm cpc__btn--bad" onClick={() => block(d)} disabled={busy === d.id}><Ban size={13} /> Block</button>
                           )}
                           {!d.isServer && (
-                            <button type="button" className="cpc__btn cpc__btn--sm" onClick={() => toggleProtect(d)} disabled={busy === d.id} title={d.protected ? 'Protection hatayein' : 'Protected: kabhi block na ho (jaise dev PC)'}>
+                            <button type="button" className="cpc__btn cpc__btn--sm" onClick={() => toggleProtect(d)} disabled={busy === d.id} title={d.protected ? 'Remove protection' : 'Protected: kabhi block na ho (jaise dev PC)'}>
                               {d.protected ? <ShieldOff size={13} /> : <Shield size={13} />}
                             </button>
                           )}
                           {!d.isMe && (
-                            <button type="button" className="cpc__btn cpc__btn--sm" onClick={() => forget(d)} disabled={busy === d.id} title="List se hatayein" aria-label={`Forget ${d.ip}`}><Trash2 size={13} /></button>
+                            <button type="button" className="cpc__btn cpc__btn--sm" onClick={() => forget(d)} disabled={busy === d.id} title="Remove from list" aria-label={`Forget ${d.ip}`}><Trash2 size={13} /></button>
                           )}
                           </div>
                         </td>
@@ -250,10 +250,9 @@ export default function ConnectedDevices() {
               {serverPrinters.map((p) => <option key={p} value={p} />)}
             </datalist>
             <p className="cpc__note">
-              Printers: is PC ka "Thermal & Save" aur "Save & Print" seedha in printers pe jayega, koi dialog nahi. Naam waisa likhein jaisa server pe printer
-              add hua hai (jaise <code>\\RECEPTION1\THERMAL</code>). Khali chhorein to print dialog aayega.
+              Printers: this PC's "Thermal & Save" and "Save & Print" go straight to these printers, with no dialog. Write the name exactly as the printer was added on the server (e.g. <code>\\RECEPTION1\THERMAL</code>). Leave empty for the print dialog.
             </p>
-            <p className="cpc__note">Yeh sirf HMS ki ijazat hai. PC ka internet aur USB band karna checklist (<code>/it/</code>) ki scripts se hota hai.</p>
+            <p className="cpc__note">This is only HMS access. Blocking the PC's internet and USB is done by the checklist (<code>/it/</code>) scripts.</p>
           </div>
         </>
       )}

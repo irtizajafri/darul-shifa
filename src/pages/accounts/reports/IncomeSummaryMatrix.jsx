@@ -178,13 +178,13 @@ export default function IncomeSummaryMatrix() {
     if (!file) return;
     const ext = file.name.split('.').pop().toLowerCase();
     if (!['xlsx', 'xls'].includes(ext)) {
-      toast.error('Sirf Excel file upload karo (.xlsx / .xls)');
+      toast.error('Upload an Excel file only (.xlsx / .xls)');
       e.target.value = ''; return;
     }
     setUploading(true);
     try {
       const rows = await parseIncomeExcel(file);
-      if (!rows.length) { toast.error('File mein valid data nahi mila'); return; }
+      if (!rows.length) { toast.error('No valid data in the file'); return; }
       const res = await fetch(`${API}/income-summary-matrix/bulk-import`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -293,7 +293,7 @@ export default function IncomeSummaryMatrix() {
             <button
               onClick={() => fileInputRef.current?.click()}
               disabled={uploading}
-              title="Excel file se bulk data import karo — pehla column Voucher Date, baaki columns Account Category names"
+              title="Import bulk data from an Excel file — first column Voucher Date, other columns Account Category names"
               style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', background: '#fff', color: '#334155', border: '1px solid #94a3b8', borderRadius: 5, padding: '0.45rem 1.1rem', fontWeight: 700, fontSize: '0.8rem', cursor: uploading ? 'not-allowed' : 'pointer', opacity: uploading ? 0.6 : 1, letterSpacing: '0.03em' }}
             >
               <Upload size={13} /> {uploading ? 'Importing…' : 'Import Excel'}

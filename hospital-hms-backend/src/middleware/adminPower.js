@@ -17,7 +17,7 @@ async function hasAdminPower(req, key) {
 const requireAdminPower = (key, label) => async (req, res, next) => {
   try {
     if (await hasAdminPower(req, key)) return next();
-    return fail(res, 403, `Is kaam ki ijazat nahi — Super Admin se "${label}" ki ijazat lein`);
+    return fail(res, 403, `You may not do this — get the "${label}" permission from the Super Admin`);
   } catch (err) { next(err); }
 };
 

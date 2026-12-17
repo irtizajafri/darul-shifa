@@ -30,7 +30,7 @@ const fmtDT = (v) => {
 async function api(path, opts) {
   const res = await fetch(`${API}${path}`, opts);
   const j = await res.json().catch(() => ({}));
-  if (!res.ok || j?.ok === false) throw new Error(j?.message || 'Server se jawab nahi mila');
+  if (!res.ok || j?.ok === false) throw new Error(j?.message || 'No answer from the server');
   return j.data;
 }
 
@@ -62,7 +62,7 @@ function CounterCard({ counter, onSaved }) {
     <section className="rsn-card">
       <div className="rsn-card__top">
         <span className="rsn-card__kind">{KIND_LABEL[counter.kind]}</span>
-        <span className="rsn-card__next" title="Agli save pe yahi number lagega">
+        <span className="rsn-card__next" title="The next save uses this number">
           <small>Next</small>{counter.next}
         </span>
       </div>
@@ -123,7 +123,7 @@ function AntenatalCounterCard({ info, onSaved }) {
     <section className="rsn-card">
       <div className="rsn-card__top">
         <span className="rsn-card__kind">Antenatal #</span>
-        <span className="rsn-card__next" title="Agli save pe yahi number lagega">
+        <span className="rsn-card__next" title="The next save uses this number">
           <small>Next</small>{info.number}
         </span>
       </div>
@@ -139,7 +139,7 @@ function AntenatalCounterCard({ info, onSaved }) {
       </div>
       <div className="rsn-card__foot">
         <span>
-          {info.updatedByName ? `Last changed by ${info.updatedByName}, ${fmtDT(info.updatedAt)}` : 'Naye saal pe saal ka number 1 se shuru hota hai.'}
+          {info.updatedByName ? `Last changed by ${info.updatedByName}, ${fmtDT(info.updatedAt)}` : 'The year number starts again from 1 in a new year.'}
         </span>
         <button type="button" className="rsn-btn rsn-btn--primary" onClick={save} disabled={!dirty || saving}>
           <Save size={14} /> {saving ? 'Saving…' : 'Save'}
@@ -199,14 +199,14 @@ export default function ReservedNumbers() {
 
   const release = async (r) => {
     const ok = await confirmDialog({
-      title: `${KIND_LABEL[r.kind]} ${r.number} wapas karein?`,
-      message: 'Reserved se hat kar yeh number phir aam ho jayega, aur counter usay agli slip ko de sakta hai.',
-      confirmLabel: 'Wapas karein',
+      title: `Release ${KIND_LABEL[r.kind]} ${r.number}?`,
+      message: 'The number stops being reserved and becomes normal; the counter may give it to the next slip.',
+      confirmLabel: 'Release',
     });
     if (!ok) return;
     try {
       await api(`/reserved/${r.id}`, { method: 'DELETE' });
-      toast.success(`${KIND_LABEL[r.kind]} ${r.number} wapas ho gaya`);
+      toast.success(`${KIND_LABEL[r.kind]} ${r.number} released`);
       reload();
     } catch (e) {
       toast.error(e.message);
@@ -306,8 +306,8 @@ export default function ReservedNumbers() {
                 {canReserve && (
                   <td>
                     {r.status === 'free' && (
-                      <button type="button" className="rsn-btn rsn-btn--sm" onClick={() => release(r)} title="Ghalti se reserve hua — wapas aam number banayein">
-                        <Undo2 size={13} /> Wapas
+                      <button type="button" className="rsn-btn rsn-btn--sm" onClick={() => release(r)} title="Reserved by mistake — make it a normal number again">
+                        <Undo2 size={13} /> Release
                       </button>
                     )}
                   </td>

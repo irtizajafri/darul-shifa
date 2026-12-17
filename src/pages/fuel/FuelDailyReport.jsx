@@ -66,7 +66,7 @@ export default function FuelDailyReport({ onBack }) {
         <td>${fmtNum(r.generatorOil)}</td>
         <td>${fmtRs(r.generatorOilAmount)}</td>
         <td>${fmtRs(r.totalAmount)}</td>
-      </tr>`).join('') || `<tr><td colspan="11" style="text-align:center;">Is range mein koi activity nahi hai</td></tr>`;
+      </tr>`).join('') || `<tr><td colspan="11" style="text-align:center;">No activity in this range</td></tr>`;
     const t = data.totals;
     win.document.write(`<!DOCTYPE html><html><head><title>${title}</title><style>${PRINT_CSS}</style></head><body>
       <h2>${title} — ${fmtDateLabel(from)} to ${fmtDateLabel(to)}</h2>
@@ -176,7 +176,7 @@ export default function FuelDailyReport({ onBack }) {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {data.rows.length === 0 ? (
-                    <tr><td colSpan={11} className="text-center py-10 text-slate-400 text-sm">Is range mein koi activity nahi hai</td></tr>
+                    <tr><td colSpan={11} className="text-center py-10 text-slate-400 text-sm">No activity in this range</td></tr>
                   ) : data.rows.map((r) => (
                     <tr key={r.date} className="hover:bg-slate-50">
                       <td className="px-3 py-2 whitespace-nowrap text-slate-700 border-r border-slate-100">{fmtDate(r.date)}</td>

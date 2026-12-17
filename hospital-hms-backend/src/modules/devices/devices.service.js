@@ -124,8 +124,8 @@ function deviceGuard(req, res, next) {
     ok: false,
     code: 'DEVICE_BLOCKED',
     message: access === 'blocked'
-      ? `Yeh PC (${ip}) HMS ke liye block hai — Super Admin se rabta karein`
-      : `Yeh PC (${ip}) abhi approve nahi hua — Super Admin "Connected PCs" se approve kare`,
+      ? `This PC (${ip}) is blocked for HMS — contact the Super Admin`
+      : `This PC (${ip}) is not approved yet — the Super Admin must approve it in "Connected PCs"`,
   });
 }
 
@@ -192,11 +192,11 @@ async function updateDevice(id, { name, status, protected: prot, thermalPrinter,
   if (thermalPrinter !== undefined) data.thermalPrinter = String(thermalPrinter || '').trim() || null;
   if (normalPrinter !== undefined) data.normalPrinter = String(normalPrinter || '').trim() || null;
   if (status !== undefined) {
-    if (!['allowed', 'blocked', 'pending'].includes(status)) throw fail(400, 'Status allowed / blocked hona chahiye');
+    if (!['allowed', 'blocked', 'pending'].includes(status)) throw fail(400, 'Status must be allowed / blocked');
     if (status !== 'allowed') {
-      if (isServerIp(d.ip)) throw fail(400, 'Server PC block nahi ho sakta');
-      if (d.ip === myIp) throw fail(400, 'Jis PC pe aap khud kaam kar rahe hain, usay block nahi kar sakte');
-      if (data.protected ?? d.protected) throw fail(400, 'Yeh PC protected hai — pehle "Protected" hatayein');
+      if (isServerIp(d.ip)) throw fail(400, 'The server PC cannot be blocked');
+      if (d.ip === myIp) throw fail(400, 'You cannot block the PC you are working on');
+      if (data.protected ?? d.protected) throw fail(400, 'This PC is protected — remove "Protected" first');
     }
     data.status = status;
   }
@@ -209,7 +209,7 @@ async function updateDevice(id, { name, status, protected: prot, thermalPrinter,
 async function forgetDevice(id, { myIp } = {}) {
   const d = await prisma.hmsDevice.findUnique({ where: { id: Number(id) } });
   if (!d) throw fail(404, 'PC not found');
-  if (d.ip === myIp) throw fail(400, 'Apna hi PC list se nahi hata sakte');
+  if (d.ip === myIp) throw fail(400, 'You cannot remove your own PC from the list');
   await prisma.hmsDevice.delete({ where: { id: d.id } });
   await reload();
   return { id: d.id };

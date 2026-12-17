@@ -191,7 +191,7 @@ export default function CombinedReport({ type, utility = 'electricity', meters, 
             </thead>
             <tbody className="divide-y divide-slate-100">
               {rows.length === 0 ? (
-                <tr><td colSpan={meters.length * 2 + 4} className="text-center py-10 text-slate-400 text-sm">{loading ? 'Loading...' : 'Is range mein koi reading nahi hai'}</td></tr>
+                <tr><td colSpan={meters.length * 2 + 4} className="text-center py-10 text-slate-400 text-sm">{loading ? 'Loading...' : 'No readings in this range'}</td></tr>
               ) : rows.map((row) => (
                 <tr key={row.dateKey} className="hover:bg-slate-50">
                   <td className="sticky left-0 bg-white px-3 py-1.5 text-slate-700 whitespace-nowrap border-r border-slate-200">{fmtDate(row.dateKey)}</td>

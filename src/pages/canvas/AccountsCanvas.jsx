@@ -466,7 +466,7 @@ function AccountsCanvasInner() {
           <Wallet className="w-5 h-5" />
           <h2>Accounts — Module Canvas</h2>
         </div>
-        <p className="ac-subtitle">Figma/Canva jaisa canvas — zoom in/out karo, sab (nodes + screens) ek sath scale hote hain</p>
+        <p className="ac-subtitle">A Figma/Canva-like canvas — zoom in/out; everything (nodes + screens) scales together</p>
         <button className="ac-excel-btn" onClick={openExcelWindow}>
           <FileSpreadsheet className="w-4 h-4" />
           Excel

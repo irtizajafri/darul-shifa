@@ -132,8 +132,8 @@ export default function FuelTankList({ onBack }) {
       {deletingStockId && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
           <div className="bg-white rounded-xl shadow-xl p-6 max-w-sm w-full">
-            <p className="text-slate-700 font-medium mb-1">Stock entry delete karein?</p>
-            <p className="text-xs text-slate-400 mb-5">Ye action undo nahi ho sakta. Agar balance negative ho jae to server error dega.</p>
+            <p className="text-slate-700 font-medium mb-1">Delete the stock entry?</p>
+            <p className="text-xs text-slate-400 mb-5">This cannot be undone. If the balance goes negative, the server gives an error.</p>
             <div className="flex gap-2">
               <Button label="Delete" variant="danger" onClick={confirmDeleteStock} fullWidth />
               <Button label="Cancel" variant="secondary" onClick={cancelDelete} fullWidth />
@@ -229,7 +229,7 @@ export default function FuelTankList({ onBack }) {
                     {historyLoading ? (
                       <p className="text-xs text-slate-400 text-center py-3">Loading...</p>
                     ) : historyRows.length === 0 ? (
-                      <p className="text-xs text-slate-400 text-center py-3">Koi stock entry nahi hai</p>
+                      <p className="text-xs text-slate-400 text-center py-3">No stock entries</p>
                     ) : (
                       <div className="space-y-1.5">
                         {historyRows.map((s) => (

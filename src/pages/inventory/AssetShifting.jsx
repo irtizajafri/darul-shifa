@@ -114,13 +114,13 @@ export default function AssetShifting() {
   // ── submit shift ──────────────────────────────────────────────────────────
   const handleShift = async () => {
     if (!shiftForm.toLocation.trim()) {
-      toast.error('New location enter karein');
+      toast.error('Enter the new location');
       return;
     }
     setShifting(true);
     try {
       await shiftAsset(shiftTarget.id, shiftForm);
-      toast.success(`${shiftTarget.assetTag} shift ho gaya → ${shiftForm.toLocation}`);
+      toast.success(`${shiftTarget.assetTag} shifted → ${shiftForm.toLocation}`);
       setShiftTarget(null);
       loadInstances();
     } catch (e) {
@@ -157,7 +157,7 @@ export default function AssetShifting() {
           </div>
           <div>
             <h1 className="text-xl font-bold text-slate-800">Asset Shifting</h1>
-            <p className="text-xs text-slate-500 mt-0.5">Fixed assets ko ek location se doosri location pe shift karo</p>
+            <p className="text-xs text-slate-500 mt-0.5">Shift fixed assets from one location to another</p>
           </div>
         </div>
         <div className="flex gap-2">
@@ -227,7 +227,7 @@ export default function AssetShifting() {
                   {loadingInstances ? (
                     <tr><td colSpan={6} className="px-4 py-10 text-center text-slate-400 text-sm">Loading...</td></tr>
                   ) : filteredInstances.length === 0 ? (
-                    <tr><td colSpan={6} className="px-4 py-10 text-center text-slate-400 text-sm">Koi asset nahi mila</td></tr>
+                    <tr><td colSpan={6} className="px-4 py-10 text-center text-slate-400 text-sm">No asset found</td></tr>
                   ) : filteredInstances.map((inst) => (
                     <tr key={inst.id} className="hover:bg-slate-50 transition-colors">
                       <td className="px-4 py-3 font-mono font-semibold text-blue-700">{inst.assetTag}</td>
@@ -324,7 +324,7 @@ export default function AssetShifting() {
                   {loadingLogs ? (
                     <tr><td colSpan={8} className="px-4 py-10 text-center text-slate-400">Loading...</td></tr>
                   ) : logs.length === 0 ? (
-                    <tr><td colSpan={8} className="px-4 py-10 text-center text-slate-400">Koi shifting record nahi mila</td></tr>
+                    <tr><td colSpan={8} className="px-4 py-10 text-center text-slate-400">No shifting records found</td></tr>
                   ) : logs.map((log) => (
                     <tr key={log.id} className="hover:bg-slate-50">
                       <td className="px-4 py-3 font-mono font-semibold text-blue-700">{log.assetTag}</td>
@@ -417,7 +417,7 @@ export default function AssetShifting() {
                 <label className={labelCls}>Reason (optional)</label>
                 <input
                   className={inputCls}
-                  placeholder="Shifting ki wajah..."
+                  placeholder="Reason for shifting..."
                   value={shiftForm.reason}
                   onChange={(e) => setShiftForm((f) => ({ ...f, reason: e.target.value }))}
                 />
@@ -426,7 +426,7 @@ export default function AssetShifting() {
                 <label className={labelCls}>Shifted By (optional)</label>
                 <input
                   className={inputCls}
-                  placeholder="Naam daalein..."
+                  placeholder="Enter a name..."
                   value={shiftForm.shiftedBy}
                   onChange={(e) => setShiftForm((f) => ({ ...f, shiftedBy: e.target.value }))}
                 />
@@ -486,7 +486,7 @@ export default function AssetShifting() {
               ) : assetLogs.length === 0 ? (
                 <div className="text-center py-10">
                   <Clock size={32} className="mx-auto text-slate-300 mb-2" />
-                  <p className="text-slate-400 text-sm">Is asset ki koi shifting history nahi hai</p>
+                  <p className="text-slate-400 text-sm">This asset has no shifting history</p>
                 </div>
               ) : (
                 <div className="relative">

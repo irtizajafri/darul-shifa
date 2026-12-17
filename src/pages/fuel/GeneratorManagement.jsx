@@ -265,7 +265,7 @@ export default function GeneratorManagement({ generator, onBack }) {
       )}
 
       {activeTab === 'Fuel' && !tanks.length && (
-        <p className="text-xs text-amber-600 -mt-3 mb-4">Koi Fuel Tank nahi mila — pehle "Fuel Tanks" section mein ek tank banayein.</p>
+        <p className="text-xs text-amber-600 -mt-3 mb-4">No Fuel Tank found — first create a tank in the "Fuel Tanks" section.</p>
       )}
 
       {/* Tabs */}

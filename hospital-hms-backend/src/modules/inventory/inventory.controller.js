@@ -1061,7 +1061,7 @@ async function searchGinsForTransfer(req, res, next) {
 async function getGinTransferAdmission(req, res, next) {
   try {
     const card = await service.getGinTransferAdmission(req.params.no);
-    if (!card) return fail(res, 404, `Admission # ${String(req.params.no || '').trim()} nahi mila`);
+    if (!card) return fail(res, 404, `Admission # ${String(req.params.no || '').trim()} not found`);
     return success(res, card);
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
@@ -1075,7 +1075,7 @@ async function transferGin(req, res, next) {
       ginId: b.ginId, toAdmissionNumber: b.toAdmissionNumber, reason: b.reason, includeSiblings: !!b.includeSiblings,
       createdByName: req.user?.name || b.createdByName, createdByUserId: req.user?.id || null,
     });
-    return success(res, data, 'GIN transfer ho gaya');
+    return success(res, data, 'GIN transferred');
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
     next(err);

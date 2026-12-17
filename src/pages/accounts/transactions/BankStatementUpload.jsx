@@ -132,7 +132,7 @@ export default function BankStatementUpload() {
       setLines(r.data || []);
       setBatches(b.data || []);
     } catch {
-      toast.error('Statement load nahi hui');
+      toast.error('Could not load the statement');
     } finally {
       setLoading(false);
     }
@@ -144,18 +144,18 @@ export default function BankStatementUpload() {
     const file = e.target.files[0];
     if (!file) return;
     if (!bankAccountId) {
-      toast.error('Pehle Bank Account select karo');
+      toast.error('Select a Bank Account first');
       e.target.value = ''; return;
     }
     const ext = file.name.split('.').pop().toLowerCase();
     if (!['xlsx', 'xls'].includes(ext)) {
-      toast.error('Sirf Excel file upload karo (.xlsx / .xls)');
+      toast.error('Upload an Excel file only (.xlsx / .xls)');
       e.target.value = ''; return;
     }
     setUploading(true);
     try {
       const rows = await parseBankStatementExcel(file);
-      if (!rows.length) { toast.error('File mein valid data nahi mila'); return; }
+      if (!rows.length) { toast.error('No valid data in the file'); return; }
       const res = await fetch(`${API}/bank-statement/bulk-import?entityType=${entityType}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -235,7 +235,7 @@ export default function BankStatementUpload() {
             <button
               onClick={() => fileInputRef.current?.click()}
               disabled={uploading || !bankAccountId}
-              title={!bankAccountId ? 'Pehle Bank Account select karo' : ''}
+              title={!bankAccountId ? 'Select a Bank Account first' : ''}
               style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', background: '#334155', color: '#fff', border: 'none', borderRadius: 5, padding: '0.45rem 1.1rem', fontWeight: 700, fontSize: '0.8rem', cursor: (uploading || !bankAccountId) ? 'not-allowed' : 'pointer', opacity: (uploading || !bankAccountId) ? 0.6 : 1, letterSpacing: '0.03em' }}
             >
               <Upload size={13} /> {uploading ? 'Importing…' : 'Import Excel'}
@@ -304,7 +304,7 @@ export default function BankStatementUpload() {
                 <tr><td colSpan={7} style={{ padding: '1rem', textAlign: 'center', color: '#64748b' }}>Loading…</td></tr>
               )}
               {!loading && !lines.length && (
-                <tr><td colSpan={7} style={{ padding: '1rem', textAlign: 'center', color: '#64748b' }}>Is Bank Account ke liye koi statement upload nahi hui</td></tr>
+                <tr><td colSpan={7} style={{ padding: '1rem', textAlign: 'center', color: '#64748b' }}>No statement uploaded for this Bank Account</td></tr>
               )}
               {lines.map((l) => (
                 <tr key={l.id} style={{ borderBottom: '1px solid #eef2f6' }}>

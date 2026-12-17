@@ -15,7 +15,7 @@ export default function UtilitiesBillDashboard() {
     <div className="p-4 sm:p-6 max-w-4xl mx-auto">
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-slate-800">Utilities Bill</h1>
-        <p className="text-slate-500 text-sm mt-1">Electricity aur Gas meters — daily readings, expected bill aur actual bill comparison</p>
+        <p className="text-slate-500 text-sm mt-1">Electricity and Gas meters — daily readings, expected bill and actual bill comparison</p>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -29,7 +29,7 @@ export default function UtilitiesBillDashboard() {
             </div>
             <div>
               <h2 className="text-lg font-semibold text-slate-800">Billing Meter</h2>
-              <p className="text-sm text-slate-500 mt-0.5">Meters jinpe electricity company bill bhejti hai</p>
+              <p className="text-sm text-slate-500 mt-0.5">Meters the electricity company sends bills for</p>
             </div>
           </div>
           <ChevronRight className="w-5 h-5 text-slate-400 group-hover:text-amber-500 transition-colors" />
@@ -77,7 +77,7 @@ export default function UtilitiesBillDashboard() {
             </div>
             <div>
               <h2 className="text-lg font-semibold text-slate-800">PTCL</h2>
-              <p className="text-sm text-slate-500 mt-0.5">5-6 phone lines — sirf monthly bill post karein</p>
+              <p className="text-sm text-slate-500 mt-0.5">5-6 phone lines — post the monthly bill only</p>
             </div>
           </div>
           <ChevronRight className="w-5 h-5 text-slate-400 group-hover:text-teal-500 transition-colors" />

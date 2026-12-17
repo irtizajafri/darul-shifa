@@ -40,7 +40,7 @@ export default function DraftExpenses() {
       const j = await r.json();
       setDrafts(Array.isArray(j?.data) ? j.data : []);
     } catch {
-      toast.error('Drafts load nahi hue');
+      toast.error('Could not load the drafts');
     } finally {
       setLoading(false);
     }
@@ -49,8 +49,8 @@ export default function DraftExpenses() {
   useEffect(() => { fetchDrafts(); }, [fetchDrafts]);
 
   const handleFlashNow = async () => {
-    if (!drafts.length) { toast.error('Koi pending draft nahi hai'); return; }
-    if (!(await confirmDialog({ title: 'Post drafts', message: `Abhi ${drafts.length} draft(s) post karna chahte hain? Yeh action immediate hai.`, confirmLabel: 'Post' }))) return;
+    if (!drafts.length) { toast.error('No pending drafts'); return; }
+    if (!(await confirmDialog({ title: 'Post drafts', message: `Post ${drafts.length} draft(s) now? This happens immediately.`, confirmLabel: 'Post' }))) return;
     setPosting(true);
     try {
       const r = await fetch(`${API}/expense-drafts/flash-now?entityType=${entityType}`, { method: 'POST' });
@@ -59,9 +59,9 @@ export default function DraftExpenses() {
       const v = j?.data?.vouchersCreated ?? 0;
       if (v > 0) {
         const list = j.data.vouchers.map((x) => `• ${x.voucherNo} — ${x.mainGlName} (${x.entriesCount} entries, PKR ${Number(x.totalAmount).toLocaleString()})`).join('\n');
-        toast.success(`${v} voucher${v > 1 ? 's' : ''} create ho gaye!\n\n${list}`, { duration: 6000 });
+        toast.success(`${v} voucher${v > 1 ? 's' : ''} created!\n\n${list}`, { duration: 6000 });
       } else {
-        toast('Koi pending draft nahi tha', { icon: 'ℹ️' });
+        toast('There were no pending drafts', { icon: 'ℹ️' });
       }
       fetchDrafts();
     } catch (err) {
@@ -91,11 +91,11 @@ export default function DraftExpenses() {
   // by the backend, which refuses with a reason if it can't).
   const handleMove = async (d) => {
     const ok = await confirmDialog({
-      title: isPanel ? 'Cash mein wapas bhejein?' : 'Panel payment?',
+      title: isPanel ? 'Send back to Cash?' : 'Panel payment?',
       message: isPanel
-        ? `${d.payeeName || d.subAccountName || d.accountName || 'Draft'} — PKR ${fmtAmt(d.amount)}: yeh draft wapas Cash (Non-Corporate) Pending Draft mein chali jayegi aur 8:00 AM Day Close par Cash voucher banegi.`
-        : `${d.payeeName || d.subAccountName || d.accountName || 'Draft'} — PKR ${fmtAmt(d.amount)}: yeh Panel ka kharcha hai? Draft Panel (Corporate) Pending Draft mein chali jayegi — 8 AM par Cash mein post nahi hogi; Corporate page par "Post Now" se Corporate Voucher Expense banegi.`,
-      confirmLabel: isPanel ? 'Haan, Cash mein bhejein' : 'Haan, Panel mein bhejein',
+        ? `${d.payeeName || d.subAccountName || d.accountName || 'Draft'} — PKR ${fmtAmt(d.amount)}: this draft goes back to the Cash (Non-Corporate) Pending Drafts and becomes a Cash voucher at the 8:00 AM Day Close.`
+        : `${d.payeeName || d.subAccountName || d.accountName || 'Draft'} — PKR ${fmtAmt(d.amount)}: is this a Panel expense? The draft goes to the Panel (Corporate) Pending Drafts — it will not post to Cash at 8 AM; "Post Now" on the Corporate page makes a Corporate Voucher Expense.`,
+      confirmLabel: isPanel ? 'Yes, send to Cash' : 'Yes, send to Panel',
     });
     if (!ok) return;
     setMoving((p) => ({ ...p, [d.id]: true }));
@@ -107,7 +107,7 @@ export default function DraftExpenses() {
       });
       const j = await r.json();
       if (!r.ok) throw new Error(j?.message || 'Move failed');
-      toast.success(isPanel ? 'Draft Cash mein chali gayi' : 'Draft Panel (Corporate) mein chali gayi');
+      toast.success(isPanel ? 'Draft moved to Cash' : 'Draft moved to Panel (Corporate)');
       setDrafts((prev) => prev.filter((x) => x.id !== d.id));
     } catch (err) {
       toast.error(err.message);
@@ -165,8 +165,8 @@ export default function DraftExpenses() {
           </h2>
           <p className="drafts__sub">
             {isPanel
-              ? 'Panel payments (backdated bhi) — 8:00 AM par auto-post NAHI hoti; "Post Now" dabane par apni-apni date pe Corporate voucher banti hai (Date + Main GL wise grouping)'
-              : 'Sab pending drafts (backdated bhi) — auto-post hogi subah 8:00 AM pe, apni-apni date pe (Date + Main GL wise grouping)'}
+              ? 'Panel payments (backdated too) — NOT auto-posted at 8:00 AM; pressing "Post Now" makes Corporate vouchers on their own dates (grouped by Date + Main GL)'
+              : 'All pending drafts (backdated too) — auto-posted at 8:00 AM on their own dates (grouped by Date + Main GL)'}
           </p>
         </div>
         <div className="drafts__header-right">
@@ -181,7 +181,7 @@ export default function DraftExpenses() {
               className="drafts__flash-btn"
               onClick={handleFlashNow}
               disabled={posting}
-              title="Abhi post karo (testing)"
+              title="Post now (testing)"
             >
               <Zap size={14} />
               {posting ? 'Posting…' : 'Post Now'}
@@ -221,8 +221,8 @@ export default function DraftExpenses() {
       ) : drafts.length === 0 ? (
         <div className="drafts__empty">
           <FileText size={36} />
-          <p>Koi pending draft nahi hai</p>
-          <span>Voucher Expense form mein "Save as Draft" use karein</span>
+          <p>No pending drafts</p>
+          <span>Use "Save as Draft" in the Voucher Expense form</span>
         </div>
       ) : (
         <div className="drafts__groups">
@@ -234,7 +234,7 @@ export default function DraftExpenses() {
                   <span className="drafts__group-badge">GL</span>
                   {group.mainGlName}
                   {group.businessDate !== todayBiz && (
-                    <span className="drafts__group-backdated" title="Aaj ki date nahi — backdated entry, apni hi date pe post hogi">
+                    <span className="drafts__group-backdated" title="Not today's date — a backdated entry posts on its own date">
                       📅 {fmtDate(group.businessDate)}
                     </span>
                   )}
@@ -278,7 +278,7 @@ export default function DraftExpenses() {
                                 className="drafts__move"
                                 onClick={() => handleMove(d)}
                                 disabled={moving[d.id]}
-                                title={isPanel ? 'Galti se Panel mein aayi? Wapas Cash Pending Draft mein bhejein' : 'Panel ka kharcha hai — Panel (Corporate) Pending Draft mein bhejein'}
+                                title={isPanel ? 'In Panel by mistake? Send it back to the Cash Pending Drafts' : 'It is a Panel expense — send it to the Panel (Corporate) Pending Drafts'}
                               >
                                 {moving[d.id] ? '…' : <><ArrowRightLeft size={12} /> {moveLabel}</>}
                               </button>

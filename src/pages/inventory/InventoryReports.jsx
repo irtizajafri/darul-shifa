@@ -1390,14 +1390,14 @@ export default function InventoryReports() {
             qty += it.qty; amt += amount;
             out.push({
               Type: TYPE[a.type] || 'Unknown', 'Adm / Slip #': adm, Patient: a.patient || '-', Company: a.company || '-',
-              'Item Code': it.code, Item: it.name, 'Kitni Dafa': it.times,
+              'Item Code': it.code, Item: it.name, 'Times Issued': it.times,
               'Total Qty': it.qty.toFixed(2), Rate: it.rate.toFixed(2), Amount: amount.toFixed(2),
             });
           });
-        out.push({ Type: 'Total', 'Adm / Slip #': adm, Patient: a.patient || '-', Company: a.company || '-', 'Item Code': '', Item: '', 'Kitni Dafa': '', 'Total Qty': qty.toFixed(2), Rate: '', Amount: amt.toFixed(2) });
+        out.push({ Type: 'Total', 'Adm / Slip #': adm, Patient: a.patient || '-', Company: a.company || '-', 'Item Code': '', Item: '', 'Times Issued': '', 'Total Qty': qty.toFixed(2), Rate: '', Amount: amt.toFixed(2) });
         gQty += qty; gAmt += amt;
       });
-    if (out.length) out.push({ Type: 'Grand Total', 'Adm / Slip #': `${byAdm.size} patient(s)`, Patient: '', Company: '', 'Item Code': '', Item: '', 'Kitni Dafa': '', 'Total Qty': gQty.toFixed(2), Rate: '', Amount: gAmt.toFixed(2) });
+    if (out.length) out.push({ Type: 'Grand Total', 'Adm / Slip #': `${byAdm.size} patient(s)`, Patient: '', Company: '', 'Item Code': '', Item: '', 'Times Issued': '', 'Total Qty': gQty.toFixed(2), Rate: '', Amount: gAmt.toFixed(2) });
     return out;
   }, [issuanceRows]);
 

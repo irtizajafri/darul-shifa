@@ -105,7 +105,7 @@ export default function BankDeposit() {
 
   const undo = async (r) => {
     const dep = r.deposits[0];
-    if (r.deposits.some((d) => d.reconciled)) { toast('Bank statement se match ho chuka hai — pehle Bank Reconciliation me unmatch karein', { icon: 'ℹ️' }); return; }
+    if (r.deposits.some((d) => d.reconciled)) { toast('Already matched with the bank statement — unmatch it in Bank Reconciliation first', { icon: 'ℹ️' }); return; }
     const ok = await confirmDialog({
       title: 'Untick this day?',
       message: `${fmtDate(r.date)} — PKR ${fmtAmt(r.depositedAmount)} deposited in ${dep.bankName}${dep.depositSlipNo ? ` (slip ${dep.depositSlipNo})` : ''} will go back to Undeposited.`,
@@ -123,20 +123,20 @@ export default function BankDeposit() {
   };
 
   const openDialog = () => {
-    if (!pickedRows.length) { toast.error('Pehle jama karne wale din tick karein'); return; }
+    if (!pickedRows.length) { toast.error('First tick the days to deposit'); return; }
     setDialog({ bankAccountId: bankAccounts.length === 1 ? bankAccounts[0].id : null, depositDate: pktToday(), depositSlipNo: '', depositedBy: '' });
   };
 
   const save = async () => {
-    if (!dialog.bankAccountId) { toast.error('Bank chunein'); return; }
-    if (!dialog.depositDate) { toast.error('Deposit Date chunein'); return; }
+    if (!dialog.bankAccountId) { toast.error('Choose a bank'); return; }
+    if (!dialog.depositDate) { toast.error('Choose the Deposit Date'); return; }
     setBusy(true);
     try {
       const res = await call('/bank-deposit-days', {
         method: 'POST',
         body: { entityType, days: pickedRows.map((r) => r.date), ...dialog },
       });
-      toast.success(`${res.count} din — PKR ${fmtAmt(res.amount)} jama ho gaye`);
+      toast.success(`${res.count} day(s) — PKR ${fmtAmt(res.amount)} deposited`);
       setDialog(null);
       setPicked(new Set());
       load();

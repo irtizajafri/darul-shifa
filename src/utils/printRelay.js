@@ -93,10 +93,10 @@ export function refreshPrintConfig() {
         printConfigAt = Date.now();
         printConfigError = '';
       } else {
-        printConfigError = j?.message || `Server ne setting nahi di (${r.status})`;
+        printConfigError = j?.message || `The server did not return the setting (${r.status})`;
       }
     })
-    .catch(() => { printConfigError = 'Server tak nahi pahuncha'; })
+    .catch(() => { printConfigError = 'Could not reach the server'; })
     .finally(() => { printConfigLoading = null; notifyPrint(); });
   return printConfigLoading;
 }
@@ -122,17 +122,17 @@ async function sendToServer(docs, fallbackHtml, features) {
   try {
     const res = await fetch(PRINT_API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ docs }) });
     const j = await res.json().catch(() => ({}));
-    if (!res.ok || j?.ok === false) throw new Error(j?.message || 'Printer tak nahi pahuncha');
+    if (!res.ok || j?.ok === false) throw new Error(j?.message || 'Could not reach the printer');
   } catch (e) {
     // The slip is saved; a click on the toast is a fresh click, so the print
     // dialog can still open from it.
     toast.error((t) => createElement('span', null,
-      `Print nahi hua — ${e.message}. `,
+      `Not printed — ${e.message}. `,
       createElement('button', {
         type: 'button',
         onClick: () => { toast.dismiss(t.id); printHtml(fallbackHtml, features); },
         style: { marginLeft: 6, padding: '3px 8px', border: '1px solid #b91c1c', borderRadius: 4, background: '#fff', color: '#b91c1c', fontWeight: 700, cursor: 'pointer' },
-      }, 'Dialog se print karein'),
+      }, 'Print with the dialog'),
     ), { duration: 20000 });
   }
 }
@@ -205,7 +205,7 @@ function relayWindow(features = DEFAULT_FEATURES) {
   job.timer = setTimeout(() => {
     if (job.ready) return;
     jobs.delete(key);
-    toast.error('Print window nahi khuli — browser mein is site ke liye popups allow karein, phir dobara Print karein.', { duration: 7000 });
+    toast.error('The print window did not open — allow popups for this site in the browser, then Print again.', { duration: 7000 });
   }, READY_TIMEOUT_MS);
 
   let buffer = '';
@@ -278,7 +278,7 @@ function testPageHtml(target, pc) {
     <div class="big">TEST PRINT — ${thermal ? 'THERMAL' : 'NORMAL'}</div>
     <p>PC: ${String(pc || '').replace(/[<>&]/g, '')}</p>
     <p>${when}</p>
-    <p>Yeh parcha sirf printer check karne ke liye hai.</p>
+    <p>This slip is only for checking the printer.</p>
   </body></html>`;
 }
 
@@ -289,6 +289,6 @@ export async function printTestPage(target) {
     body: JSON.stringify({ docs: [{ html: testPageHtml(target, printConfig?.pc), target }] }),
   });
   const j = await res.json().catch(() => ({}));
-  if (!res.ok || j?.ok === false) throw new Error(j?.message || 'Printer tak nahi pahuncha');
+  if (!res.ok || j?.ok === false) throw new Error(j?.message || 'Could not reach the printer');
   return j.data;
 }

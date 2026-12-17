@@ -59,9 +59,9 @@ export default function PtclLineList({ onBack }) {
 
   const handleBillSubmit = async (e) => {
     e.preventDefault();
-    if (!billForm.fromDate || !billForm.toDate) return toast.error('From aur To date dono required hain');
+    if (!billForm.fromDate || !billForm.toDate) return toast.error('Both From and To dates are required');
     const amt = Number(billForm.amount);
-    if (!amt || amt <= 0) return toast.error('Valid amount darj karein');
+    if (!amt || amt <= 0) return toast.error('Enter a valid amount');
     setSavingBill(true);
     try {
       await createBill({ meterId: openLineId, ...billForm });
@@ -126,7 +126,7 @@ export default function PtclLineList({ onBack }) {
       {lines.length === 0 ? (
         <div className="text-center py-16 text-slate-400">
           <Phone className="w-12 h-12 mx-auto mb-3 opacity-30" />
-          <p className="text-sm">Koi phone number add nahi hua abhi tak</p>
+          <p className="text-sm">No phone numbers added yet</p>
         </div>
       ) : (
         <div className="space-y-2">
@@ -184,7 +184,7 @@ export default function PtclLineList({ onBack }) {
                   )}
 
                   {bills.length === 0 ? (
-                    <p className="text-xs text-slate-400 text-center py-3">Koi bill post nahi hua abhi tak</p>
+                    <p className="text-xs text-slate-400 text-center py-3">No bills posted yet</p>
                   ) : (
                     <div className="space-y-1.5">
                       {bills.map((b) => (

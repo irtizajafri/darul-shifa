@@ -257,7 +257,7 @@ function VoucherHistoryModal({ date, entityType, onClose }) {
         </div>
         <div className="aid-hist-body">
           {loading && <div className="aid-hist-loading">Loading…</div>}
-          {isEmpty && <div className="aid-hist-empty">Is date ke liye koi voucher ya revenue nahi mila.</div>}
+          {isEmpty && <div className="aid-hist-empty">No vouchers or revenue for this date.</div>}
 
           {!loading && (hasClinic || hasCheques || incomeVouchers.length > 0) && (
             <>

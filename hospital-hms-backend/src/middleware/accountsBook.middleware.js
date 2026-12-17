@@ -123,11 +123,11 @@ async function accountsBookGuard(req, res, next) {
       corporate: hasModule(perms, 'accounts-corporate')
         || (hasGeneralPaymentPanel(perms) && isPanelDraftCall(req)),
     };
-    if (!can['non-corporate'] && !can.corporate) return deny(res, 'Aap ko Accounts ki ijazat nahi — Super Admin se rabta karein');
+    if (!can['non-corporate'] && !can.corporate) return deny(res, 'You do not have Accounts access — contact the Super Admin');
 
     const books = await booksOf(req);
     for (const book of books) {
-      if (!can[book]) return deny(res, `Aap ko "${BOOK_LABEL[book]}" ki ijazat nahi — Super Admin se rabta karein`);
+      if (!can[book]) return deny(res, `You do not have "${BOOK_LABEL[book]}" access — contact the Super Admin`);
     }
     if (!books.size && can.corporate && !can['non-corporate']) {
       // A Corporate-only user's book-less call stays in Corporate.

@@ -92,7 +92,7 @@ function AdmissionSearchModal({ onSelect, onClose, mode = 'admission' }) {
                   </tr>
                 ))}
                 {!rows.length && (
-                  <tr><td colSpan={isSlip ? 3 : 2} className="text-center text-slate-400 py-6">{isSlip ? 'Koi panel slip nahi mili' : 'Koi admit patient nahi mila'}</td></tr>
+                  <tr><td colSpan={isSlip ? 3 : 2} className="text-center text-slate-400 py-6">{isSlip ? 'No panel slip found' : 'No admitted patient found'}</td></tr>
                 )}
               </tbody>
             </table>
@@ -435,19 +435,19 @@ export default function GoodsIssue() {
     const badQty = gdSelectedItems.find((i) => !i.quantityRequested || Number(i.quantityRequested) <= 0);
     if (badQty) { toast.error(`Enter quantity for: ${badQty.itemName}`); return; }
     if (gdAdmissionEnabled && !gdAdmissionNumber.trim()) { toast.error('Please enter admission number'); return; }
-    if (gdSlipEnabled && !gdSlipNo.trim()) { toast.error('Panel Slip # likhein ya chunein'); return; }
+    if (gdSlipEnabled && !gdSlipNo.trim()) { toast.error('Enter or choose a Panel Slip #'); return; }
     // Print window opened on the click, before the save (popup blockers) —
     // the GD is a thermal parcha (owner, 2026-12-17).
     const printWin = andPrint ? openThermalWindow() : null;
     if (gdAdmissionEnabled) {
       const no = gdAdmissionNumber.trim();
       const card = gdAdmCard.no === no && gdAdmCard.card ? gdAdmCard.card : await fetchAdmissionCard(no);
-      if (!card) { printWin?.close(); toast.error(`Admission # ${no} nahi mila — sahi admission number chunein`); return; }
+      if (!card) { printWin?.close(); toast.error(`Admission # ${no} not found — choose a valid admission number`); return; }
       const where = [card.ward, card.bed].filter(Boolean).join(' / ');
       const ok = await confirmDialog({
         title: 'Medicine kis patient ke bill pe?',
-        message: `Is GD ki medicine ${card.patientName} (Adm # ${card.admissionNo}${card.mrNo != null ? `, MR # ${card.mrNo}` : ''}${where ? `, ${where}` : ''}) ke bill pe jayegi. Theek hai?`,
-        confirmLabel: 'Haan, save karein',
+        message: `This GD's medicine goes on the bill of ${card.patientName} (Adm # ${card.admissionNo}${card.mrNo != null ? `, MR # ${card.mrNo}` : ''}${where ? `, ${where}` : ''}). OK?`,
+        confirmLabel: 'Yes, save',
       });
       if (!ok) { printWin?.close(); return; }
     }
@@ -559,9 +559,9 @@ export default function GoodsIssue() {
       // An admission GIN bills itself (server-side) — say so, so nobody goes
       // looking for a Save Invoice step.
       toast.success(newGIN?.admissionNumber
-        ? `GIN created — Admission # ${newGIN.admissionNumber} ke bill mein add ho gayi`
+        ? `GIN created — added to the bill of Admission # ${newGIN.admissionNumber}`
         : newGIN?.opdSlipNo
-          ? `GIN created — Panel Slip # ${newGIN.opdSlipNo} ki Panel Billing mein add ho gayi`
+          ? `GIN created — added to the Panel Billing of Panel Slip # ${newGIN.opdSlipNo}`
           : 'GIN created');
       if (andPrint && newGIN) printGINDocument(newGIN, { printedBy: newGIN.createdByName || user?.name || user?.email || '', generatedAt: new Date().toLocaleString('en-PK', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true }), targetWindow: printWin });
       else printWin?.close();
@@ -817,7 +817,7 @@ export default function GoodsIssue() {
             </div>
             <div>
               <p className="font-semibold text-slate-800 text-base">GIN Transfer</p>
-              <p className="text-slate-500 text-sm">Ghalat Admission # wala GIN sahi patient pe</p>
+              <p className="text-slate-500 text-sm">Move a GIN with a wrong Admission # to the right patient</p>
             </div>
           </button>
           )}
@@ -933,7 +933,7 @@ export default function GoodsIssue() {
                           setIgnoringGDId(gd.id);
                           try {
                             await ignoreGDHeader(gd.id, !gd.isIgnored);
-                            toast.success(gd.isIgnored ? 'GD restore — ab GIN me show hoga' : 'GD ignore — ab GIN me nahi ayega');
+                            toast.success(gd.isIgnored ? 'GD restored — it now shows in GIN' : 'GD ignored — it no longer shows in GIN');
                           } catch (err) {
                             toast.error(err.message || 'Failed');
                           } finally {
@@ -941,7 +941,7 @@ export default function GoodsIssue() {
                           }
                         }}
                         disabled={ignoringGDId === gd.id}
-                        title={gd.isIgnored ? 'GIN mein wapas show karo' : 'GIN mein se chupao'}
+                        title={gd.isIgnored ? 'Show in GIN again' : 'Hide from GIN'}
                         className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap disabled:opacity-50 ${
                           gd.isIgnored
                             ? 'text-emerald-600 border-emerald-200 hover:bg-emerald-50'
@@ -1347,7 +1347,7 @@ export default function GoodsIssue() {
                         </div>
                       </div>
                     ) : (
-                      <div className="text-xs font-semibold text-red-600">Admission # {gdAdmCard.no} nahi mila</div>
+                      <div className="text-xs font-semibold text-red-600">Admission # {gdAdmCard.no} not found</div>
                     ))}
                   </div>
                 )}
@@ -1614,13 +1614,13 @@ export default function GoodsIssue() {
                 <button onClick={() => setGinUnitPickerFor(null)} className="text-slate-400 hover:text-slate-600"><X size={18} /></button>
               </div>
               <div className="px-5 py-3 border-b border-slate-100 text-xs text-slate-500 shrink-0">
-                {selected.length} / {qty} selected — sirf "working" units yahan dikhti hain
+                {selected.length} / {qty} selected — only "working" units show here
               </div>
               <div className="overflow-y-auto px-5 py-3">
                 {ginUnitLoading ? (
                   <div className="text-center text-sm text-slate-400 py-8">Loading…</div>
                 ) : options.length === 0 ? (
-                  <div className="text-center text-sm text-slate-400 py-8">Koi available (working) unit nahi mili</div>
+                  <div className="text-center text-sm text-slate-400 py-8">No available (working) unit found</div>
                 ) : (
                   <div className="grid grid-cols-2 gap-2">
                     {options.map((inst) => {

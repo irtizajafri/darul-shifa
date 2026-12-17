@@ -246,7 +246,7 @@ export default function AdvanceLoan() {
       return;
     }
     if (isAdvance && !editingRecord?.id && advanceTarget?.available != null && Number(amount) > advanceTarget.available) {
-      toast.error(`${fmtMonth(advanceTarget.month)} ki tankhwah mein se abhi sirf Rs. ${advanceTarget.available.toLocaleString()} advance ho sakta hai`);
+      toast.error(`Only Rs. ${advanceTarget.available.toLocaleString()} can be advanced now from the ${fmtMonth(advanceTarget.month)} salary`);
       return;
     }
     try {
@@ -719,36 +719,36 @@ export default function AdvanceLoan() {
           {isAdvance && !editingRecord?.id && advanceTarget && (
             <div className="advance-target-box">
               <div>
-                Deduct hoga: <strong>{fmtMonth(advanceTarget.month)}</strong> ki tankhwah se
+                Deducted from the <strong>{fmtMonth(advanceTarget.month)}</strong> salary
                 <span className="advance-target-why">
                   {advanceTarget.basis === 'oldest-unpaid'
-                    ? (advanceTarget.month < advanceTarget.issueMonth ? ' — is mahine ki tankhwah abhi Accounts se pay nahi hui' : ' — pichhli tankhwah pay ho chuki')
-                    : ' — is employee ki koi tankhwah abhi Accounts se record nahi, is liye issue ka mahina'}
+                    ? (advanceTarget.month < advanceTarget.issueMonth ? ' — this month\'s salary is not paid by Accounts yet' : ' — the previous salary is paid')
+                    : ' — Accounts has no salary on record for this employee, so the issue month'}
                 </span>
               </div>
               {/* Limit = the month's saved net salary (owner, 2026-12-17);
                   without a saved payslip the basic-salary rule, said plainly. */}
               {advanceTarget.limitBasis === 'net-salary' ? (
                 <div>
-                  {fmtMonth(advanceTarget.month)} ki net salary Rs. {Number(advanceTarget.netSalary).toLocaleString()}
-                  {advanceTarget.laterAdvances > 0 && <> − payslip ke baad diya gaya advance Rs. {Number(advanceTarget.laterAdvances).toLocaleString()}</>}
+                  {fmtMonth(advanceTarget.month)} net salary Rs. {Number(advanceTarget.netSalary).toLocaleString()}
+                  {advanceTarget.laterAdvances > 0 && <> − advance given after the payslip Rs. {Number(advanceTarget.laterAdvances).toLocaleString()}</>}
                   {' '}—{' '}
-                  <strong className={Number(amount) > advanceTarget.available ? 'advance-target-over' : ''}>Rs. {advanceTarget.available.toLocaleString()} advance mil sakta hai</strong>
+                  <strong className={Number(amount) > advanceTarget.available ? 'advance-target-over' : ''}>Rs. {advanceTarget.available.toLocaleString()} can be advanced</strong>
                 </div>
               ) : advanceTarget.available != null ? (
                 <>
                   <div>
-                    Ab tak ki tankhwah Rs. {advanceTarget.accrued.toLocaleString()} − pehle se advance Rs. {advanceTarget.alreadyTaken.toLocaleString()} ={' '}
-                    <strong className={Number(amount) > advanceTarget.available ? 'advance-target-over' : ''}>Rs. {advanceTarget.available.toLocaleString()} mil sakta hai</strong>
+                    Salary earned so far Rs. {advanceTarget.accrued.toLocaleString()} − advances already given Rs. {advanceTarget.alreadyTaken.toLocaleString()} ={' '}
+                    <strong className={Number(amount) > advanceTarget.available ? 'advance-target-over' : ''}>Rs. {advanceTarget.available.toLocaleString()} available</strong>
                   </div>
                   {advanceTarget.limitBasis === 'basic-fallback' && (
                     <div className="advance-target-why">
-                      {fmtMonth(advanceTarget.month)} ki payslip abhi save nahi hui — filhaal basic salary ke hisab se Rs. {advanceTarget.available.toLocaleString()} ki had hai. Payslip save karne ke baad poori net salary tak mil sakega.
+                      The {fmtMonth(advanceTarget.month)} payslip is not saved yet — for now the limit is Rs. {advanceTarget.available.toLocaleString()} by the basic salary. Once the payslip is saved, up to the full net salary can be given.
                     </div>
                   )}
                 </>
               ) : (
-                <div className="advance-target-why">Employee ki monthly salary set nahi aur {fmtMonth(advanceTarget.month)} ki payslip bhi save nahi — hadd nahi lag sakti.</div>
+                <div className="advance-target-why">The employee has no monthly salary set and no {fmtMonth(advanceTarget.month)} payslip saved — no limit can be applied.</div>
               )}
             </div>
           )}
@@ -848,13 +848,13 @@ export default function AdvanceLoan() {
             {schedule.length === 0 && (
               <small style={{ color: '#94a3b8' }}>
                 {isAdvance
-                  ? 'Amount aur issue date enter karein — deduction month auto set ho jayega.'
-                  : 'Amount, issue date aur installment months enter karein — schedule auto generate ho jayega.'}
+                  ? 'Enter the amount and issue date — the deduction month is set automatically.'
+                  : 'Enter the amount, issue date and installment months — the schedule is made automatically.'}
               </small>
             )}
             {liveSchedule.some((row) => row.isShifted) && (
               <small style={{ color: '#e67e22' }}>
-                * Star wali rows carry-forward se add hui hain (last month ke baad).
+                * Rows with a star were added by carry-forward (after the last month).
               </small>
             )}
           </div>

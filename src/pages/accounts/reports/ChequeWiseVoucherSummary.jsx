@@ -105,7 +105,7 @@ export default function ChequeWiseVoucherSummary() {
   };
 
   const handlePrint = async () => {
-    if (!selectedModes.length) { toast.error('Kam se kam ek Mode select karo'); return; }
+    if (!selectedModes.length) { toast.error('Select at least one Mode'); return; }
     setLoading(true);
     // Opens the report's preview (toolbar: Print, Excel, Refresh…) once it's built.
     const printWin = openReportPreview({ navigate, entityType, reportKey: 'cheque-wise-voucher-summary', title: 'Cheque Wise Voucher Summary', regenerate: () => handlePrint() });

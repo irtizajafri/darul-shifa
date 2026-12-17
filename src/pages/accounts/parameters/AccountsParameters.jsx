@@ -35,9 +35,9 @@ export default function AccountsParameters() {
 
   const handleCopyFromNonCorporate = async () => {
     if (!(await confirmDialog({
-      title: 'Cash GL se Corporate mein copy',
-      message: 'Cash GL ka Account Allocation (Main GL → Sub GL → Main Account → Sub Account) aur List Attachments (heads, un ki account linking aur names) Corporate mein copy ho jayenge. Jo Corporate mein pehle se hai woh waisa hi rahega — sirf jo kam hai woh banega. Kuch delete ya overwrite nahi hoga.',
-      confirmLabel: 'Copy karo',
+      title: 'Copy from Cash GL to Corporate',
+      message: 'Cash GL\'s Account Allocation (Main GL → Sub GL → Main Account → Sub Account) and List Attachments (heads, their account links and names) will be copied to Corporate. What Corporate already has stays as it is — only what is missing is created. Nothing is deleted or overwritten.',
+      confirmLabel: 'Copy',
     }))) return;
     setCopying(true);
     try {
@@ -46,8 +46,8 @@ export default function AccountsParameters() {
       const attachments = r.heads + r.headAccounts + r.headMainAccounts + r.staffCategories + r.customHeadLinks + r.entries;
       toast.success(
         accounts + attachments === 0
-          ? 'Corporate pehle se Cash GL jaisa hai — kuch naya copy karne ko nahi tha'
-          : `Copy ho gaya — Accounts: ${r.mainGL} Main GL, ${r.subGL} Sub GL, ${r.mainAccount} Main Account, ${r.subAccount} Sub Account · List Attachments: ${r.heads} heads, ${r.headAccounts + r.headMainAccounts} account links, ${r.entries} names`,
+          ? 'Corporate already matches Cash GL — nothing new to copy'
+          : `Copied — Accounts: ${r.mainGL} Main GL, ${r.subGL} Sub GL, ${r.mainAccount} Main Account, ${r.subAccount} Sub Account · List Attachments: ${r.heads} heads, ${r.headAccounts + r.headMainAccounts} account links, ${r.entries} names`,
         { duration: 7000 },
       );
     } catch (e) {
@@ -75,7 +75,7 @@ export default function AccountsParameters() {
         <div className="acc-parameters__copy-banner">
           <div>
             <strong>Cash GL se copy</strong>
-            <p>Cash GL ka Account Allocation (Main GL / Sub GL / Main Account / Sub Account) aur List Attachments Corporate mein copy karein. Sirf jo Corporate mein nahi hai woh banta hai — jitni dafa chahein dabayein, kuch delete ya overwrite nahi hota.</p>
+            <p>Copy Cash GL's Account Allocation (Main GL / Sub GL / Main Account / Sub Account) and List Attachments to Corporate. Only what Corporate lacks is created — press it as often as you like; nothing is deleted or overwritten.</p>
           </div>
           <button className="acc-parameters__copy-btn" onClick={handleCopyFromNonCorporate} disabled={copying}>
             <Copy className="w-4 h-4" /> {copying ? 'Copying…' : 'Copy from Cash GL'}

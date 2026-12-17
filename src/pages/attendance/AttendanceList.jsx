@@ -178,7 +178,7 @@ export default function AttendanceList() {
       const j = await r.json();
       setHistoryLogs(Array.isArray(j?.data) ? j.data : []);
     } catch {
-      toast.error('History load nahi hui');
+      toast.error('Could not load the history');
     } finally {
       setHistoryLoading(false);
     }
@@ -1261,7 +1261,7 @@ export default function AttendanceList() {
                         <div className="flex items-center gap-2">
                           <div className="leading-tight">
                             <div className="text-sm font-medium text-slate-700">{row.editedBy || '—'}</div>
-                            <div className="text-xs text-slate-400">{row.editedBy ? row.editedAtText : 'pehle ka edit (naam save nahi tha)'}</div>
+                            <div className="text-xs text-slate-400">{row.editedBy ? row.editedAtText : 'an earlier edit (no name saved)'}</div>
                           </div>
                           <button
                             type="button"
@@ -1414,7 +1414,7 @@ export default function AttendanceList() {
             )}
             {paidMonthWarning && (
               <div style={{ background: '#fffbeb', border: '1px solid #f59e0b', borderRadius: 8, padding: '10px 14px', marginBottom: 16, color: '#92400e', fontWeight: 600, fontSize: 13 }}>
-                ⚠️ {(() => { const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']; return months[parseInt(paidMonthWarning.month,10)-1]; })()} {paidMonthWarning.year} ki salary already pay ho chuki hai ({paidMonthWarning.voucherNo}) — attendance edit karne ke baad payslip dobara save karna hoga.
+                ⚠️ {(() => { const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']; return months[parseInt(paidMonthWarning.month,10)-1]; })()} {paidMonthWarning.year} salary is already paid ({paidMonthWarning.voucherNo}) — after editing the attendance, save the payslip again.
               </div>
             )}
             <div className="form-group">
@@ -1759,8 +1759,8 @@ const HISTORY_FIELDS = [
   ['manualWrkHrs', 'Work Hrs'], ['manualOvertime', 'Overtime'], ['manualDeduction', 'Deduction'],
   ['manualTotal', 'Total'], ['waiveDeduction', 'Deduction maaf'], ['isLocked', 'Locked'],
 ];
-const histVal = (v) => (v === null || v === undefined || v === '' ? '—' : v === true ? 'Haan' : v === false ? 'Nahi' : String(v));
-const ACTION_LABEL = { create: 'Naya record', update: 'Badla', delete: 'Hataya' };
+const histVal = (v) => (v === null || v === undefined || v === '' ? '—' : v === true ? 'Haan' : v === false ? 'No' : String(v));
+const ACTION_LABEL = { create: 'New record', update: 'Changed', delete: 'Removed' };
 
 function AttendanceHistory({ target, logs, loading }) {
   return (
@@ -1771,7 +1771,7 @@ function AttendanceHistory({ target, logs, loading }) {
       {loading ? (
         <p className="text-sm text-slate-400">Loading…</p>
       ) : logs.length === 0 ? (
-        <p className="text-sm text-slate-400">Is din ki koi edit history nahi. (History aaj ke baad wale edits ki banti hai.)</p>
+        <p className="text-sm text-slate-400">No edit history for this day. (History is kept for edits from today on.)</p>
       ) : logs.map((log) => {
         const before = Array.isArray(log.before) ? log.before : [];
         const after = Array.isArray(log.after) ? log.after : [];
@@ -1782,7 +1782,7 @@ function AttendanceHistory({ target, logs, loading }) {
         return (
           <div key={log.id} className="border border-slate-200 rounded-md p-3">
             <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="font-semibold text-slate-800">{log.editedBy || 'Naam save nahi'}</span>
+              <span className="font-semibold text-slate-800">{log.editedBy || 'No name saved'}</span>
               <span className="text-slate-400">·</span>
               <span className="text-slate-500">{log.editedAtText}</span>
               <span className="ml-auto text-xs rounded px-2 py-0.5 bg-slate-100 text-slate-600">{ACTION_LABEL[log.action] || log.action}</span>
@@ -1802,7 +1802,7 @@ function AttendanceHistory({ target, logs, loading }) {
               </table>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2 mt-2 text-xs">
-                {[['Pehle', before], ['Baad mein', after]].map(([title, rows]) => (
+                {[['Before', before], ['After', after]].map(([title, rows]) => (
                   <div key={title}>
                     <div className="font-semibold text-slate-600 mb-1">{title}</div>
                     {rows.length === 0 ? <div className="text-slate-400">—</div> : rows.map((r, i) => (

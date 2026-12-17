@@ -68,7 +68,7 @@ export default function PtclReport({ lines, onBack }) {
         <td>${r.line.location || ''}</td>
         <td>${fmtDate(r.bill.fromDate)} – ${fmtDate(r.bill.toDate)}</td>
         <td>${fmtNum(r.bill.amount)}</td>
-      </tr>`).join('') || `<tr><td colspan="4" style="text-align:center;">Is range mein koi bill nahi hai</td></tr>`;
+      </tr>`).join('') || `<tr><td colspan="4" style="text-align:center;">No bills in this range</td></tr>`;
     win.document.write(`<!DOCTYPE html><html><head><title>${title}</title><style>${PRINT_CSS}</style></head><body>
       <h2>${title}</h2><h3>For the period ${fmtDateLabel(from)} to ${fmtDateLabel(to)}</h3>
       <table>
@@ -131,7 +131,7 @@ export default function PtclReport({ lines, onBack }) {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {rows.length === 0 ? (
-                <tr><td colSpan={4} className="text-center py-10 text-slate-400 text-sm">{loading ? 'Loading...' : 'Is range mein koi bill nahi hai'}</td></tr>
+                <tr><td colSpan={4} className="text-center py-10 text-slate-400 text-sm">{loading ? 'Loading...' : 'No bills in this range'}</td></tr>
               ) : rows.map((r) => (
                 <tr key={r.bill.id} className="hover:bg-slate-50">
                   <td className="px-4 py-3 font-medium text-slate-700">{r.line.meterNo}</td>

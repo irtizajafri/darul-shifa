@@ -100,8 +100,8 @@ export default function ListAttachments() {
       if (!res.ok) throw new Error(json?.message || 'Failed');
       setSalaryLock(json.data);
       toast.success(active
-        ? `Salary lock override ON — ${json.data.monthName} ${json.data.year} ab turant available hai`
-        : 'Salary lock override OFF — backlog wapas check hoga');
+        ? `Salary lock override ON — ${json.data.monthName} ${json.data.year} is available now`
+        : 'Salary lock override OFF — the backlog is checked again');
     } catch (e) {
       toast.error(e.message || 'Failed to update salary lock');
     } finally {
@@ -274,7 +274,7 @@ export default function ListAttachments() {
       else if (source === 'suppliers') setSupplierModal({ ...modal, allSuppliers: [...all, ...extras] });
       else setDoctorModal({ ...modal, allDoctors: [...all, ...extras] });
     } catch {
-      toast.error('List load nahi hui');
+      toast.error('Could not load the list');
     }
   };
 
@@ -494,10 +494,10 @@ export default function ListAttachments() {
       return null;
     }
     if (head.sourceType === 'advance-loan') {
-      return <p className="list-attach__empty">Koi payee list nahi — sirf ek Account link chahiye. "Link to Account" se Sub Account attach karein; jab Employee Management mein Advance/Loan banega, uska voucher isi account pe post hoga.</p>;
+      return <p className="list-attach__empty">No payee list — only an Account link is needed. Attach a Sub Account with "Link to Account"; when an Advance/Loan is made in Employee Management, its voucher posts to this account.</p>;
     }
     if (head.sourceType === 'slip-admission-refund') {
-      return <p className="list-attach__empty">Koi payee list nahi — sirf ek Account link chahiye. "Link to Account" se Sub Account attach karein; jab Clinic mein Slip Refund ya Admission Refund process hoga, uska voucher isi account pe post hoga (is book — {entityType === 'corporate' ? 'Corporate' : 'Cash GL'} — ki slips/admissions ke liye).</p>;
+      return <p className="list-attach__empty">No payee list — only an Account link is needed. Attach a Sub Account with "Link to Account"; when a Slip Refund or Admission Refund is processed in Clinic, its voucher posts to this account (this book — {entityType === 'corporate' ? 'Corporate' : 'Cash GL'} — for its slips/admissions).</p>;
     }
     if (head.sourceType === 'doctor') {
       if (linkedDoctors.length === 0) return <p className="list-attach__empty">No doctors found in Clinic module</p>;
@@ -533,7 +533,7 @@ export default function ListAttachments() {
           {!payees ? (
             <p className="list-attach__empty">Loading…</p>
           ) : payees.length === 0 ? (
-            <p className="list-attach__empty">Is category ke koi active doctor nahi mile (Clinic → Doctors me Staff Category assign karein)</p>
+            <p className="list-attach__empty">No active doctors in this category (assign the Staff Category in Clinic → Doctors)</p>
           ) : payees.map((d) => (
             <div key={d.id} className="list-attach__entry-row">
               <span>{d.code ? `${d.code} — ` : ''}{d.name} <em style={{ opacity: 0.6 }}>({d.categoryName})</em></span>
@@ -570,7 +570,7 @@ export default function ListAttachments() {
           {isEntryOpen && utilKey && (
             <div className="list-attach__meter-list">
               {meters.length === 0 ? (
-                <p className="list-attach__empty">Utilities Bill module mein is category ka koi meter nahi mila</p>
+                <p className="list-attach__empty">No meter of this category in the Utilities Bill module</p>
               ) : meters.map((m) => (
                 <div key={m.meterId} className="list-attach__meter-row">
                   <span className="list-attach__meter-no">{m.meterNo}</span>
@@ -582,7 +582,7 @@ export default function ListAttachments() {
                       Actual posted: {new Date(m.lastBill.postedAt).toLocaleDateString('en-PK', { dateStyle: 'medium' })}
                     </span>
                   ) : (
-                    <span className="list-attach__no-link">Koi actual bill post nahi hua</span>
+                    <span className="list-attach__no-link">No actual bill posted</span>
                   )}
                 </div>
               ))}
@@ -637,14 +637,14 @@ export default function ListAttachments() {
               key={la.id}
               className={`list-attach__linked-tag${editable ? ' is-editable' : ''}`}
               onDoubleClick={editable ? () => openLinkList(head, la) : undefined}
-              title={editable ? 'Double-click: list edit karein — naya naam tick karein, purana hatayein' : undefined}
+              title={editable ? 'Double-click: edit the list — tick a new name, remove an old one' : undefined}
             >
               <CheckCircle2 size={11} style={{ color: '#22c55e', flexShrink: 0 }} />
               <span>{la.subAccount.code} — {la.subAccount.name}</span>
               {editable && (
                 <button
                   className="list-attach__tag-edit"
-                  title="List edit karein"
+                  title="Edit the list"
                   aria-label={`Edit list for ${la.subAccount.name}`}
                   onClick={() => openLinkList(head, la)}
                   onDoubleClick={(e) => e.stopPropagation()}
@@ -729,7 +729,7 @@ export default function ListAttachments() {
         })),
         ...toRemove.map((id) => fetch(`${API}/payee-head-linked-custom-heads/${customHeadLinkModal.headId}/${id}`, { method: 'DELETE' })),
       ]);
-      if (results.some((r) => !r.ok)) throw new Error('Kuch links save nahi ho paye — dobara try karein');
+      if (results.some((r) => !r.ok)) throw new Error('Some links could not be saved — try again');
       await fetchPayeeHeads(entityType);
       toast.success('Custom Heads linked');
       setCustomHeadLinkModal(null);
@@ -974,9 +974,9 @@ export default function ListAttachments() {
             {salaryLock.overrideActive ? (
               <span>Override ON — checking <strong>{salaryLock.monthName} {salaryLock.year}</strong> only (backlog ignored for now)</span>
             ) : salaryLock.locked ? (
-              <span>🔒 Locked — abhi tak sab employees ka <strong>{salaryLock.monthName} {salaryLock.year}</strong> paid nahi hua, September/agla month available nahi hoga jab tak yeh complete na ho</span>
+              <span>🔒 Locked — not every employee's <strong>{salaryLock.monthName} {salaryLock.year}</strong> is paid yet; the next month is not available until it is complete</span>
             ) : (
-              <span>✅ Sab caught up — abhi <strong>{salaryLock.monthName} {salaryLock.year}</strong> check ho raha hai</span>
+              <span>✅ All caught up — <strong>{salaryLock.monthName} {salaryLock.year}</strong> is being checked</span>
             )}
           </div>
           <button
@@ -1069,7 +1069,7 @@ export default function ListAttachments() {
             <div className="acc-param-page__field">
               <label>Staff Categories (payee doctors will be pulled from these)</label>
               {staffCategories.length === 0 ? (
-                <p className="list-attach__empty">Clinic → Parameters → Staff Category mein pehle category banayein</p>
+                <p className="list-attach__empty">First create a category in Clinic → Parameters → Staff Category</p>
               ) : (
                 <div className="list-attach__surgery-cats">
                   {staffCategories.map((c) => (
@@ -1146,7 +1146,7 @@ export default function ListAttachments() {
                       setSupplierModal((m) => ({ ...m, checked: next }));
                     }}
                   />
-                  <span className="list-attach__supplier-modal__name">{s.name}{s.code ? <span style={{ color: '#94a3b8', marginLeft: 6 }}>({s.code})</span> : null}{s.missing ? <span className="list-attach__missing">ab supplier list me nahi</span> : null}</span>
+                  <span className="list-attach__supplier-modal__name">{s.name}{s.code ? <span style={{ color: '#94a3b8', marginLeft: 6 }}>({s.code})</span> : null}{s.missing ? <span className="list-attach__missing">no longer in the supplier list</span> : null}</span>
                 </label>
               ))}
             </div>
@@ -1209,7 +1209,7 @@ export default function ListAttachments() {
                       }}
                     />
                     <span className="list-attach__supplier-modal__name">
-                      {fullName}{emp.empCode ? <span style={{ color: '#94a3b8', marginLeft: 6 }}>({emp.empCode})</span> : null}{emp.missing ? <span className="list-attach__missing">ab HR list me nahi</span> : null}
+                      {fullName}{emp.empCode ? <span style={{ color: '#94a3b8', marginLeft: 6 }}>({emp.empCode})</span> : null}{emp.missing ? <span className="list-attach__missing">no longer in the HR list</span> : null}
                     </span>
                   </label>
                 );
@@ -1267,7 +1267,7 @@ export default function ListAttachments() {
                       setDoctorModal((m) => ({ ...m, checked: next }));
                     }}
                   />
-                  <span className="list-attach__supplier-modal__name">{d.code ? `${d.code} — ` : ''}{d.name}{d.missing ? <span className="list-attach__missing">ab doctor list me nahi</span> : null}</span>
+                  <span className="list-attach__supplier-modal__name">{d.code ? `${d.code} — ` : ''}{d.name}{d.missing ? <span className="list-attach__missing">no longer in the doctor list</span> : null}</span>
                 </label>
               ))}
             </div>

@@ -73,7 +73,7 @@ export default function FuelTransferModal({ tanks, generators, defaultTankId, de
     if (!generatorId) return toast.error('Select a generator');
     const qty = Number(quantity);
     if (!qty || qty <= 0) return toast.error('Enter a valid quantity');
-    if (tank && qty > tank.balance) return toast.error(`Tank mein sirf ${fmtNum(tank.balance)} L available hai`);
+    if (tank && qty > tank.balance) return toast.error(`The tank has only ${fmtNum(tank.balance)} L available`);
 
     setPhase('transferring');
     // Minimum visible duration so the animation isn't a flash even on a fast response.

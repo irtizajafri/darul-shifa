@@ -90,13 +90,13 @@ export function useInactivityLogout() {
       if (idle >= TIMEOUT_MS) {
         hideWarning();
         logout();
-        toast('Kaafi der se koi kaam nahi hua — hifazat ke liye logout ho gaya. Dobara login karein.', { icon: '🔒', duration: 10000 });
+        toast('No activity for a long time — you were logged out for safety. Please log in again.', { icon: '🔒', duration: 10000 });
         return;
       }
       if (idle >= TIMEOUT_MS - WARN_BEFORE_MS) {
         if (!warnedRef.current) {
           warnedRef.current = true;
-          toast('2 minute baad khud logout ho jayega — koi bhi key dabayein ya mouse hilayein', { id: WARN_TOAST_ID, icon: '⏳', duration: Infinity });
+          toast('You will be logged out in 2 minutes — press any key or move the mouse', { id: WARN_TOAST_ID, icon: '⏳', duration: Infinity });
         }
       } else {
         hideWarning(); // work in another tab moved the time on

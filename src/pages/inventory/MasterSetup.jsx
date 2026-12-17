@@ -67,7 +67,7 @@ function parseItemsExcel(file) {
           if (mapped && !(mapped in colIndex)) colIndex[mapped] = idx;
         });
 
-        if (!('name' in colIndex)) return reject(new Error('"Item" column nahi mili — header row check karein'));
+        if (!('name' in colIndex)) return reject(new Error('"Item" column not found — check the header row'));
 
         const results = [];
         for (let r = 1; r < rawRows.length; r++) {
@@ -679,13 +679,13 @@ export default function MasterSetup() {
     try {
       const names = await parseLocationsExcel(file);
       if (!names.length) {
-        toast.error('Excel mein koi location naam nahi mila — "Locations" column check karein');
+        toast.error('No location names in the Excel file — check the "Locations" column');
         return;
       }
       const preview = await previewLocationImport(names);
       setImportPreview(preview);
     } catch (err) {
-      toast.error(err.message || 'Excel parse nahi hui');
+      toast.error(err.message || 'Could not read the Excel file');
     } finally {
       setImportParsing(false);
     }
@@ -695,11 +695,11 @@ export default function MasterSetup() {
     setImporting(true);
     try {
       const result = await confirmLocationImport(importPreview.toCreate);
-      toast.success(`${result.created} location(s) import ho gaye`);
+      toast.success(`${result.created} location(s) imported`);
       closeImportModal();
       await loadByTab('Locations', query);
     } catch (err) {
-      toast.error(err.message || 'Import save nahi hui');
+      toast.error(err.message || 'Could not save the import');
     } finally {
       setImporting(false);
     }
@@ -728,14 +728,14 @@ export default function MasterSetup() {
     try {
       const rows = await parseItemsExcel(file);
       if (!rows.length) {
-        toast.error('Excel mein koi row nahi mili — file check karein');
+        toast.error('No rows in the Excel file — check the file');
         return;
       }
       setItemsImportParsedRows(rows);
       const preview = await previewBulkItems(rows);
       setItemsImportPreview(preview);
     } catch (err) {
-      toast.error(err.message || 'Excel parse nahi hui');
+      toast.error(err.message || 'Could not read the Excel file');
     } finally {
       setItemsImportParsing(false);
     }
@@ -746,10 +746,10 @@ export default function MasterSetup() {
     try {
       const result = await bulkImportItems(itemsImportParsedRows);
       setItemsImportResult(result);
-      toast.success(`${result.created} item(s) import ho gaye`);
+      toast.success(`${result.created} item(s) imported`);
       await Promise.all([loadByTab('Items', query), fetchMastersOptions()]);
     } catch (err) {
-      toast.error(err.message || 'Import save nahi hui');
+      toast.error(err.message || 'Could not save the import');
     } finally {
       setItemsImporting(false);
     }
@@ -1295,7 +1295,7 @@ export default function MasterSetup() {
                         />
                         {editingRow && (
                           <span className="text-xs text-slate-500">
-                            Increase karne se nayi units add ho jayengi; kam karne se sirf woh units hatengi jo abhi tak issue/shift nahi hui.
+                            Increasing adds new units; decreasing removes only units not yet issued/shifted.
                           </span>
                         )}
                       </div>
@@ -1439,7 +1439,7 @@ export default function MasterSetup() {
             <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 shrink-0">
               <div>
                 <h3 className="text-base font-semibold text-slate-900">Bulk Upload Items (Excel)</h3>
-                <p className="text-xs text-slate-400 mt-0.5">Fixed/current asset items — apni Excel file select karein</p>
+                <p className="text-xs text-slate-400 mt-0.5">Fixed/current asset items — select your Excel file</p>
               </div>
               <button type="button" onClick={closeItemsImportModal} aria-label="Close" title="Close" className="text-slate-500 hover:text-slate-800">
                 <X className="w-5 h-5" />
@@ -1470,7 +1470,7 @@ export default function MasterSetup() {
               {itemsImportParsing && (
                 <div className="flex items-center gap-2 text-sm text-slate-500">
                   <div className="w-4 h-4 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
-                  Preview load ho raha hai...
+                  Loading preview...
                 </div>
               )}
 
@@ -1480,15 +1480,15 @@ export default function MasterSetup() {
                   {/* Stats cards */}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     <div className="rounded-lg bg-blue-50 border border-blue-100 px-3 py-2 text-center">
-                      <p className="text-xs text-blue-600">File mein rows</p>
+                      <p className="text-xs text-blue-600">Rows in the file</p>
                       <p className="text-lg font-bold text-blue-800">{itemsImportPreview.totalInFile}</p>
                     </div>
                     <div className="rounded-lg bg-green-50 border border-green-100 px-3 py-2 text-center">
-                      <p className="text-xs text-green-600">Naye items</p>
+                      <p className="text-xs text-green-600">New items</p>
                       <p className="text-lg font-bold text-green-800">{itemsImportPreview.toCreate}</p>
                     </div>
                     <div className="rounded-lg bg-amber-50 border border-amber-100 px-3 py-2 text-center">
-                      <p className="text-xs text-amber-600">Pehle se hai (skip)</p>
+                      <p className="text-xs text-amber-600">Already there (skip)</p>
                       <p className="text-lg font-bold text-amber-700">{itemsImportPreview.alreadyExists}</p>
                     </div>
                     <div className="rounded-lg bg-red-50 border border-red-100 px-3 py-2 text-center">
@@ -1500,7 +1500,7 @@ export default function MasterSetup() {
                   {/* New categories/subcategories info */}
                   {(itemsImportPreview.newCategories?.length > 0 || itemsImportPreview.newSubcategories?.length > 0) && (
                     <div className="rounded-lg bg-violet-50 border border-violet-200 px-4 py-3 space-y-1.5">
-                      <p className="text-xs font-semibold text-violet-700">Auto-create hoga (pehle se DB mein nahi):</p>
+                      <p className="text-xs font-semibold text-violet-700">Will be auto-created (not in the database yet):</p>
                       {itemsImportPreview.newCategories?.length > 0 && (
                         <p className="text-xs text-violet-600">
                           <span className="font-medium">Categories ({itemsImportPreview.newCategories.length}):</span>{' '}
@@ -1519,7 +1519,7 @@ export default function MasterSetup() {
                   {/* Invalid rows */}
                   {itemsImportPreview.invalidRows?.length > 0 && (
                     <div className="rounded-lg bg-red-50 border border-red-200 px-4 py-3">
-                      <p className="text-xs font-semibold text-red-700 mb-1">Invalid rows (skip honge):</p>
+                      <p className="text-xs font-semibold text-red-700 mb-1">Invalid rows (will be skipped):</p>
                       <ul className="space-y-0.5 max-h-24 overflow-y-auto">
                         {itemsImportPreview.invalidRows.map((e) => (
                           <li key={e.row} className="text-xs text-red-600">Row {e.row}: {e.reason}</li>
@@ -1561,7 +1561,7 @@ export default function MasterSetup() {
                         </table>
                       </div>
                       {itemsImportPreview.toCreate > 10 && (
-                        <p className="text-xs text-slate-400 mt-1">...aur {itemsImportPreview.toCreate - 10} items</p>
+                        <p className="text-xs text-slate-400 mt-1">...and {itemsImportPreview.toCreate - 10} items</p>
                       )}
                     </div>
                   )}
@@ -1573,7 +1573,7 @@ export default function MasterSetup() {
                 <div className="space-y-3">
                   <div className="grid grid-cols-3 gap-3">
                     <div className="rounded-lg bg-green-50 border border-green-200 px-3 py-3 text-center">
-                      <p className="text-xs text-green-600">✅ Create ho gaye</p>
+                      <p className="text-xs text-green-600">✅ Created</p>
                       <p className="text-2xl font-bold text-green-800">{itemsImportResult.created}</p>
                     </div>
                     <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-3 text-center">
@@ -1630,7 +1630,7 @@ export default function MasterSetup() {
 
             <div className="p-5 space-y-4 overflow-y-auto flex-1">
               <p className="text-sm text-slate-500">
-                "S.No" aur "Locations" column wali Excel (.xls/.xlsx) select karein — jitne naye naam honge wahi add honge, jo pehle se maujood hain wo skip ho jayenge.
+                Select an Excel (.xls/.xlsx) with "S.No" and "Locations" columns — only new names are added; existing ones are skipped.
               </p>
 
               <input
@@ -1641,17 +1641,17 @@ export default function MasterSetup() {
                 className="block w-full text-sm text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-md file:border-0 file:text-sm file:font-medium file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
               />
 
-              {importParsing && <p className="text-sm text-slate-500">Excel parse ho rahi hai...</p>}
+              {importParsing && <p className="text-sm text-slate-500">Reading the Excel file...</p>}
 
               {importPreview && (
                 <div className="space-y-3">
                   <div className="grid grid-cols-2 gap-3">
                     <div className="rounded-lg bg-green-50 border border-green-100 px-3 py-2">
-                      <p className="text-xs text-green-700">Naye Locations</p>
+                      <p className="text-xs text-green-700">New Locations</p>
                       <p className="text-lg font-semibold text-green-800">{importPreview.toCreate.length}</p>
                     </div>
                     <div className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2">
-                      <p className="text-xs text-slate-500">Pehle se maujood (skip)</p>
+                      <p className="text-xs text-slate-500">Already exists (skip)</p>
                       <p className="text-lg font-semibold text-slate-700">{importPreview.alreadyExists.length}</p>
                     </div>
                   </div>

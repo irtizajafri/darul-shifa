@@ -36,7 +36,7 @@ function copyByTextarea(text) {
   ta.select();
   const ok = document.execCommand('copy');
   ta.remove();
-  if (!ok) throw new Error('Copy nahi hua');
+  if (!ok) throw new Error('Could not copy');
 }
 async function copyText(text) {
   if (navigator.clipboard && window.isSecureContext) {
@@ -95,8 +95,8 @@ export default function BankStatementPdfs() {
     if (existing) {
       const ok = await confirmDialog({
         title: `${MONTHS[month - 1]} ${year} ki PDF badlein?`,
-        message: `"${existing.fileName}" pehle se hai. Nayi PDF chunein to purani ki jagah le legi.`,
-        confirmLabel: 'Nayi PDF chunein',
+        message: `"${existing.fileName}" is already there. A new PDF you choose will replace it.`,
+        confirmLabel: 'Choose a new PDF',
       });
       if (!ok) return;
     }
@@ -109,8 +109,8 @@ export default function BankStatementPdfs() {
     e.target.value = '';
     const month = pendingMonth.current;
     if (!file || !month || !activeBankId) return;
-    if (file.type && file.type !== 'application/pdf') { toast.error('Sirf PDF file chunein'); return; }
-    if (file.size > 25 * 1024 * 1024) { toast.error('PDF 25 MB se bari nahi ho sakti'); return; }
+    if (file.type && file.type !== 'application/pdf') { toast.error('Choose a PDF file only'); return; }
+    if (file.size > 25 * 1024 * 1024) { toast.error('The PDF cannot be larger than 25 MB'); return; }
     const fd = new FormData();
     fd.append('year', String(year));
     fd.append('month', String(month));
@@ -119,8 +119,8 @@ export default function BankStatementPdfs() {
     try {
       const res = await fetch(`${API}/statement-pdfs?bankAccountId=${activeBankId}`, { method: 'POST', body: fd });
       const j = await res.json().catch(() => ({}));
-      if (!res.ok || j?.ok === false) throw new Error(j?.message || 'PDF upload nahi hui');
-      toast.success(`${MONTHS[month - 1]} ${year} ki PDF save ho gayi`);
+      if (!res.ok || j?.ok === false) throw new Error(j?.message || 'Could not upload the PDF');
+      toast.success(`PDF for ${MONTHS[month - 1]} ${year} saved`);
       setTick((t) => t + 1);
     } catch (err) {
       toast.error(err.message);
@@ -131,8 +131,8 @@ export default function BankStatementPdfs() {
 
   const copyPassword = (password) => {
     copyText(password)
-      .then(() => toast.success('Password copy ho gaya — PDF ke password khane me paste karein (Ctrl+V), phir Submit'))
-      .catch(() => toast.error('Password copy nahi hua'));
+      .then(() => toast.success('Password copied — paste it into the PDF password box (Ctrl+V), then Submit'))
+      .catch(() => toast.error('Could not copy the password'));
   };
 
   const savePassword = async () => {
@@ -145,8 +145,8 @@ export default function BankStatementPdfs() {
         body: JSON.stringify({ password: pwEdit.value }),
       });
       const j = await res.json().catch(() => ({}));
-      if (!res.ok || j?.ok === false) throw new Error(j?.message || 'Password save nahi hua');
-      toast.success(j.message || 'Password save ho gaya');
+      if (!res.ok || j?.ok === false) throw new Error(j?.message || 'Could not save the password');
+      toast.success(j.message || 'Password saved');
       setPwEdit(null);
       setTick((t) => t + 1);
     } catch (err) {
@@ -160,7 +160,7 @@ export default function BankStatementPdfs() {
       const res = await fetch(`${API}/statement-pdfs/${row.id}/file`);
       if (!res.ok) {
         const j = await res.json().catch(() => ({}));
-        throw new Error(j?.message || 'PDF nahi khuli');
+        throw new Error(j?.message || 'Could not open the PDF');
       }
       const blob = await res.blob();
       const url = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
@@ -252,7 +252,7 @@ export default function BankStatementPdfs() {
                       <button type="button" className="brc__btn brc__btn--primary" onClick={() => view(row)}><Eye size={14} /> View</button>
                     )}
                     {row?.password && (
-                      <button type="button" className="brc__btn" onClick={() => copyPassword(row.password)} title="PDF ka password copy karein"><Copy size={14} /> Copy password</button>
+                      <button type="button" className="brc__btn" onClick={() => copyPassword(row.password)} title="Copy the PDF password"><Copy size={14} /> Copy password</button>
                     )}
                     {row?.isLocked && pwEdit?.id !== row.id && (
                       <button type="button" className="brc__btn brc__btn--sm" onClick={() => setPwEdit({ id: row.id, value: row.password || '', saving: false })}>

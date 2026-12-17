@@ -9,7 +9,7 @@
 </style>
 </head>
 <body>
-<div id="relay-msg">Print tayyar ho raha hai…</div>
+<div id="relay-msg">Preparing the print…</div>
 <script>
 // Print relay (see src/utils/printRelay.js). The app opens this page with
 // `noopener`, so it lives in its own browsing-context group — its print
@@ -53,7 +53,7 @@
     say('ready');
     if (tries > 100) { // ~30s with no data — the app tab was closed or reloaded
       clearInterval(ping);
-      document.getElementById('relay-msg').textContent = 'Print ka data nahi mila — yeh window band karke dobara Print karein.';
+      document.getElementById('relay-msg').textContent = 'Print data not found — close this window and Print again.';
     }
   }, 300);
 })();

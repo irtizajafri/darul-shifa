@@ -94,7 +94,7 @@ function run(cmd, args, extraEnv = null, timeoutMs = 90000) {
       // Never the command line in the message — it carries the counter's print password.
       if (err) {
         const said = String(stderr || stdout || '').trim().split('\n').pop();
-        const e = fail(502, said || (err.killed ? 'Printer ne waqt pe jawab nahi diya' : 'Print nahi hua'));
+        const e = fail(502, said || (err.killed ? 'The printer did not answer in time' : 'Not printed'));
         // print-image.ps1: 2 = failed before anything was sent (safe to try again).
         e.exitCode = typeof err.code === 'number' ? err.code : null;
         return reject(e);
@@ -162,13 +162,13 @@ async function getConfig(ip) {
 // docs: [{ html, target: 'thermal' | 'normal' }] — printed in order.
 async function printDocs(ip, docs) {
   const list = Array.isArray(docs) ? docs : [];
-  if (!list.length || list.length > 4) throw fail(400, 'Print ke liye slip nahi mili');
+  if (!list.length || list.length > 4) throw fail(400, 'No slip to print');
   const d = await deviceOf(ip);
   const jobs = list.map((doc) => {
     const target = doc?.target === 'thermal' ? 'thermal' : doc?.target === 'normal' ? 'normal' : null;
-    if (!target || typeof doc.html !== 'string' || !doc.html.trim()) throw fail(400, 'Print ki slip sahi nahi');
+    if (!target || typeof doc.html !== 'string' || !doc.html.trim()) throw fail(400, 'The print slip is not valid');
     const printer = target === 'thermal' ? d?.thermalPrinter : d?.normalPrinter;
-    if (!printer) throw fail(409, `Is PC ka ${TARGETS[target]} printer set nahi — Super Admin Connected PCs me set kare`);
+    if (!printer) throw fail(409, `This PC has no ${TARGETS[target]} printer set — the Super Admin must set it in Connected PCs`);
     return { html: doc.html, target, printer };
   });
   // The counter's print user (counter-printers script), for printers on that PC:
@@ -217,13 +217,13 @@ async function listServerPrinters() {
 const clean = (v, max = 200) => String(v ?? '').replace(/[\r\n|]+/g, ' ').trim().slice(0, max);
 
 async function registerCounter(ip, body = {}) {
-  if (!ip) throw fail(400, 'PC ka IP nahi mila');
+  if (!ip) throw fail(400, 'PC IP not found');
   const thermalShare = clean(body.thermalShare, 80);
   const normalShare = clean(body.normalShare, 80);
-  if (!thermalShare && !normalShare) throw fail(400, 'Koi printer share nahi hua');
+  if (!thermalShare && !normalShare) throw fail(400, 'No printer is shared');
   const user = clean(body.user, 40);
   const password = String(body.password ?? '');
-  if (!user || !password) throw fail(400, 'Print user ka naam / password nahi aaya');
+  if (!user || !password) throw fail(400, 'The print user name / password was not given');
   const names = [thermalShare && `Thermal: ${clean(body.thermalName)}`, normalShare && `Normal: ${clean(body.normalName)}`].filter(Boolean).join(' · ');
   // Only the printers this run shared; one left out (0) keeps what is set.
   const data = {
@@ -259,9 +259,9 @@ async function setupList() {
 
 async function setupReport(id, { status, note, thermalPrinter, normalPrinter } = {}) {
   const st = ['ready', 'failed'].includes(status) ? status : null;
-  if (!st) throw fail(400, 'Status ready / failed hona chahiye');
+  if (!st) throw fail(400, 'Status must be ready / failed');
   const row = await prisma.hmsDevice.findUnique({ where: { id: Number(id) || 0 } });
-  if (!row) throw fail(404, 'PC nahi mila');
+  if (!row) throw fail(404, 'PC not found');
   // The names Windows gave the connections (\\ip\<printer name>) — what printing uses.
   const names = {};
   if (clean(thermalPrinter)) names.thermalPrinter = clean(thermalPrinter);

@@ -83,7 +83,7 @@ export default function LabTests() {
     if (!ok) return;
     try {
       await labApi(`/tests/${t.id}`, { method: 'DELETE' });
-      toast.success('Test hata diya');
+      toast.success('Test removed');
       if (editing?.id === t.id) reset();
       load();
     } catch (e) {

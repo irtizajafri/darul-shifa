@@ -49,7 +49,7 @@ const PKT_YM = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year
 async function salaryStatus(month, year) {
   const m = pad2(month);
   const y = String(year || '');
-  if (!/^(0[1-9]|1[0-2])$/.test(m) || !/^\d{4}$/.test(y)) throw Object.assign(new Error('Month aur Year sahi chunein'), { status: 400 });
+  if (!/^(0[1-9]|1[0-2])$/.test(m) || !/^\d{4}$/.test(y)) throw Object.assign(new Error('Choose a valid Month and Year'), { status: 400 });
   if (`${y}-${m}` > PKT_YM.format(new Date()).slice(0, 7)) return { month: m, year: y, future: true, rows: [] };
 
   const [paidRows, drafts, payslips] = await Promise.all([

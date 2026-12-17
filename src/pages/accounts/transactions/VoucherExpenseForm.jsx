@@ -700,7 +700,7 @@ function VoucherExpenseFormInner() {
             body: JSON.stringify({ entityType, mode, bankId: selectedBankId ? Number(selectedBankId) : null, voucherDate: date, entries: built }),
           });
           const json = await res.json();
-          if (!res.ok || json?.ok === false) throw new Error(json?.message || 'Voucher nahi bana');
+          if (!res.ok || json?.ok === false) throw new Error(json?.message || 'Could not make the voucher');
           voucher = { id: json.data.id, voucherNo: json.data.voucherNo, createdAt: json.data.createdAt };
           setOpenVoucher(voucher);
           const ids = [...(json.data.entries || [])].sort((a, b) => a.id - b.id).map((e) => e.id);
@@ -715,7 +715,7 @@ function VoucherExpenseFormInner() {
             const json = await res.json();
             if (!res.ok || json?.ok === false) {
               if (saved.length) setEntries((es) => [...es, ...saved]);
-              throw new Error(json?.message || 'Line add nahi hui');
+              throw new Error(json?.message || 'Could not add the line');
             }
             const newId = (json.data.entries || []).reduce((mx, e) => (e.id > mx ? e.id : mx), 0);
             saved.push({ ...b, _entryId: newId });
@@ -727,10 +727,10 @@ function VoucherExpenseFormInner() {
       setCheckedQueue({});
       setQueueModalOpen(false);
       toast.success(isEditMode
-        ? `${built.length} ${built.length === 1 ? 'entry' : 'entries'} add ho gayi${built.length === 1 ? '' : 'n'}`
-        : `${built.length} GRN voucher mein confirm ho gaye`);
+        ? `${built.length} ${built.length === 1 ? 'entry' : 'entries'} added`
+        : `${built.length} GRN(s) confirmed in the voucher`);
     } catch (err) {
-      toast.error(err?.message || 'Kuch entries add nahi ho payin — dobara try karein');
+      toast.error(err?.message || 'Some entries could not be added — try again');
     } finally {
       setAddingSelectedQueue(false);
     }
@@ -800,19 +800,19 @@ function VoucherExpenseFormInner() {
     // Lines not saved yet (an edit in progress) would be lost.
     if (isEditMode || (entries.length && !openVoucher)) {
       const ok = await confirmDialog({
-        title: `Voucher ${row.voucherNo} kholein?`,
-        message: 'Is form ki jo tabdeeli abhi save nahi hui woh chali jayegi.',
-        confirmLabel: 'Haan, kholein',
+        title: `Open voucher ${row.voucherNo}?`,
+        message: 'Unsaved changes on this form will be lost.',
+        confirmLabel: 'Yes, open',
       });
       if (!ok) return false;
     }
     try {
       const full = await fetchExpenseVoucher(entityType, row);
-      if (!full) { toast.error(`Voucher ${row.voucherNo} nahi mila`); return false; }
+      if (!full) { toast.error(`Voucher ${row.voucherNo} not found`); return false; }
       navigate(`/accounts/${entityType}/transactions/voucher-expense/form`, { state: { mode: full.mode, bankId: full.bankId, editVoucher: full } });
       return true;
     } catch {
-      toast.error('Voucher khul nahi saka — dobara try karein');
+      toast.error('Could not open the voucher — try again');
       return false;
     }
   };
@@ -836,11 +836,11 @@ function VoucherExpenseFormInner() {
         setEntries((es) => es.map((e, i) => ({ ...e, chequeNo: String(start + i).padStart(2, '0') })));
         setCashSerial(start + entries.length);
       } catch {
-        toast.error('Cash serial load nahi hua — dobara try karein');
+        toast.error('Could not load the cash serial — try again');
       }
     } else if (wasCash) {
       setEntries((es) => es.map((e) => ({ ...e, chequeNo: '' })));
-      toast(`Bank Account chunein, aur har line edit kar ke ${next === 'cheque' ? 'Cheque #' : 'Reference #'} likhein`, { icon: 'ℹ️' });
+      toast(`Choose the Bank Account, and edit each line to enter the ${next === 'cheque' ? 'Cheque #' : 'Reference #'}`, { icon: 'ℹ️' });
     }
   };
 
@@ -987,7 +987,7 @@ function VoucherExpenseFormInner() {
   const handleAdmissionSelect = (row) => {
     const panel = row.patientCategory === 'panel';
     if (selectedAdmissions.some((a) => a.panel !== panel)) {
-      toast.error('Cash aur Panel files ek hi payment mein nahi aa sakti — alag alag payment karein');
+      toast.error('Cash and Panel files cannot be in one payment — make separate payments');
       return;
     }
     setSelectedAdmissions((prev) =>
@@ -1282,8 +1282,8 @@ function VoucherExpenseFormInner() {
   };
   const admRangeError = () => {
     const f = pfAdmFrom.trim(), t = pfAdmTo.trim();
-    if ((f && !/^\d+$/.test(f)) || (t && !/^\d+$/.test(t))) return 'Admission # mein sirf number likhein';
-    if (f && t && Number(f) > Number(t)) return 'Admission From, Admission To se chhota hona chahiye';
+    if ((f && !/^\d+$/.test(f)) || (t && !/^\d+$/.test(t))) return 'Enter numbers only in Admission #';
+    if (f && t && Number(f) > Number(t)) return 'Admission From must be lower than Admission To';
     return '';
   };
 
@@ -1296,7 +1296,7 @@ function VoucherExpenseFormInner() {
     try {
       const r = await fetch(`${API}/linked/pending-consultant-fees?${pendingFeesQuery(payee.id)}`);
       const j = await r.json();
-      if (!r.ok) toast.error(j?.message || 'Pending fees load nahi hui');
+      if (!r.ok) toast.error(j?.message || 'Could not load the pending fees');
       setPendingFeesModal((prev) => ({ ...prev, fees: feesByAdmissionNo(j?.data) }));
     } catch {
       setPendingFeesModal((prev) => ({ ...prev, fees: [] }));
@@ -1313,7 +1313,7 @@ function VoucherExpenseFormInner() {
     try {
       const r = await fetch(`${API}/linked/pending-consultant-fees?${pendingFeesQuery(pendingFeesModal.doctorId)}`);
       const j = await r.json();
-      if (!r.ok) { toast.error(j?.message || 'Pending fees load nahi hui'); return; }
+      if (!r.ok) { toast.error(j?.message || 'Could not load the pending fees'); return; }
       setPendingFeesModal((prev) => ({ ...prev, fees: feesByAdmissionNo(j?.data) }));
       setCheckedFees({});
     } catch {
@@ -1368,8 +1368,8 @@ function VoucherExpenseFormInner() {
     // lines still waiting in the table).
     let snapshot = entries.filter((e) => !e._entryId);
     if (snapshot.length === 0) {
-      if (!entry.mainGlId || !entry.subGlId || !entry.mainAccountId) { toast.error('Pehle GL / Account chunein'); return; }
-      if (!entry.amount || !(Number(entry.amount) > 0)) { toast.error('Amount daalein'); return; }
+      if (!entry.mainGlId || !entry.subGlId || !entry.mainAccountId) { toast.error('Choose the GL / Account first'); return; }
+      if (!entry.amount || !(Number(entry.amount) > 0)) { toast.error('Enter the amount'); return; }
       const linkMsg = linkMissingMessage();
       if (linkMsg) { toast.error(linkMsg); return; }
       if (!(await confirmUnlinkedSupplier())) return;
@@ -1388,15 +1388,15 @@ function VoucherExpenseFormInner() {
     // A line paid against a file goes the file's way: Panel file → Panel
     // Payment only, Cash file → Cash only. Lines with no file: user's choice.
     const books = new Set(snapshot.map((e) => e.admissionBook).filter(Boolean));
-    if (books.size > 1) { toast.error('Cash aur Panel files ki lines ek saath save nahi ho sakti — alag alag save karein'); return; }
+    if (books.size > 1) { toast.error('Lines for Cash and Panel files cannot be saved together — save them separately'); return; }
     if (books.has('panel') && !panel) {
       toast.error(panelAllowed
-        ? 'Yeh panel file hai — "Panel Payment" button se save karein'
-        : 'Yeh panel file hai — Panel file ki payment ki ijazat nahi. Super Admin se "General Payment — Panel" ki ijazat lein');
+        ? 'This is a panel file — save it with the "Panel Payment" button'
+        : 'This is a panel file — you may not pay panel files. Get the "General Payment — Panel" permission from the Super Admin');
       return;
     }
-    if (panel && !panelAllowed) { toast.error('Panel Payment ki ijazat nahi — Super Admin se "General Payment — Panel" ki ijazat lein'); return; }
-    if (books.has('cash') && panel) { toast.error('Yeh cash file hai — Cash wale "Save as Draft & Print" se save karein'); return; }
+    if (panel && !panelAllowed) { toast.error('You may not make Panel Payments — get the "General Payment — Panel" permission from the Super Admin'); return; }
+    if (books.has('cash') && panel) { toast.error('This is a cash file — save it with the Cash "Save as Draft & Print"'); return; }
     // Print window opened now (still inside the click / confirm-dialog
     // gesture), before the save's awaits — popup blockers.
     const printWin = withPrint ? openPrintWindow('width=1000,height=800') : null;
@@ -1414,11 +1414,11 @@ function VoucherExpenseFormInner() {
           ok = r.ok;
           sr = await r.json().catch(() => null);
         } catch {
-          throw new Error('Panel ka Cash Serial nahi mila — server se rabta nahi');
+          throw new Error('Panel Cash Serial not found — cannot reach the server');
         }
-        if (!ok) throw new Error(sr?.message || 'Panel ka Cash Serial nahi mila');
+        if (!ok) throw new Error(sr?.message || 'Panel Cash Serial not found');
         const next = Number(sr?.data?.nextSerial);
-        if (!Number.isInteger(next) || next < 1) throw new Error('Panel ka Cash Serial nahi mila — dobara koshish karein');
+        if (!Number.isInteger(next) || next < 1) throw new Error('Panel Cash Serial not found — try again');
         snapshot = snapshot.map((e, i) => ({ ...e, chequeNo: String(next + i).padStart(2, '0') }));
       }
       for (const e of snapshot) {
@@ -1456,8 +1456,8 @@ function VoucherExpenseFormInner() {
         if (!r.ok) throw new Error(j?.message || 'Failed to save draft');
       }
       toast.success(panel
-        ? `${snapshot.length} entr${snapshot.length > 1 ? 'ies' : 'y'} Panel draft mein save — Corporate Pending Drafts se "Post Now" par post hogi`
-        : `${snapshot.length} entr${snapshot.length > 1 ? 'ies' : 'y'} draft mein save — 8:00 AM pe post hogi`);
+        ? `${snapshot.length} entr${snapshot.length > 1 ? 'ies' : 'y'} saved to the Panel draft — posts with "Post Now" in Corporate Pending Drafts`
+        : `${snapshot.length} entr${snapshot.length > 1 ? 'ies' : 'y'} saved to the draft — posts at 8:00 AM`);
       setEntries([]);
       setEntry(emptyEntry());
       setSubGLs([]); setMainAccs([]); setSubAccs([]);
@@ -1468,7 +1468,7 @@ function VoucherExpenseFormInner() {
           // each on its own page.
           printEntrySlips({ entries: snapshot, voucherDate: date || todayStr(), printBy: user?.name || 'Accountant', targetWindow: printWin, panel });
         } catch {
-          toast.error('Draft save hua lekin print popup block ho gaya — browser popup allow karo');
+          toast.error('Draft saved, but the print popup was blocked — allow popups in the browser');
         }
       }
     } catch (err) {
@@ -1483,11 +1483,11 @@ function VoucherExpenseFormInner() {
   // recorded and disappears from the list) — typing an amount by hand would
   // pay without marking anything paid.
   const linkMissingMessage = () => {
-    if (linkedHeadType === 'employee' && !entry.salaryEmpCode) return 'Salary: employee chunein aur Salary Verification se amount bharein';
-    if (linkedHeadType === 'doctor' && !(entry.visitIds || []).length) return 'Doctor: visits popup se visits chun kar amount bharein';
-    if (linkedHeadType === 'ipd-consultant' && !(entry.consultantFeeItemIds || []).length) return 'IPD Consultant: pending fees popup se items chun kar amount bharein';
+    if (linkedHeadType === 'employee' && !entry.salaryEmpCode) return 'Salary: choose the employee and fill the amount from Salary Verification';
+    if (linkedHeadType === 'doctor' && !(entry.visitIds || []).length) return 'Doctor: pick visits in the visits popup to fill the amount';
+    if (linkedHeadType === 'ipd-consultant' && !(entry.consultantFeeItemIds || []).length) return 'IPD Consultant: pick items in the pending fees popup to fill the amount';
     if (linkedHeadType === 'manual' && linkedHeadName.toLowerCase().includes('utility') && matchUtility(entry.payeeName || '') && !(entry.utilityBillIds || []).length) {
-      return 'Utility: bill popup se bill chun kar amount bharein';
+      return 'Utility: pick a bill in the bill popup to fill the amount';
     }
     return null;
   };
@@ -1500,8 +1500,8 @@ function VoucherExpenseFormInner() {
     if (linkedHeadType !== 'vendor' || (entry.grnIds || []).length || (entry.maintenanceIds || []).length) return true;
     return confirmDialog({
       title: 'Manual supplier payment?',
-      message: `${entry.payeeName || 'Supplier'} — ${Number(entry.amount || 0).toLocaleString()}: yeh payment kisi GRN / Maintenance se link nahi hai, is liye us supplier ki GRN unpaid hi rahengi (popup mein aati rahengi). Phir bhi save karein?`,
-      confirmLabel: 'Haan, save karein',
+      message: `${entry.payeeName || 'Supplier'} — ${Number(entry.amount || 0).toLocaleString()}: this payment is not linked to any GRN / Maintenance, so that supplier's GRNs stay unpaid (they keep showing in the popup). Save anyway?`,
+      confirmLabel: 'Yes, save',
     });
   };
 
@@ -1513,13 +1513,13 @@ function VoucherExpenseFormInner() {
     if (isSurgeryAcc && !entry.admissionNo) { toast.error('Select an Admission'); return; }
     if (isSurgeryAcc && multiFile) {
       const blank = selectedAdmissions.find((a) => !(Number(a.amount) > 0));
-      if (blank) { toast.error(`File ${blank.admissionNo} ki amount likhein`); return; }
+      if (blank) { toast.error(`Enter the amount for file ${blank.admissionNo}`); return; }
     }
     // Minus amounts are allowed (refund / correction lines) — only blank,
     // non-numbers and 0 are refused here; lines tied to a GRN / salary / fee /
     // utility / maintenance always come from their popup as a plus amount.
-    if (entry.amount === '' || entry.amount == null || isNaN(Number(entry.amount)) || Number(entry.amount) === 0) { toast.error('Amount likhein (minus bhi chal sakta hai, 0 nahi)'); return; }
-    if (isBank && !selectedBankId) { toast.error('Bank Account select karein'); return; }
+    if (entry.amount === '' || entry.amount == null || isNaN(Number(entry.amount)) || Number(entry.amount) === 0) { toast.error('Enter the amount (minus is allowed, not 0)'); return; }
+    if (isBank && !selectedBankId) { toast.error('Select a Bank Account'); return; }
     if (isCheque && !entry.chequeNo.trim()) { toast.error('Enter cheque number'); return; }
 
     const serial = mode === 'cash'
@@ -1579,15 +1579,15 @@ function VoucherExpenseFormInner() {
           });
         }
         const json = await res.json();
-        if (!res.ok || json?.ok === false) throw new Error(json?.message || 'Confirm nahi hua');
+        if (!res.ok || json?.ok === false) throw new Error(json?.message || 'Could not confirm');
         const v = json.data;
         const savedEntries = Array.isArray(v.entries) ? v.entries : [];
         const newEntryId = savedEntries.reduce((mx, e) => (e.id > mx ? e.id : mx), 0);
         if (!openVoucher) {
           setOpenVoucher({ id: v.id, voucherNo: v.voucherNo, createdAt: v.createdAt });
-          toast.success(`Voucher ${v.voucherNo} ban gaya — line confirm`);
+          toast.success(`Voucher ${v.voucherNo} made — line confirmed`);
         } else {
-          toast.success(`Line ${openVoucher.voucherNo} mein add ho gayi`);
+          toast.success(`Line added to ${openVoucher.voucherNo}`);
         }
         setEntries((es) => [...es, { ...line, _entryId: newEntryId }]);
       } catch (err) {
@@ -1652,14 +1652,14 @@ function VoucherExpenseFormInner() {
     try {
       const r = await fetch(`${API}/voucher-expense/${openVoucher.id}/entries/${e._entryId}`, { method: 'DELETE' });
       const j = await r.json();
-      if (!r.ok || j?.ok === false) throw new Error(j?.message || 'Line remove nahi hui');
+      if (!r.ok || j?.ok === false) throw new Error(j?.message || 'Could not remove the line');
       setEntries((es) => es.filter((_, i) => i !== idx));
       if (j.data?.deleted) {
         setOpenVoucher(null);
         fetchNextVoucherNo(date);
         if (!silent) toast.success(`Aakhri line hati — voucher ${j.data.voucherNo} khatam`);
       } else if (!silent) {
-        toast.success('Line hata di gayi');
+        toast.success('Line removed');
       }
       return true;
     } catch (err) {
@@ -1672,9 +1672,9 @@ function VoucherExpenseFormInner() {
     const e = entries[idx];
     if (e?._entryId) {
       const ok = await confirmDialog({
-        title: 'Line hatayein?',
-        message: `${e.accountName || 'Line'} — ${Number(e.amount).toLocaleString()} voucher ${openVoucher?.voucherNo || ''} se hat jayegi, aur is ka GRN/salary/fee dobara unpaid ho jayega.`,
-        confirmLabel: 'Hatayein',
+        title: 'Remove the line?',
+        message: `${e.accountName || 'Line'} — ${Number(e.amount).toLocaleString()} will be removed from voucher ${openVoucher?.voucherNo || ''}, and its GRN/salary/fee becomes unpaid again.`,
+        confirmLabel: 'Remove',
         danger: true,
       });
       if (!ok) return;
@@ -1687,9 +1687,9 @@ function VoucherExpenseFormInner() {
     try {
       printExpenseVoucher({ voucherNo: openVoucher.voucherNo, voucherDate: date, createdAt: openVoucher.createdAt, mode, entries, printBy: user?.name || 'System' });
     } catch {
-      toast.error('Print popup block ho gaya — Voucher Reprint se print kar lein. Voucher save hai.');
+      toast.error('The print popup was blocked — print it from Voucher Reprint. The voucher is saved.');
     }
-    toast.success(`Voucher ${openVoucher.voucherNo} mukammal — naya voucher shuru`);
+    toast.success(`Voucher ${openVoucher.voucherNo} complete — new voucher started`);
     setOpenVoucher(null);
     setEntries([]);
     setEntry(emptyEntry());
@@ -1700,9 +1700,9 @@ function VoucherExpenseFormInner() {
   const handleConfirm = async () => {
     if (entries.length === 0) { toast.error('Add at least one entry'); return; }
     // An opened voucher may have just been switched to Cheque / Online.
-    if (isBank && !selectedBankId) { toast.error('Bank Account select karein'); return; }
+    if (isBank && !selectedBankId) { toast.error('Select a Bank Account'); return; }
     if (isCheque && entries.some((e) => !String(e.chequeNo || '').trim())) {
-      toast.error('Har line ka Cheque # likhein — line edit kar ke');
+      toast.error('Enter the Cheque # of every line — edit the line');
       return;
     }
     // Print window opened on the click, before the save (popup blockers).
@@ -1775,9 +1775,9 @@ function VoucherExpenseFormInner() {
               {/* Clinic General Payment makes drafts — no voucher search there */}
               <VoucherSearch entityType={entityType} onSelect={openFoundVoucher} disabled={isClinic}>
                 <input
-                  value={isClinic && !isEditMode ? 'Draft — 8 AM par banega' : (openVoucher?.voucherNo || savedVoucherNo || voucherNo || '…')}
+                  value={isClinic && !isEditMode ? 'Draft — made at 8 AM' : (openVoucher?.voucherNo || savedVoucherNo || voucherNo || '…')}
                   readOnly
-                  title={isClinic && !isEditMode ? 'General Payment draft banti hai; voucher number subah 8 baje post hone par lagta hai' : undefined}
+                  title={isClinic && !isEditMode ? 'General Payment makes a draft; the voucher number is given when it posts at 8 AM' : undefined}
                   className={`ve-form__readonly${(savedVoucherNo || openVoucher) ? ' ve-form__readonly--saved' : ''}`}
                 />
               </VoucherSearch>
@@ -1790,8 +1790,8 @@ function VoucherExpenseFormInner() {
                 onChange={(e) => setDate(e.target.value)}
                 disabled={Boolean(openVoucher) || (isClinic && !isEditMode)}
                 title={isClinic && !isEditMode
-                  ? 'Clinic General Payment hamesha aaj ki date par hoti hai'
-                  : openVoucher ? 'Voucher ban chuka hai — date badalne ke liye Print karke naya voucher shuru karein' : undefined}
+                  ? 'Clinic General Payment is always dated today'
+                  : openVoucher ? 'The voucher is made — to change the date, Print it and start a new voucher' : undefined}
               />
             </div>
           </div>
@@ -1864,7 +1864,7 @@ function VoucherExpenseFormInner() {
             <span className="ve-form__alloc-label">SUB Account</span>
             <span className="ve-form__alloc-sep">:</span>
             {isIpdConsultantAcc ? (
-              <input className="ve-form__alloc-input" value="— Payee mein consultant select karein, admission wahin se milega —" readOnly disabled />
+              <input className="ve-form__alloc-input" value="— Select a consultant in Payee; the admission comes from there —" readOnly disabled />
             ) : isSurgeryAcc ? (
               <div className="ve-form__payee-picker" style={{ flex: 1 }}>
                 {selectedAdmissions.length > 0 && (
@@ -1962,7 +1962,7 @@ function VoucherExpenseFormInner() {
               </div>
             )}
             {isSurgeryAcc && !surgeryCategoryId ? (
-              <p className="ve-form__optional">Payee dekhne ke liye upar role (Surgeon/Anaesthetic) select karein</p>
+              <p className="ve-form__optional">Select the role above (Surgeon/Anaesthetic) to see payees</p>
             ) : linkedPayees.length > 0 ? (
               <div className="ve-form__payee-picker">
                 <input
@@ -2034,7 +2034,7 @@ function VoucherExpenseFormInner() {
                   value={mode}
                   onChange={(e) => handleModeChange(e.target.value)}
                   disabled={modeLocked}
-                  title={modeLocked ? 'Voucher mein entry aa chuki hai — type badalne ke liye naya voucher shuru karein' : undefined}
+                  title={modeLocked ? 'The voucher already has an entry — start a new voucher to change the type' : undefined}
                 >
                   <option value="cash">Cash</option>
                   <option value="cheque">Cheque</option>
@@ -2071,7 +2071,7 @@ function VoucherExpenseFormInner() {
                 Amount
                 {isSurgeryAcc && multiFile && <span style={{ fontWeight: 400, color: '#64748b' }}> (files ka total)</span>}
                 {entry.amountLocked && (
-                  <span title="Yeh amount linked module (GRN/Consultant/Salary/etc) se auto-fill hui hai — Accounts mein edit nahi ho sakti.">
+                  <span title="This amount is auto-filled from a linked module (GRN/Consultant/Salary/etc) — it cannot be edited in Accounts.">
                     {' '}<Lock size={11} style={{ display: 'inline', verticalAlign: 'middle', color: '#64748b' }} />
                   </span>
                 )}
@@ -2153,7 +2153,7 @@ function VoucherExpenseFormInner() {
                 className="ve-form__submit-btn"
                 onClick={handlePrintOpenVoucher}
                 disabled={!openVoucher || entries.length === 0}
-                title={openVoucher ? `Voucher ${openVoucher.voucherNo} print karein aur naya voucher shuru karein` : 'Pehle line Confirm karein — voucher Confirm par banta hai'}
+                title={openVoucher ? `Print voucher ${openVoucher.voucherNo} and start a new voucher` : 'Confirm the line first — the voucher is made on Confirm'}
               >
                 <Printer size={15} /> Print
               </button>
@@ -2168,7 +2168,7 @@ function VoucherExpenseFormInner() {
                 className="ve-form__draft-btn ve-form__draft-btn--print"
                 onClick={() => handleSaveDraft(true)}
                 disabled={savingDraft}
-                title="Save as draft aur print bhi karo"
+                title="Save as draft and print"
               >
                 {savingDraft ? 'Saving…' : '🖨️ Save as Draft & Print'}
               </button>
@@ -2178,7 +2178,7 @@ function VoucherExpenseFormInner() {
                 className="ve-form__draft-btn ve-form__draft-btn--panel"
                 onClick={() => handleSaveDraft(true, true)}
                 disabled={savingDraft}
-                title="Panel ka kharcha — Panel (Corporate) Pending Draft mein save aur print. Corporate page par 'Post Now' se Corporate Voucher Expense banega."
+                title="Panel expense — saved to the Panel (Corporate) Pending Drafts and printed. 'Post Now' on the Corporate page makes the Corporate Voucher Expense."
               >
                 {savingDraft ? 'Saving…' : '🖨️ Panel Payment — Save Draft & Print'}
               </button>
@@ -2277,7 +2277,7 @@ function VoucherExpenseFormInner() {
             {queueLoading ? (
               <div className="ve-sal-modal__loading">Loading…</div>
             ) : !visibleQueue.length ? (
-              <div className="ve-sal-modal__no-data">Sab pending GRNs is voucher mein add ho chuke hain.</div>
+              <div className="ve-sal-modal__no-data">All pending GRNs are already in this voucher.</div>
             ) : (
               <div className="ve-grn-modal__table-wrap">
                 <table className="ve-grn-modal__table">
@@ -2337,7 +2337,7 @@ function VoucherExpenseFormInner() {
               {mode === 'cash' ? (
                 <>
                   <span className="ve-sal-modal__sub">
-                    Checkbox se multiple select karo aur ek sath add karo — ya row pe click karke ek-ek fill karo.
+                    Tick several to add them together — or click a row to fill them one by one.
                   </span>
                   <div className="ve-grn-modal__total">
                     <span>Selected Total</span>
@@ -2347,7 +2347,7 @@ function VoucherExpenseFormInner() {
                   </div>
                 </>
               ) : (
-                <span className="ve-sal-modal__sub">Row pe click karke form fill karo, phir neeche Confirm karke agla pending item mil jayega.</span>
+                <span className="ve-sal-modal__sub">Click a row to fill the form, then Confirm below to get the next pending item.</span>
               )}
               <div className="ve-grn-modal__actions">
                 <button className="ve-sal-modal__cancel" onClick={() => setQueueModalOpen(false)}>Close</button>
@@ -2381,7 +2381,7 @@ function VoucherExpenseFormInner() {
             {grnLoading ? (
               <div className="ve-sal-modal__loading">Loading transactions…</div>
             ) : !grnModal.grns?.length && !grnModal.maint?.length ? (
-              <div className="ve-sal-modal__no-data">Is supplier ka koi unpaid GRN ya Maintenance nahi.</div>
+              <div className="ve-sal-modal__no-data">This supplier has no unpaid GRN or Maintenance.</div>
             ) : (
               <>
                 {/* GRN on the top half, Maintenance on the bottom half, each
@@ -2536,7 +2536,7 @@ function VoucherExpenseFormInner() {
             {utilBillLoading ? (
               <div className="ve-sal-modal__loading">Loading bills…</div>
             ) : !utilBillModal.meters?.length ? (
-              <div className="ve-sal-modal__no-data">Utilities Bill module mein koi actual bill posted nahi mila.</div>
+              <div className="ve-sal-modal__no-data">No posted actual bill in the Utilities Bill module.</div>
             ) : (
               <>
                 <div className="ve-grn-modal__table-wrap">
@@ -2642,8 +2642,8 @@ function VoucherExpenseFormInner() {
               <div className="ve-sal-modal__no-data">
                 {consultantModal.adminExpense
                   ? (entityType === 'corporate'
-                    ? 'Administrative Expense sirf Cash GL se pay hota hai.'
-                    : 'Koi slip baaqi nahi — sab ka Administrative Expense pay ho chuka hai (ya Draft mein hai).')
+                    ? 'Administrative Expense is paid from Cash GL only.'
+                    : 'No slips left — every Administrative Expense is paid (or in a Draft).')
                   : 'No patient visits found.'}
               </div>
             ) : (
@@ -2761,7 +2761,7 @@ function VoucherExpenseFormInner() {
                   <button
                     type="button"
                     className={`ve-pf-pick-${key}`}
-                    title={`${label} — admission dhoond kar chunein`}
+                    title={`${label} — find and pick an admission`}
                     aria-label={`${label} — admission dhoondein`}
                     onClick={() => setPfPicker(key)}
                     style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 30, height: 28, border: '1px solid #cbd5e1', borderRadius: 4, background: '#fff', color: '#334155', cursor: 'pointer' }}
@@ -2779,7 +2779,7 @@ function VoucherExpenseFormInner() {
             {pendingFeesLoading ? (
               <div className="ve-sal-modal__loading">Loading fees…</div>
             ) : !pendingFeesModal.fees?.length ? (
-              <div className="ve-sal-modal__no-data">Is doctor ki koi pending Consultant Fee nahi mili.</div>
+              <div className="ve-sal-modal__no-data">This doctor has no pending Consultant Fee.</div>
             ) : (
               <>
                 <div className="ve-grn-modal__table-wrap">
@@ -2969,10 +2969,10 @@ function VoucherExpenseFormInner() {
             </div>
             <div className="ve-form__del-modal-body">
               <p>
-                Kya aap wakai <strong>{editingVoucher?.voucherNo}</strong> delete karna chahte hain?
+                Do you really want to delete <strong>{editingVoucher?.voucherNo}</strong>?
               </p>
               <p className="ve-form__del-modal-warn">
-                ⚠️ Yeh action undo nahi ho sakta. Agar is voucher mein consultant fee payment thi toh woh entries bhi unpaid ho jaengi.
+                ⚠️ This cannot be undone. If this voucher paid consultant fees, those entries become unpaid too.
               </p>
             </div>
             <div className="ve-form__del-modal-footer">
@@ -2981,7 +2981,7 @@ function VoucherExpenseFormInner() {
                 onClick={handleDeleteVoucher}
                 disabled={deleting}
               >
-                {deleting ? 'Deleting…' : 'Haan, Delete Karo'}
+                {deleting ? 'Deleting…' : 'Yes, Delete'}
               </button>
               <button
                 className="ve-form__del-modal-cancel"

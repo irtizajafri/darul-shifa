@@ -129,13 +129,13 @@ export default function Navbar({ onMenuClick }) {
       if (json?.data?.done) {
         logout();
       } else {
-        toast.error('Logout se pehle aaj ka Handover submit karein (Clinic → Transactions → Handover).', { duration: 6000 });
+        toast.error('Submit today\'s Handover before logging out (Clinic → Transactions → Handover).', { duration: 6000 });
       }
     } catch {
       // Fails closed (logout stays blocked) on a network hiccup — matches
       // the whole point of this gate: never let uncertainty be a way to
       // slip past submitting the day's cash handover.
-      toast.error('Handover status check nahi ho saka — dobara try karein.');
+      toast.error('Could not check the handover status — try again.');
     } finally {
       setCheckingHandover(false);
     }

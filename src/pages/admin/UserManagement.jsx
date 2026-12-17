@@ -222,7 +222,7 @@ function permissionLines(perms) {
 }
 
 const FIELD_LABEL = { name: 'Name', email: 'Email', role: 'Role', department: 'Department', employeeCode: 'Employee Code', isActive: 'Active', expiresAt: 'Expiry' };
-const ACTION_LABEL = { create: 'Banaya', update: 'Badla', delete: 'Delete kiya', activate: 'Active kiya', deactivate: 'Band kiya', password: 'Password badla' };
+const ACTION_LABEL = { create: 'Banaya', update: 'Badla', delete: 'Deleted', activate: 'Activated', deactivate: 'Deactivated', password: 'Password badla' };
 function historyChanges(h) {
   const b = h.before || {}, a = h.after || {};
   const fields = Object.keys(FIELD_LABEL)
@@ -247,7 +247,7 @@ function PermissionHistory() {
   return (
     <div className="mt-6">
       <div className="flex items-center gap-3 mb-3">
-        <p className="text-sm text-gray-500">User Management mein har tabdeeli — kis ne, kab, kis user ki, kya badla (password kabhi nahi dikhaya jata).</p>
+        <p className="text-sm text-gray-500">Every change in User Management — who, when, which user, what changed (passwords are never shown).</p>
         <button type="button" onClick={load} disabled={loading} className="ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50">
           <RefreshCw className="w-3.5 h-3.5" /> Refresh
         </button>
@@ -258,14 +258,14 @@ function PermissionHistory() {
             <tr className="bg-gray-50 border-b border-gray-200">
               <th className="text-left px-4 py-3 font-semibold text-gray-600">Kab</th>
               <th className="text-left px-4 py-3 font-semibold text-gray-600">Kis ne</th>
-              <th className="text-left px-4 py-3 font-semibold text-gray-600">Kya</th>
+              <th className="text-left px-4 py-3 font-semibold text-gray-600">What</th>
               <th className="text-left px-4 py-3 font-semibold text-gray-600">User</th>
-              <th className="text-left px-4 py-3 font-semibold text-gray-600">Tabdeeli</th>
+              <th className="text-left px-4 py-3 font-semibold text-gray-600">Change</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
             {loading && rows === null && <tr><td colSpan={5} className="px-4 py-8 text-center text-gray-400">Loading…</td></tr>}
-            {rows && !rows.length && <tr><td colSpan={5} className="px-4 py-8 text-center text-gray-400">Abhi koi tabdeeli darj nahi.</td></tr>}
+            {rows && !rows.length && <tr><td colSpan={5} className="px-4 py-8 text-center text-gray-400">No changes recorded yet.</td></tr>}
             {(rows || []).map((h) => {
               const c = historyChanges(h);
               return (
@@ -378,7 +378,7 @@ function UserFormModal({ isOpen, onClose, editUser, onSave, isSA }) {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!isSA && isAdminRole(form.role)) {
-      toast.error('Admin / Manager role sirf Super Admin de sakta hai');
+      toast.error('Only the Super Admin can give the Admin / Manager role');
       return;
     }
     if (!form.name.trim() || !form.email.trim() || !form.role.trim()) {
@@ -476,7 +476,7 @@ function UserFormModal({ isOpen, onClose, editUser, onSave, isSA }) {
               )}
             </div>
             <p className="text-xs mt-1 text-slate-500">
-              {form.employeeCode ? `Employee Code: ${form.employeeCode} (prints par "Printed by")` : 'List se employee chunein — us ka code prints par aayega'}
+              {form.employeeCode ? `Employee Code: ${form.employeeCode} (prints par "Printed by")` : 'Choose an employee from the list — their code shows on prints'}
             </p>
           </div>
 
@@ -500,10 +500,10 @@ function UserFormModal({ isOpen, onClose, editUser, onSave, isSA }) {
                     {r}
                   </button>
                 ))}
-                <span className="text-xs text-gray-400">— Admin options sirf in roles pe</span>
+                <span className="text-xs text-gray-400">— Admin options only for these roles</span>
               </div>
             ) : isAdminRole(form.role) ? (
-              <p className="text-xs text-red-600 mt-1">Admin / Manager role sirf Super Admin de sakta hai</p>
+              <p className="text-xs text-red-600 mt-1">Only the Super Admin can give the Admin / Manager role</p>
             ) : null}
           </div>
         </div>
@@ -622,7 +622,7 @@ function UserFormModal({ isOpen, onClose, editUser, onSave, isSA }) {
             />
             <div>
               <p className="text-sm font-semibold text-gray-700">Allow Back Dating</p>
-              <p className="text-xs text-gray-400 mt-0.5">Agar enable karo toh yeh user GRN, GIN, GD aur PO mein past dates enter kar sakta hai. Disable hone par sirf aaj ki date select ho sakti hai.</p>
+              <p className="text-xs text-gray-400 mt-0.5">When enabled, this user can enter past dates in GRN, GIN, GD and PO. When disabled, only today's date can be chosen.</p>
             </div>
           </label>
         </div>
@@ -638,7 +638,7 @@ function UserFormModal({ isOpen, onClose, editUser, onSave, isSA }) {
             />
             <div>
               <p className="text-sm font-semibold text-gray-700">Requires Handover</p>
-              <p className="text-xs text-gray-400 mt-0.5">Agar enable karo toh yeh user (jaise Cashier) tab tak apni ID se logout nahi kar sakta jab tak us din ka Handover (Clinic → Transactions → Handover) submit na kar de.</p>
+              <p className="text-xs text-gray-400 mt-0.5">When enabled, this user (e.g. a Cashier) cannot log out until that day's Handover (Clinic → Transactions → Handover) is submitted.</p>
             </div>
           </label>
         </div>
@@ -649,8 +649,8 @@ function UserFormModal({ isOpen, onClose, editUser, onSave, isSA }) {
             <ShieldCheck className="w-4 h-4 text-amber-700" />
             <span className="font-semibold text-gray-800 text-sm">Admin — Super Admin ke options</span>
             {!isSA
-              ? <span className="ml-auto inline-flex items-center gap-1 text-xs text-amber-800"><Lock className="w-3.5 h-3.5" /> Sirf Super Admin badal sakta hai</span>
-              : !isAdminRole(form.role) && <span className="ml-auto inline-flex items-center gap-1 text-xs text-amber-800"><Lock className="w-3.5 h-3.5" /> Role &quot;Admin&quot; ya &quot;Manager&quot; rakhein to yeh options khulenge</span>}
+              ? <span className="ml-auto inline-flex items-center gap-1 text-xs text-amber-800"><Lock className="w-3.5 h-3.5" /> Only the Super Admin can change this</span>
+              : !isAdminRole(form.role) && <span className="ml-auto inline-flex items-center gap-1 text-xs text-amber-800"><Lock className="w-3.5 h-3.5" /> These options open when the role is "Admin" or "Manager"</span>}
           </div>
           <div className="px-4 py-3 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1">
             {ADMIN_POWERS.map((a) => (
@@ -699,8 +699,8 @@ export default function UserManagement() {
   // A Manager can't change their own ID or another Manager (owner, 2026-12-16).
   const lockedReason = (u) => {
     if (isSA) return null;
-    if (String(u.id) === String(me?.id)) return 'Aap ki apni ID — Super Admin hi badal sakta hai';
-    if (isManagerUser(u)) return 'Admin / Manager — sirf Super Admin badal sakta hai';
+    if (String(u.id) === String(me?.id)) return 'Your own ID — only the Super Admin can change it';
+    if (isManagerUser(u)) return 'Admin / Manager — only the Super Admin can change this';
     return null;
   };
   const [modalOpen, setModalOpen] = useState(false);

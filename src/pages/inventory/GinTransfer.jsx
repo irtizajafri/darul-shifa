@@ -117,16 +117,16 @@ export default function GinTransfer() {
   const handleTransfer = async () => {
     if (!gin) return;
     if (data.blocked) return toast.error(data.blocked);
-    if (!toNo) return toast.error('Correct Admission # chunein');
-    if (!toCard) return toast.error(toError || 'Correct Admission # sahi nahi');
-    if (toNo === gin.admissionNumber) return toast.error('Yeh GIN pehle hi isi Admission # pe hai');
-    if (toClosed) return toast.error(`Admission # ${toNo} ki file ${STATUS[toCard.status]} hai — is par medicine nahi ja sakti`);
-    if (!reason.trim()) return toast.error('Transfer ki wajah likhein');
+    if (!toNo) return toast.error('Choose the correct Admission #');
+    if (!toCard) return toast.error(toError || 'The correct Admission # is not valid');
+    if (toNo === gin.admissionNumber) return toast.error('This GIN is already on this Admission #');
+    if (toClosed) return toast.error(`The file of Admission # ${toNo} is ${STATUS[toCard.status]} — medicine cannot go on it`);
+    if (!reason.trim()) return toast.error('Write the reason for the transfer');
     const ok = await confirmDialog({
       title: 'GIN Transfer',
       message: `${moving.length > 1 ? `${moving.length} GIN (${moving.map((g) => g.code).join(', ')})` : `GIN # ${gin.code}`} ki medicine — Rs ${fmt2(movingTotal)} — `
         + `Admission # ${gin.admissionNumber} (${data.admission?.patientName || gin.patientName || ''}) ke bill se hat kar `
-        + `Admission # ${toNo} (${toCard.patientName}${toCard.bed ? `, Bed ${toCard.bed}` : ''}) ke bill pe jayegi. Theek hai?`,
+        + `It goes on the bill of Admission # ${toNo} (${toCard.patientName}${toCard.bed ? `, Bed ${toCard.bed}` : ''}). OK?`,
       confirmLabel: 'Transfer',
     });
     if (!ok) return;
@@ -137,7 +137,7 @@ export default function GinTransfer() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ginId: gin.id, toAdmissionNumber: toNo, reason: reason.trim(), includeSiblings: withSiblings && siblings.length > 0 }),
       });
-      toast.success(`GIN transfer ho gaya — Admission # ${r.toAdmissionNumber}`);
+      toast.success(`GIN transferred — Admission # ${r.toAdmissionNumber}`);
       (r.warnings || []).forEach((w) => toast(w, { icon: '⚠️', duration: 6000 }));
       loadHistory();
       await openGin(gin.code);
@@ -198,7 +198,7 @@ export default function GinTransfer() {
                       <td>{r.department || '—'}</td>
                     </tr>
                   ))}
-                  {!results.length && <tr><td colSpan={5} className="sadj-td-empty">Admission # wala koi GIN nahi mila</td></tr>}
+                  {!results.length && <tr><td colSpan={5} className="sadj-td-empty">No GIN with an Admission # found</td></tr>}
                 </tbody>
               </table>
             )}
@@ -224,7 +224,7 @@ export default function GinTransfer() {
             </div>
             <div className="sadj-separator" />
 
-            <div className="sadj-readonly-note">Sirf Admission # transfer hota hai — medicine, qty aur rate wahi rehte hain; stock nahi badalta. Bill ki lines purane patient se hat kar naye patient pe jati hain.</div>
+            <div className="sadj-readonly-note">Only the Admission # is transferred — medicine, qty and rate stay the same; stock does not change. The bill lines move from the old patient to the new one.</div>
             {data.blocked && <div className="gt-alert gt-alert--danger">{data.blocked}</div>}
             {(data.warnings || []).map((w) => <div key={w} className="gt-alert gt-alert--warn">{w}</div>)}
 
@@ -242,7 +242,7 @@ export default function GinTransfer() {
                     onChange={(e) => { setToNo(e.target.value); setToCard(null); setToError(''); }}
                     onKeyDown={(e) => { if (e.key === 'Enter') pickAdmission(toNo); }}
                     onBlur={() => { if (toNo && !toCard) pickAdmission(toNo); }}
-                    placeholder="Admission # likhein ya chunein…"
+                    placeholder="Enter or choose an Admission #…"
                     disabled={!!data.blocked}
                   />
                   <button onClick={() => setShowPicker(true)} title="Select admitted patient" disabled={!!data.blocked}>
@@ -254,7 +254,7 @@ export default function GinTransfer() {
                 </div>
                 {toError && <div className="gt-field-error">{toError}</div>}
                 <AdmissionCard card={toCard} />
-                {toClosed && <div className="gt-field-error">Is file pe medicine nahi ja sakti ({STATUS[toCard.status]}).</div>}
+                {toClosed && <div className="gt-field-error">Medicine cannot go on this file ({STATUS[toCard.status]}).</div>}
               </div>
             </div>
 
@@ -275,24 +275,24 @@ export default function GinTransfer() {
                 <tr className="gt-total-row"><td colSpan={4}>Total</td><td className="sadj-td-r">{fmt2(gin.total)}</td></tr>
               </tbody>
             </table>
-            {gin.billState === 'none' && <div className="gt-note">Is GIN ki koi bill line nahi thi — sirf GIN ka patient badlega.</div>}
+            {gin.billState === 'none' && <div className="gt-note">This GIN had no bill line — only the GIN's patient changes.</div>}
 
             {siblings.length > 0 && (
               <div className="gt-siblings">
-                <div>Is GD ({gin.gdCode}) ke aur GIN bhi isi patient pe hain:</div>
+                <div>Other GINs of this GD ({gin.gdCode}) are on this patient too:</div>
                 <ul>
                   {siblings.map((g) => <li key={g.id}>{g.code} — {fmtDate(g.issueDate)} — Rs {fmt2(g.total)}</li>)}
                 </ul>
                 <label className="gt-check">
                   <input type="checkbox" checked={withSiblings} onChange={(e) => setWithSiblings(e.target.checked)} />
-                  Inko bhi saath transfer karein
+                  Transfer these too
                 </label>
               </div>
             )}
 
             <div className="gt-reason">
-              <label>Wajah (zaroori)</label>
-              <textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Masalan: ghalat Admission # chun liya tha" maxLength={300} disabled={!!data.blocked} />
+              <label>Reason (required)</label>
+              <textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="E.g. the wrong Admission # was chosen" maxLength={300} disabled={!!data.blocked} />
             </div>
           </div>
         )}
@@ -311,7 +311,7 @@ export default function GinTransfer() {
           <div className="table-wrap">
             <table className="sadj-search-tbl gt-history__tbl">
               <thead>
-                <tr><th>Date &amp; Time</th><th>GIN #</th><th>From</th><th>To</th><th className="sadj-td-r">Amount</th><th>Wajah</th><th>By</th></tr>
+                <tr><th>Date &amp; Time</th><th>GIN #</th><th>From</th><th>To</th><th className="sadj-td-r">Amount</th><th>Reason</th><th>By</th></tr>
               </thead>
               <tbody>
                 {history.map((h) => (
@@ -325,7 +325,7 @@ export default function GinTransfer() {
                     <td>{h.createdByName || '—'}</td>
                   </tr>
                 ))}
-                {!history.length && <tr><td colSpan={7} className="sadj-td-empty">Abhi koi transfer nahi hua</td></tr>}
+                {!history.length && <tr><td colSpan={7} className="sadj-td-empty">No transfers yet</td></tr>}
               </tbody>
             </table>
           </div>

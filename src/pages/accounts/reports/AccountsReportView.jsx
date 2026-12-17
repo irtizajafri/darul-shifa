@@ -25,7 +25,7 @@ export default function AccountsReportView() {
     return (
       <div className="arv-page">
         <ReportToolbar menuBar={null} onBack={() => navigate(`/accounts/${entityType}/reports`)} />
-        <div className="arv-empty">Yeh report ab available nahi — filter screen se dobara chalayein.</div>
+        <div className="arv-empty">This report is no longer available — run it again from the filter screen.</div>
       </div>
     );
   }
@@ -45,7 +45,7 @@ export default function AccountsReportView() {
   const handleExport = () => {
     const doc = frameRef.current?.contentDocument;
     const tables = doc ? [...doc.querySelectorAll('table')] : [];
-    if (!tables.length) { toast.error('Is report mein export ke liye koi table nahi'); return; }
+    if (!tables.length) { toast.error('This report has no table to export'); return; }
     // Every table of the report on one sheet, one after another.
     let ws = null;
     tables.forEach((t) => {

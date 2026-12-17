@@ -24,11 +24,11 @@ const isAdminRole = (role) => ADMIN_ROLES.includes(String(role || '').trim().toL
 const isManager = (u) => isAdminRole(u?.role) || adminOf(u?.permissions)?.['user-management'] === true;
 function assertCanManage(actor, target) {
   if (unrestricted(actor)) return;
-  if (String(target.id) === String(actor.id)) throw fail(403, 'Apni ID ki ijazat / status khud nahi badal sakte — Super Admin se kahein');
-  if (isManager(target)) throw fail(403, 'Admin / Manager ko sirf Super Admin badal sakta hai');
+  if (String(target.id) === String(actor.id)) throw fail(403, 'You cannot change your own access / status — ask the Super Admin');
+  if (isManager(target)) throw fail(403, 'Only the Super Admin can change an Admin / Manager');
 }
 function assertCanGiveRole(actor, role) {
-  if (!unrestricted(actor) && isAdminRole(role)) throw fail(403, 'Admin / Manager role sirf Super Admin de sakta hai');
+  if (!unrestricted(actor) && isAdminRole(role)) throw fail(403, 'Only the Super Admin can give the Admin / Manager role');
 }
 // Admin options only on an Admin / Manager role.
 function withoutAdminUnlessAdminRole(perms, role) {

@@ -117,9 +117,9 @@ export default function ExcelWorkspace() {
         const wb = XLSX.read(ev.target.result, { type: 'array' });
         const sheets = xlsxWorkbookToSheets(wb);
         instanceRef.current?.loadData(sheets);
-        toast.success(`"${file.name}" import ho gayi`);
+        toast.success(`"${file.name}" imported`);
       } catch {
-        toast.error('File import nahi ho saki — format check karo (.xlsx/.xls/.csv)');
+        toast.error('Could not import the file — check the format (.xlsx/.xls/.csv)');
       }
     };
     reader.readAsArrayBuffer(file);
@@ -136,7 +136,7 @@ export default function ExcelWorkspace() {
   const handleNew = async () => {
     if (!(await confirmDialog({
       title: 'New workbook',
-      message: 'Naya blank workbook shuru karein? Abhi ka data (agar save/export nahi kiya) chala jayega.',
+      message: 'Start a new blank workbook? The current data (if not saved/exported) will be lost.',
       confirmLabel: 'Start new',
       danger: true,
     }))) return;
@@ -146,13 +146,13 @@ export default function ExcelWorkspace() {
   return (
     <div className="excel-workspace">
       <div className="excel-workspace__toolbar">
-        <button onClick={handleImportClick} title="Excel/CSV file import karo">
+        <button onClick={handleImportClick} title="Import an Excel/CSV file">
           <Upload className="w-3.5 h-3.5" /> Import
         </button>
-        <button onClick={handleExport} title="Abhi ki sheet .xlsx ke tor par download karo">
+        <button onClick={handleExport} title="Download the current sheet as .xlsx">
           <Download className="w-3.5 h-3.5" /> Export
         </button>
-        <button onClick={handleNew} title="Naya blank workbook">
+        <button onClick={handleNew} title="New blank workbook">
           <FilePlus2 className="w-3.5 h-3.5" /> New
         </button>
         <input

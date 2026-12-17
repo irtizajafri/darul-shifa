@@ -57,12 +57,12 @@ export default function TankToTankModal({ tanks, defaultFromTankId, onClose, onD
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!fromTankId)   return toast.error('Source tank select karein');
-    if (!toTankId)     return toast.error('Destination tank select karein');
-    if (fromTankId === toTankId) return toast.error('Source aur destination alag honi chahiye');
+    if (!fromTankId)   return toast.error('Select the source tank');
+    if (!toTankId)     return toast.error('Select the destination tank');
+    if (fromTankId === toTankId) return toast.error('Source and destination must be different');
     const qty = Number(quantity);
-    if (!qty || qty <= 0) return toast.error('Valid quantity enter karein');
-    if (fromTank && qty > fromTank.balance) return toast.error(`Tank mein sirf ${fmtNum(fromTank.balance)} L available hai`);
+    if (!qty || qty <= 0) return toast.error('Enter a valid quantity');
+    if (fromTank && qty > fromTank.balance) return toast.error(`The tank has only ${fmtNum(fromTank.balance)} L available`);
 
     setPhase('transferring');
     const minDelay = new Promise((res) => setTimeout(res, 1200));
@@ -120,7 +120,7 @@ export default function TankToTankModal({ tanks, defaultFromTankId, onClose, onD
             <div>
               <label className={labelCls}>From Tank (Source) *</label>
               <select value={fromTankId} onChange={(e) => setFromTankId(e.target.value)} className={inputCls} required>
-                <option value="">— Source Tank Select Karein —</option>
+                <option value="">— Select the Source Tank —</option>
                 {tanks.map((t) => (
                   <option key={t.id} value={t.id}>{t.name} — {fmtNum(t.balance)} L available</option>
                 ))}
@@ -129,7 +129,7 @@ export default function TankToTankModal({ tanks, defaultFromTankId, onClose, onD
             <div>
               <label className={labelCls}>To Tank (Destination) *</label>
               <select value={toTankId} onChange={(e) => setToTankId(e.target.value)} className={inputCls} required>
-                <option value="">— Destination Tank Select Karein —</option>
+                <option value="">— Select the Destination Tank —</option>
                 {tanks.filter((t) => String(t.id) !== fromTankId).map((t) => (
                   <option key={t.id} value={t.id}>{t.name} — {fmtNum(t.balance)} L available</option>
                 ))}

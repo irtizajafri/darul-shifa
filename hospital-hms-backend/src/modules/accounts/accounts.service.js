@@ -41,10 +41,10 @@ const ALLOC_LEVELS = {
 
 async function getAllocationUsage(level, id) {
   const cfg = ALLOC_LEVELS[level];
-  if (!cfg) throw Object.assign(new Error('Level sahi nahi'), { status: 400 });
+  if (!cfg) throw Object.assign(new Error('Level is not valid'), { status: 400 });
   const rowId = Number(id);
   const row = await prisma[cfg.model].findUnique({ where: { id: rowId } });
-  if (!row) throw Object.assign(new Error(`${cfg.label} nahi mila`), { status: 404 });
+  if (!row) throw Object.assign(new Error(`${cfg.label} not found`), { status: 404 });
 
   // Everything under it
   let subGlIds = [], mainAccIds = [], subAccIds = [];
@@ -92,13 +92,13 @@ function allocationLockedErr(u, action) {
   const parts = [];
   if (u.voucherLines) parts.push(`${u.voucherLines} voucher line(s)`);
   if (u.pendingDrafts) parts.push(`${u.pendingDrafts} pending draft(s)`);
-  return Object.assign(new Error(`${u.label} "${u.name}" (ya is ke neeche ke accounts) par ${parts.join(' aur ')} bane hue hain — ${action} nahi ho sakta`), { status: 409 });
+  return Object.assign(new Error(`${u.label} "${u.name}" (or the accounts under it) has ${parts.join(' and ')} made on it — cannot ${action}`), { status: 409 });
 }
 
 async function renameAllocation(level, id, name) {
   const cfg = ALLOC_LEVELS[level];
   const newName = String(name || '').trim();
-  if (!newName) throw Object.assign(new Error('Naam khali nahi ho sakta'), { status: 400 });
+  if (!newName) throw Object.assign(new Error('Name cannot be empty'), { status: 400 });
   const u = await getAllocationUsage(level, id);
   if (newName === u.name) return prisma[cfg.model].findUnique({ where: { id: u.id } });
   if (u.locked) throw allocationLockedErr(u, 'edit');
@@ -796,10 +796,10 @@ function admissionRangeOf(admFrom, admTo) {
   const from = clean(admFrom), to = clean(admTo);
   if (!from && !to) return null;
   for (const v of [from, to]) {
-    if (v && !/^\d+$/.test(v)) throw Object.assign(new Error('Admission # mein sirf number likhein'), { status: 400 });
+    if (v && !/^\d+$/.test(v)) throw Object.assign(new Error('Enter numbers only in Admission #'), { status: 400 });
   }
   const lo = from ? Number(from) : null, hi = to ? Number(to) : null;
-  if (lo != null && hi != null && lo > hi) throw Object.assign(new Error('Admission From, Admission To se chhota hona chahiye'), { status: 400 });
+  if (lo != null && hi != null && lo > hi) throw Object.assign(new Error('Admission From must be lower than Admission To'), { status: 400 });
   return { lo, hi };
 }
 const inAdmissionRange = (admissionNo, range) => {
@@ -1568,7 +1568,7 @@ async function mapDraftAccountsToBook(d, entityType) {
   ]);
   const path = [mainGl?.name, subGl?.name, mainAcc?.name, subAcc?.name].filter(Boolean).join(' → ');
   const noMatch = () => Object.assign(new Error(
-    `${BOOK_LABEL[entityType]} book mein yeh head nahi mila: "${path}". Pehle ${BOOK_LABEL[entityType]} Chart of Accounts mein bilkul isi naam se banayein.`,
+    `This head was not found in the ${BOOK_LABEL[entityType]} book: "${path}". First create it with exactly this name in the ${BOOK_LABEL[entityType]} Chart of Accounts.`,
   ), { status: 400 });
   if (!subGl || !mainAcc || (d.subAccountId && !subAcc)) throw noMatch();
 
@@ -1586,7 +1586,7 @@ async function mapDraftAccountsToBook(d, entityType) {
     const bank = await prisma.accBankAccount.findUnique({ where: { id: bankId } });
     if (bank && bank.entityType !== entityType) {
       const toBank = await prisma.accBankAccount.findFirst({ where: { entityType, bankName: sameName(bank.bankName), accountNumber: bank.accountNumber } });
-      if (!toBank) throw Object.assign(new Error(`${BOOK_LABEL[entityType]} book mein bank "${bank.bankName} ${bank.accountNumber}" nahi hai`), { status: 400 });
+      if (!toBank) throw Object.assign(new Error(`The ${BOOK_LABEL[entityType]} book has no bank "${bank.bankName} ${bank.accountNumber}"`), { status: 400 });
       bankId = toBank.id;
     }
   }
@@ -1617,7 +1617,7 @@ async function assertDraftLinksFitBook({ grnIds, consultantFeeItemIds }, entityT
     const want = entityType === 'corporate' ? 'panel' : 'cash';
     const bad = await prisma.inventoryGRN.findMany({ where: { id: { in: ids }, NOT: { paymentMode: want } }, select: { code: true } });
     if (bad.length) {
-      throw Object.assign(new Error(`Is payment mein ${bad.map((g) => g.code).join(', ')} GRN hai jo ${label} book ki nahi — isay ${label} mein nahi bheja ja sakta`), { status: 400 });
+      throw Object.assign(new Error(`This payment has GRN ${bad.map((g) => g.code).join(', ')}, which is not in the ${label} book — it cannot be sent to ${label}`), { status: 400 });
     }
   }
   const f = splitFeeIds(consultantFeeItemIds);
@@ -1627,7 +1627,7 @@ async function assertDraftLinksFitBook({ grnIds, consultantFeeItemIds }, entityT
     const rows = await prisma.clinicDischargeBillItem.findMany({ where: { id: { in: f.dbi } }, select: { admission: { select: { admissionNo: true, patientCategory: true } } } });
     const bad = rows.filter((r) => !fits(r.admission?.patientCategory));
     if (bad.length) {
-      throw Object.assign(new Error(`Is payment mein Admission #${bad.map((r) => r.admission?.admissionNo).join(', ')} ki consultant fee hai jo ${label} book ki nahi — isay ${label} mein nahi bheja ja sakta`), { status: 400 });
+      throw Object.assign(new Error(`This payment has the consultant fee of Admission #${bad.map((r) => r.admission?.admissionNo).join(', ')}, which is not in the ${label} book — it cannot be sent to ${label}`), { status: 400 });
     }
   }
   if (f.opdv.length) {
@@ -1639,7 +1639,7 @@ async function assertDraftLinksFitBook({ grnIds, consultantFeeItemIds }, entityT
     const catByNo = new Map(adms.map((a) => [a.admissionNo, a.patientCategory]));
     const bad = rows.filter((r) => !r.visit?.admitNo || !catByNo.has(r.visit.admitNo) || !fits(catByNo.get(r.visit.admitNo)));
     if (bad.length) {
-      throw Object.assign(new Error(`Is payment mein consultant fee (Admission #${[...new Set(bad.map((r) => r.visit?.admitNo || '?'))].join(', ')}) hai jo ${label} book ki nahi — isay ${label} mein nahi bheja ja sakta`), { status: 400 });
+      throw Object.assign(new Error(`This payment has a consultant fee (Admission #${[...new Set(bad.map((r) => r.visit?.admitNo || '?'))].join(', ')}) that is not in the ${label} book — it cannot be sent to ${label}`), { status: 400 });
     }
   }
 }
@@ -1656,13 +1656,13 @@ async function moveDraftExpense(id, entityType) {
     include: { grnPayments: { select: { grnId: true } } },
   });
   if (!draft) throw Object.assign(new Error('Draft not found'), { status: 404 });
-  if (draft.status !== 'pending') throw Object.assign(new Error('Yeh draft post ho chuki hai — move nahi ho sakti'), { status: 400 });
-  if (draft.clinicRefundKind) throw Object.assign(new Error('Refund / Cancel Slip draft move nahi ho sakti'), { status: 400 });
-  if (draft.entityType === entityType) throw Object.assign(new Error(`Draft pehle se ${BOOK_LABEL[entityType]} mein hai`), { status: 400 });
+  if (draft.status !== 'pending') throw Object.assign(new Error('This draft is posted — it cannot be moved'), { status: 400 });
+  if (draft.clinicRefundKind) throw Object.assign(new Error('A Refund / Cancel Slip draft cannot be moved'), { status: 400 });
+  if (draft.entityType === entityType) throw Object.assign(new Error(`The draft is already in ${BOOK_LABEL[entityType]}`), { status: 400 });
 
   // Administrative Expense is paid from Cash GL only (109).
   if (entityType === 'corporate' && splitVisitIds(draft.visitIds).adm.length) {
-    throw Object.assign(new Error('Administrative Expense ki draft Corporate mein nahi bheji ja sakti — yeh Cash GL se pay hota hai'), { status: 400 });
+    throw Object.assign(new Error('An Administrative Expense draft cannot be sent to Corporate — it is paid from Cash GL'), { status: 400 });
   }
   const mapped = await mapDraftAccountsToBook(draft, entityType);
   await assertDraftLinksFitBook({ grnIds: draft.grnPayments.map((g) => g.grnId), consultantFeeItemIds: draft.consultantFeeItemIds }, entityType);
@@ -1673,7 +1673,7 @@ async function moveDraftExpense(id, entityType) {
     where: { id: draft.id, status: 'pending', entityType: draft.entityType },
     data: { entityType, ...(mapped || {}) },
   });
-  if (!count) throw Object.assign(new Error('Draft abhi post ho gayi ya badal gayi — page refresh karein'), { status: 409 });
+  if (!count) throw Object.assign(new Error('The draft was just posted or changed — refresh the page'), { status: 409 });
   return prisma.accVoucherExpenseDraft.findUnique({ where: { id: draft.id } });
 }
 
@@ -1934,11 +1934,11 @@ function cleanAdmissionAmounts(admissionNo, amounts, total) {
   const out = {};
   for (const no of files) {
     const a = Number(src[no]);
-    if (!(a > 0)) throw Object.assign(new Error(`File ${no} ki amount likhein`), { status: 400 });
+    if (!(a > 0)) throw Object.assign(new Error(`Enter the amount for file ${no}`), { status: 400 });
     out[no] = a;
   }
   const sum = Object.values(out).reduce((s, a) => s + a, 0);
-  if (Math.abs(sum - Number(total)) > 0.01) throw Object.assign(new Error(`Files ki amounts ka total (${sum}) line ki amount (${Number(total)}) ke barabar nahi`), { status: 400 });
+  if (Math.abs(sum - Number(total)) > 0.01) throw Object.assign(new Error(`The files' total (${sum}) does not equal the line amount (${Number(total)})`), { status: 400 });
   return out;
 }
 const payeeKey = (v) => String(v || '').trim().replace(/\s+/g, ' ').toLowerCase();
@@ -1954,7 +1954,7 @@ async function assertSurgeryPaidOnce(entries, { excludeVoucherId } = {}) {
 
   const seen = new Set();
   for (const w of wanted) {
-    if (seen.has(w.key)) throw payErr(`${w.payee} ko file ${w.no} ki payment is voucher mein do dafa daali gayi hai`);
+    if (seen.has(w.key)) throw payErr(`${w.payee}'s payment for file ${w.no} is in this voucher twice`);
     seen.add(w.key);
   }
 
@@ -1975,7 +1975,7 @@ async function assertSurgeryPaidOnce(entries, { excludeVoucherId } = {}) {
     if (!paidIn.has(k)) paidIn.set(k, x.voucher?.voucherNo || '');
   }));
   const hit = wanted.find((w) => paidIn.has(w.key));
-  if (hit) throw payErr(`${hit.payee} ko file ${hit.no} ki payment pehle hi ho chuki hai (Voucher ${paidIn.get(hit.key)})`);
+  if (hit) throw payErr(`${hit.payee} has already been paid for file ${hit.no} (Voucher ${paidIn.get(hit.key)})`);
 }
 
 // One delivery (Parent GRN #) is paid in one go (owner, 2026-11-02): a
@@ -2004,7 +2004,7 @@ async function assertWholeDeliveries(grnIds) {
   if (missing.length) {
     const parent = missing[0].parentCode;
     const codes = missing.filter((g) => g.parentCode === parent).map((g) => g.code).join(', ');
-    throw payErr(`GRN ${parent} ek hi delivery hai — is ke baaqi items (${codes}) bhi isi payment mein shamil karein`);
+    throw payErr(`GRN ${parent} is one delivery — include its other items (${codes}) in this payment too`);
   }
 }
 
@@ -2016,7 +2016,7 @@ async function assertWholeDeliveries(grnIds) {
 async function assertVisitsInBook({ opdDoc, oldVisit, antIds, admIds = [] }, entityType) {
   // Administrative Expense is a Cash GL payment only (109).
   if (admIds.length && entityType === 'corporate') {
-    throw Object.assign(new Error('Administrative Expense sirf Cash GL book se pay hota hai, Corporate se nahi'), { status: 400 });
+    throw Object.assign(new Error('Administrative Expense is paid from the Cash GL book only, not Corporate'), { status: 400 });
   }
   if (entityType !== 'corporate' && entityType !== 'non-corporate') return;
   if (!opdDoc.length && !oldVisit.length && !antIds.length) return;
@@ -2033,10 +2033,10 @@ async function assertVisitsInBook({ opdDoc, oldVisit, antIds, admIds = [] }, ent
     ...antRows.filter((r) => isPanel(r.paymentType) !== panelBook).map((r) => r.serialNo || r.antenatalNo),
   ].map((x) => String(x || '-')))];
   if (!wrong.length) return;
-  const list = `${wrong.slice(0, 10).join(', ')}${wrong.length > 10 ? ` (+${wrong.length - 10} aur)` : ''}`;
+  const list = `${wrong.slice(0, 10).join(', ')}${wrong.length > 10 ? ` (+${wrong.length - 10} more)` : ''}`;
   throw Object.assign(new Error(panelBook
-    ? `Corporate book se sirf panel slips pay hoti hain — yeh slips Cash GL ki hain, wahan se pay karein: ${list}`
-    : `Yeh panel slips hain — Corporate book se pay karein, Cash GL se nahi: ${list}`), { status: 400 });
+    ? `The Corporate book pays panel slips only — these slips belong to Cash GL; pay them there: ${list}`
+    : `These are panel slips — pay them from the Corporate book, not Cash GL: ${list}`), { status: 400 });
 }
 
 // Administrative Expense slips (109): each must still be payable — carry an
@@ -2050,12 +2050,12 @@ async function assertAdminExpensePayable(admIds) {
   });
   const byId = new Map(rows.map((r) => [r.id, r]));
   const missing = admIds.filter((id) => !byId.has(id));
-  if (missing.length) throw Object.assign(new Error('Administrative Expense: kuch slips nahi mili — popup dobara khol kar select karein'), { status: 400 });
+  if (missing.length) throw Object.assign(new Error('Administrative Expense: some slips were not found — reopen the popup and select again'), { status: 400 });
   const paid = rows.filter((r) => r.adminExpensePaidAt);
-  if (paid.length) throw payErr(`In slips ka Administrative Expense pehle hi pay ho chuka hai: ${paid.map((r) => r.serialNo).slice(0, 10).join(', ')}`);
+  if (paid.length) throw payErr(`The Administrative Expense of these slips is already paid: ${paid.map((r) => r.serialNo).slice(0, 10).join(', ')}`);
   const bad = rows.filter((r) => !(Number(r.adminExpenseAmount) >= 1) || r.status !== 'active'
     || String(r.paymentType || '').trim().toLowerCase() === 'panel' || r.refundedAt);
-  if (bad.length) throw Object.assign(new Error(`In slips ka Administrative Expense pay nahi ho sakta (cancel / refund / panel, ya admin charge nahi): ${bad.map((r) => r.serialNo).slice(0, 10).join(', ')}`), { status: 400 });
+  if (bad.length) throw Object.assign(new Error(`The Administrative Expense of these slips cannot be paid (cancelled / refunded / panel, or no admin charge): ${bad.map((r) => r.serialNo).slice(0, 10).join(', ')}`), { status: 400 });
 }
 
 async function assertEntriesPayable(entries, { ignoreDrafts = false, entityType } = {}) {
@@ -2066,7 +2066,7 @@ async function assertEntriesPayable(entries, { ignoreDrafts = false, entityType 
     // correction, owner's decision 2026-10-13); a line that pays a GRN /
     // visit / fee / salary / utility / maintenance must still be above 0
     // (checked just below).
-    if (!Number.isFinite(amt)) throw Object.assign(new Error('Amount sahi nahi — khali nahi ho sakti'), { status: 400 });
+    if (!Number.isFinite(amt)) throw Object.assign(new Error('Amount is not valid — it cannot be empty'), { status: 400 });
     // A line that pays something (GRN / visit / fee / salary / utility) must
     // carry a real amount. A plain zero line is allowed — e.g. the audit-only
     // line a Cancel Slip's Pending Draft posts (refundVoucher.service tryCreateRefundDraft).
@@ -2074,7 +2074,7 @@ async function assertEntriesPayable(entries, { ignoreDrafts = false, entityType 
       || (Array.isArray(e.consultantFeeItemIds) && e.consultantFeeItemIds.length) || (Array.isArray(e.utilityBillIds) && e.utilityBillIds.length)
       || (Array.isArray(e.maintenanceIds) && e.maintenanceIds.length)
       || (e.salaryEmpCode && e.salaryMonth && e.salaryYear);
-    if (paysSomething && !(amt > 0)) throw Object.assign(new Error('Har line ki amount 0 se zyada honi chahiye'), { status: 400 });
+    if (paysSomething && !(amt > 0)) throw Object.assign(new Error('Every line\'s amount must be more than 0'), { status: 400 });
     grnIds.push(...(Array.isArray(e.grnIds) ? e.grnIds.map(Number).filter(Boolean) : []));
     const v = splitVisitIds(e.visitIds); oldVisit.push(...v.old); opdDoc.push(...v.opd); antIds.push(...v.ant); admIds.push(...v.adm);
     const f = splitFeeIds(e.consultantFeeItemIds); dbi.push(...f.dbi); opdDoc.push(...f.opdv);
@@ -2083,7 +2083,7 @@ async function assertEntriesPayable(entries, { ignoreDrafts = false, entityType 
     if (e.salaryEmpCode && e.salaryMonth && e.salaryYear) salary.push({ empCode: String(e.salaryEmpCode), salaryMonth: String(e.salaryMonth), salaryYear: String(e.salaryYear) });
   }
   const dup = (arr) => arr.find((x, i) => arr.indexOf(x) !== i);
-  if (dup(grnIds) || dup(oldVisit) || dup(opdDoc) || dup(antIds) || dup(admIds) || dup(dbi) || dup(utilIds) || dup(maintIds)) throw payErr('Ek hi cheez is voucher mein do dafa daali gayi hai');
+  if (dup(grnIds) || dup(oldVisit) || dup(opdDoc) || dup(antIds) || dup(admIds) || dup(dbi) || dup(utilIds) || dup(maintIds)) throw payErr('The same item is in this voucher twice');
   await assertVisitsInBook({ opdDoc, oldVisit, antIds, admIds }, entityType);
   await assertAdminExpensePayable(admIds);
 
@@ -2097,14 +2097,14 @@ async function assertEntriesPayable(entries, { ignoreDrafts = false, entityType 
     salary.length ? prisma.employeeSalaryPayment.findMany({ where: { OR: salary }, select: { empCode: true, salaryMonth: true, salaryYear: true, voucherNo: true } }) : [],
     maintIds.length ? prisma.inventoryMaintenance.findMany({ where: { id: { in: maintIds }, isPaid: true }, select: { moNumber: true } }) : [],
   ]);
-  if (paidGrns.length) throw payErr(`Yeh GRN pehle hi pay ho chuka hai: ${paidGrns.map((g) => g.code).join(', ')}`);
-  if (paidVisits.length || paidOpd.length || paidAnt.length) throw payErr('Kuch doctor visits ki fee pehle hi pay ho chuki hai — popup dobara khol kar select karein');
-  if (paidDbi.length) throw payErr('Kuch IPD consultant fees pehle hi pay ho chuki hain — popup dobara khol kar select karein');
-  if (paidUtil.length) throw payErr('Yeh utility bill pehle hi pay ho chuka hai');
-  if (paidMaint.length) throw payErr(`Yeh maintenance pehle hi pay ho chuki hai: ${paidMaint.map((m) => m.moNumber || '-').join(', ')}`);
+  if (paidGrns.length) throw payErr(`This GRN is already paid: ${paidGrns.map((g) => g.code).join(', ')}`);
+  if (paidVisits.length || paidOpd.length || paidAnt.length) throw payErr('Some doctor visit fees are already paid — reopen the popup and select again');
+  if (paidDbi.length) throw payErr('Some IPD consultant fees are already paid — reopen the popup and select again');
+  if (paidUtil.length) throw payErr('This utility bill is already paid');
+  if (paidMaint.length) throw payErr(`This maintenance is already paid: ${paidMaint.map((m) => m.moNumber || '-').join(', ')}`);
   if (paidSalary.length) {
     const p = paidSalary[0];
-    throw payErr(`Employee ${p.empCode} ki ${p.salaryMonth}/${p.salaryYear} salary pehle hi pay ho chuki hai (Voucher ${p.voucherNo})`);
+    throw payErr(`Employee ${p.empCode}'s ${p.salaryMonth}/${p.salaryYear} salary is already paid (Voucher ${p.voucherNo})`);
   }
   await assertWholeDeliveries(grnIds);
 
@@ -2114,7 +2114,7 @@ async function assertEntriesPayable(entries, { ignoreDrafts = false, entityType 
       || opdDoc.some((x) => r.opdDoctorIds.includes(x)) || antIds.some((x) => r.antenatalIds.includes(x)) || dbi.some((x) => r.dbiIds.includes(x))
       || admIds.some((x) => r.adminVisitIds.includes(x))
       || salary.some((x) => r.salaryKeys.includes(`${x.empCode}|${x.salaryMonth}|${x.salaryYear}`));
-    if (inDraft) throw payErr('Is payment ka Draft pehle se bana hua hai (abhi post nahi hua) — dobara pay nahi ho sakta');
+    if (inDraft) throw payErr('A Draft for this payment already exists (not posted yet) — it cannot be paid again');
   }
 }
 
@@ -2205,7 +2205,7 @@ const entryCreateData = (e) => ({
 // Confirm on an already-open voucher: add one more line to it.
 async function appendVoucherExpenseEntry(voucherId, entry) {
   const voucher = await prisma.accVoucherExpense.findUnique({ where: { id: Number(voucherId) } });
-  if (!voucher) throw Object.assign(new Error('Voucher nahi mila'), { status: 404 });
+  if (!voucher) throw Object.assign(new Error('Voucher not found'), { status: 404 });
   await assertEntriesPayable([entry], { entityType: voucher.entityType });
   await assertSurgeryPaidOnce([entry]);
   const created = await prisma.accVoucherExpenseEntry.create({ data: { ...entryCreateData(entry), voucherId: voucher.id } });
@@ -2223,8 +2223,8 @@ async function appendVoucherExpenseEntry(voucherId, entry) {
 // delete the voucher itself if that was its last line.
 async function removeVoucherExpenseEntry(voucherId, entryId) {
   const voucher = await prisma.accVoucherExpense.findUnique({ where: { id: Number(voucherId) }, include: { entries: { select: { id: true } } } });
-  if (!voucher) throw Object.assign(new Error('Voucher nahi mila'), { status: 404 });
-  if (!voucher.entries.some((e) => e.id === Number(entryId))) throw Object.assign(new Error('Yeh line is voucher ki nahi'), { status: 400 });
+  if (!voucher) throw Object.assign(new Error('Voucher not found'), { status: 404 });
+  if (!voucher.entries.some((e) => e.id === Number(entryId))) throw Object.assign(new Error('This line does not belong to this voucher'), { status: 400 });
   await unmarkEntryPaid(entryId, voucher.voucherNo);
   await prisma.accVoucherExpenseEntry.delete({ where: { id: Number(entryId) } });
   if (voucher.entries.length <= 1) {
@@ -2242,7 +2242,7 @@ async function refreshVoucherTotal(voucherId) {
 
 async function createVoucherExpense({ entityType, mode, bankId, voucherDate, entries }) {
   const voucherType = mode === 'cash' ? 'CASH' : 'BANK';
-  if (!Array.isArray(entries) || !entries.length) throw Object.assign(new Error('Kam az kam ek line zaroori hai'), { status: 400 });
+  if (!Array.isArray(entries) || !entries.length) throw Object.assign(new Error('At least one line is required'), { status: 400 });
   await assertEntriesPayable(entries, { entityType });
   await assertSurgeryPaidOnce(entries);
   const voucherNo = await generateVoucherNo(entityType, voucherDate);

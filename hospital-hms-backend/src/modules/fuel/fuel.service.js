@@ -200,7 +200,7 @@ async function deleteGeneratorEntry(id) {
   const entry = await prisma.fuelGeneratorEntry.findUnique({ where: { id: Number(id) }, include: { transfer: true } });
   if (!entry) throw new Error('Entry not found');
   if (entry.transfer) {
-    throw new Error('Ye entry ek Fuel Transfer se linked hai — isko delete karne ke liye Transfer delete karein');
+    throw new Error('This entry is linked to a Fuel Transfer — delete the Transfer to delete it');
   }
   return prisma.fuelGeneratorEntry.delete({ where: { id: Number(id) } });
 }
@@ -379,7 +379,7 @@ async function deleteFuelStock(id) {
     const currentBalance = calcBalance(stock.tankId, maps);
     if (currentBalance - stock.quantity < -0.001) {
       throw new Error(
-        `Delete nahi ho sakta — is entry ko hatane se tank ka balance negative (${(currentBalance - stock.quantity).toFixed(2)} L) ho jaega. Pehle transfers delete karein.`
+        `Cannot delete — removing this entry makes the tank balance negative (${(currentBalance - stock.quantity).toFixed(2)} L). Delete the transfers first.`
       );
     }
   }
@@ -410,7 +410,7 @@ async function createTransfer({ tankId, generatorId, quantity, rate, date, lastH
   const maps = await tankBalanceMap([Number(tankId)]);
   const available = calcBalance(Number(tankId), maps);
   if (qty > available + 0.001) {
-    throw new Error(`Tank mein sirf ${available.toFixed(2)} L available hai — ${qty} L transfer nahi ho sakta`);
+    throw new Error(`The tank has only ${available.toFixed(2)} L — ${qty} L cannot be transferred`);
   }
 
   const rt = parseNum(rate) ?? 0;
@@ -479,16 +479,16 @@ async function listTankTransfers({ fromTankId, toTankId } = {}) {
 }
 
 async function createTankTransfer({ fromTankId, toTankId, quantity, rate, date, notes }) {
-  if (!fromTankId) throw new Error('Source tank select karein');
-  if (!toTankId)   throw new Error('Destination tank select karein');
-  if (Number(fromTankId) === Number(toTankId)) throw new Error('Source aur destination alag tank honi chahiye');
+  if (!fromTankId) throw new Error('Select the source tank');
+  if (!toTankId)   throw new Error('Select the destination tank');
+  if (Number(fromTankId) === Number(toTankId)) throw new Error('Source and destination must be different tanks');
   const qty = requireNum(quantity, 'Quantity');
-  if (qty <= 0) throw new Error('Quantity zero se zyada honi chahiye');
+  if (qty <= 0) throw new Error('Quantity must be more than zero');
 
   const maps = await tankBalanceMap([Number(fromTankId)]);
   const available = calcBalance(Number(fromTankId), maps);
   if (qty > available + 0.001) {
-    throw new Error(`Tank mein sirf ${available.toFixed(2)} L available hai — ${qty} L transfer nahi ho sakta`);
+    throw new Error(`The tank has only ${available.toFixed(2)} L — ${qty} L cannot be transferred`);
   }
 
   return prisma.fuelTankTransfer.create({

@@ -14,7 +14,7 @@ import useFilterState from '../../../hooks/useFilterState';
 // patient, voucher # and user.
 
 const KIND = { slip: 'Slip', admission: 'Admission' };
-const VOUCHER = { posted: 'Voucher bana', pending: 'Pending (Day Close)', none: 'Voucher nahi' };
+const VOUCHER = { posted: 'Voucher bana', pending: 'Pending (Day Close)', none: 'No voucher' };
 
 export default function RefundStatement() {
   const { entityType } = useParams();
@@ -30,7 +30,7 @@ export default function RefundStatement() {
   const [loading, setLoading] = useState(false);
 
   const load = useCallback(async (f, t) => {
-    if (!f || !t || f > t) { toast.error('From aur To date sahi chunein'); return; }
+    if (!f || !t || f > t) { toast.error('Choose valid From and To dates'); return; }
     setLoading(true);
     try {
       setData(await getJson(`${API}/refund-statement?entityType=${entityType}&from=${f}&to=${t}`));
@@ -116,8 +116,8 @@ export default function RefundStatement() {
               <label><span>Type</span>
                 <select value={kind} onChange={(e) => setKind(e.target.value)}>
                   <option value="all">Slip + Admission</option>
-                  <option value="slip">Sirf Slip</option>
-                  <option value="admission">Sirf Admission</option>
+                  <option value="slip">Slips only</option>
+                  <option value="admission">Admissions only</option>
                 </select>
               </label>
               <label><span>Voucher</span>
@@ -125,7 +125,7 @@ export default function RefundStatement() {
                   <option value="all">Sab</option>
                   <option value="posted">Voucher bana</option>
                   <option value="pending">Pending (Day Close)</option>
-                  <option value="none">Voucher nahi</option>
+                  <option value="none">No voucher</option>
                 </select>
               </label>
               <label className="rfs-search"><span>Search</span>
@@ -147,7 +147,7 @@ export default function RefundStatement() {
                     </tr>
                   </thead>
                   <tbody>
-                    {!rows.length && <tr><td colSpan={10} className="muted">Is filter me koi refund nahi.</td></tr>}
+                    {!rows.length && <tr><td colSpan={10} className="muted">No refunds for this filter.</td></tr>}
                     {rows.map((r) => (
                       <tr key={r.key}>
                         <td className="d">{fmtDay(r.date)}</td>
@@ -176,7 +176,7 @@ export default function RefundStatement() {
               </div>
             </div>
             <p className="brc__note rfs-note">
-              20 Oct 2026 se har refund Pending Draft banta hai aur Day Close pe voucher — us se pehle ke refunds slip / admission pe likhi raqam se (slip pe ek se zyada refund ho to un ka jor ek row me). Cancel Slip (paise wapas nahi) is me nahi.
+              Since 20 Oct 2026 every refund becomes a Pending Draft and a voucher at Day Close — earlier refunds come from the amount written on the slip / admission (several refunds on one slip are added into one row). Cancel Slip (no money back) is not included.
             </p>
           </div>
         </>

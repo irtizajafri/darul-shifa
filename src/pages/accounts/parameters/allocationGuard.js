@@ -33,33 +33,33 @@ export async function guardAllocationChange(level, id, action) {
     if (!res.ok) throw new Error(json.message);
     u = json.data;
   } catch (err) {
-    toast.error(err.message || 'Check nahi ho saka');
+    toast.error(err.message || 'Could not check');
     return false;
   }
 
   const verb = action === 'rename' ? 'edit' : 'delete';
   if (u.locked) {
-    const used = [u.voucherLines && `${u.voucherLines} voucher line`, u.pendingDrafts && `${u.pendingDrafts} pending draft`].filter(Boolean).join(' aur ');
-    toast.error(`${u.label} "${u.name}" (ya is ke neeche ke accounts) par ${used} bane hue hain — ${verb} nahi ho sakta`, { duration: 6000 });
+    const used = [u.voucherLines && `${u.voucherLines} voucher line`, u.pendingDrafts && `${u.pendingDrafts} pending draft`].filter(Boolean).join(' and ');
+    toast.error(`${u.label} "${u.name}" (or the accounts under it) has ${used} made on it — cannot ${verb}`, { duration: 6000 });
     return false;
   }
 
   const { parts, linkParts } = describe(u, action === 'rename' ? u.onRename : u.onDelete);
-  const linkNote = linkParts.length ? `\n\nSaath mein ${linkParts.join(' aur ')} bhi hat jayenge.` : '';
+  const linkNote = linkParts.length ? `\n\n${linkParts.join(' and ')} will be removed too.` : '';
 
   if (action === 'rename') {
     if (!parts.length && !linkParts.length) return true;
     return confirmDialog({
-      title: `${u.label} edit karein?`,
-      message: `"${u.name}" ka naam badalne se is ke neeche ke ${parts.join(', ')} delete ho jayenge.${linkNote}\n\nNaye naam ke neeche aap ko naye ${CHILD_LABEL[level]} (aur un ke neeche ke accounts) banane honge. Jaari rakhein?`,
-      confirmLabel: 'Haan, edit karein',
+      title: `Edit ${u.label}?`,
+      message: `Renaming "${u.name}" deletes the ${parts.join(', ')} under it.${linkNote}\n\nYou will have to create new ${CHILD_LABEL[level]} (and the accounts under them) under the new name. Continue?`,
+      confirmLabel: 'Yes, edit',
       danger: true,
     });
   }
 
   return confirmDialog({
-    title: `${u.label} delete karein?`,
-    message: `"${u.name}" delete ho jayega${parts.length ? `, saath mein is ke neeche ke ${parts.join(', ')} bhi` : ''}.${linkNote}\n\nJaari rakhein?`,
+    title: `Delete ${u.label}?`,
+    message: `"${u.name}" will be deleted${parts.length ? `, together with the ${parts.join(', ')} under it` : ''}.${linkNote}\n\nContinue?`,
     confirmLabel: 'Delete',
     danger: true,
   });

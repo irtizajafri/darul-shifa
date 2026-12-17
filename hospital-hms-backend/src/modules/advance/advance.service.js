@@ -17,7 +17,7 @@ async function tryCreateAdvanceLoanVoucher(advanceLoan) {
   try {
     const chain = await accountsService.getAdvanceLoanVoucherAccountChain(ADVANCE_LOAN_VOUCHER_ENTITY_TYPE);
     if (!chain) {
-      return { warning: 'Advance/Loan save ho gaya, lekin voucher nahi bana — Accounts → Cash GL → Parameters → List Attachments mein "Employee Advance/Loan" head ko pehle kisi account se link karein.' };
+      return { warning: 'Advance/Loan saved, but no voucher was made — first link the "Employee Advance/Loan" head to an account in Accounts → Cash GL → Parameters → List Attachments.' };
     }
     const employee = advanceLoan.employee;
     const payeeName = employee ? `${employee.firstName} ${employee.lastName}`.trim() : 'Unknown Employee';
@@ -44,7 +44,7 @@ async function tryCreateAdvanceLoanVoucher(advanceLoan) {
     // Never let a voucher-posting failure undo an already-saved Advance/Loan
     // record — HR's record is the source of truth; surface the failure as a
     // warning so accounts can post it manually instead.
-    return { warning: `Advance/Loan save ho gaya, lekin voucher banate waqt error aayi: ${err.message}` };
+    return { warning: `Advance/Loan saved, but making the voucher failed: ${err.message}` };
   }
 }
 
@@ -399,9 +399,9 @@ const rs = (n) => `Rs. ${Number(n || 0).toLocaleString('en-PK')}`;
 // The "too much" message for an advance above its limit.
 function advanceLimitMessage(t) {
   if (t.limitBasis === 'net-salary') {
-    return `${monthLabel(t.month)} ki net salary ${rs(t.netSalary)}${t.laterAdvances > 0 ? ` − payslip ke baad diya gaya advance ${rs(t.laterAdvances)}` : ''} — is mahine se abhi sirf ${rs(t.available)} advance ho sakta hai`;
+    return `${monthLabel(t.month)} net salary ${rs(t.netSalary)}${t.laterAdvances > 0 ? ` − advance given after the payslip ${rs(t.laterAdvances)}` : ''} — only ${rs(t.available)} can be advanced from this month now`;
   }
-  return `${monthLabel(t.month)} ki payslip abhi save nahi hui — filhaal basic salary ke hisab se sirf ${rs(t.available)} advance ho sakta hai (ab tak ki tankhwah ${rs(t.accrued)} − pehle se advance ${rs(t.alreadyTaken)}). Payslip save karne ke baad poori net salary tak mil sakega.`;
+  return `The ${monthLabel(t.month)} payslip is not saved yet — for now, by the basic salary, only ${rs(t.available)} can be advanced (salary earned so far ${rs(t.accrued)} − advances already given ${rs(t.alreadyTaken)}). After the payslip is saved, up to the full net salary can be given.`;
 }
 
 async function list() {
