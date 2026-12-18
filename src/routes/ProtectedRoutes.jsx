@@ -536,8 +536,8 @@ export default function ProtectedRoutes() {
       <Route path="clinic/transactions/slip-transfer"               element={<PermissionGuard module="clinic" subModule="transactions" tab="slip-transfer"><SlipTransfer /></PermissionGuard>} />
       <Route path="clinic/transactions/receiving-against-admission" element={<PermissionGuard module="clinic" subModule="transactions" tab="receiving-against-admission"><ReceivingAgainstAdmission /></PermissionGuard>} />
       <Route path="clinic/transactions/cash-pending" element={<PermissionGuard module="clinic" subModule="transactions" tab="cash-pending"><CashPendingTransaction /></PermissionGuard>} />
-      {/* File & Month Status (owner, 2026-12-16) — Super Admin only: '__superadmin__' is never a grantable key. */}
-      <Route path="clinic/transactions/month-status" element={<PermissionGuard module="__superadmin__"><MonthStatus /></PermissionGuard>} />
+      {/* File & Month Status (owner, 2026-12-16): the Super Admin, or a user given the "File & Month Status" Admin option (2026-12-18). */}
+      <Route path="clinic/transactions/month-status" element={<AdminRoute power="month-status"><MonthStatus /></AdminRoute>} />
       <Route path="clinic/transactions/credit-pending" element={<PermissionGuard module="clinic" subModule="transactions" tab="credit-pending"><CreditPendingTransaction /></PermissionGuard>} />
       <Route path="clinic/transactions/discount-refund-admission"   element={<PermissionGuard module="clinic" subModule="transactions" tab="discount-refund-admission"><DiscountRefundAdmission /></PermissionGuard>} />
       <Route path="clinic/transactions/ot-register"                 element={<PermissionGuard module="clinic" subModule="transactions" tab="ot-register"><OtRegister /></PermissionGuard>} />

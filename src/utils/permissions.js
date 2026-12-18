@@ -525,6 +525,7 @@ export const ADMIN_POWERS = [
   { key: 'reserved-numbers',     label: 'Reserved Numbers (page)',              hint: 'Reserve Slip # / Admission #.' },
   { key: 'number-counters',      label: 'Number Counters',                      hint: 'Where Slip # / Admission # / Antenatal # numbering starts.' },
   { key: 'full-slip-edit',       label: 'Full Slip Edit',                       hint: 'Edit the whole slip, including its date / time.' },
+  { key: 'month-status',         label: 'File & Month Status',                  hint: 'Set the Cash / Panel open month and allow one file of a closed month.' },
   { key: 'back-date',            label: 'Back Date — Clinic',                   hint: 'Past dates on the OPD / Admission / Receiving forms.' },
   { key: 'antenatal-number',     label: 'Enter Antenatal # by hand' },
   { key: 'admission-lookup',     label: 'Admission Lookup (↵) — Admission form' },

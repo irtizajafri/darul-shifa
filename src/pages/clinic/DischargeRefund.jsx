@@ -566,7 +566,7 @@ export default function DischargeRefund({ panel = false, opd = false }) {
               <div className="dr-month-lock" role="alert"><Lock size={15} /> <span>{monthLock.message}</span></div>
             )}
             {!locked && monthLock?.exception && (
-              <div className="dr-month-open"><Unlock size={14} /> <span>This file is from {monthLock.fileMonthLabel} — allowed by the Super Admin ({monthLock.exception.openedByName}).</span></div>
+              <div className="dr-month-open"><Unlock size={14} /> <span>This file is from {monthLock.fileMonthLabel} — allowed by {monthLock.exception.openedByName || 'the Super Admin'}.</span></div>
             )}
             <div className="dr-card">
               <div className="dr-hdr-row">

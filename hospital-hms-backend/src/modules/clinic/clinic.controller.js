@@ -2990,19 +2990,21 @@ async function releaseReservedNumber(req, res, next) {
   }
 }
 
-// ── File & Month Status (Super Admin only; monthLock.service.js) ──────────
-const monthLockActor = (req) => ({ isSuperAdmin: Boolean(req.user?.isSuperAdmin), name: req.user?.name || null, email: req.user?.email || null });
+// ── File & Month Status (monthLock.service.js) ─────────────────────────────
+// The Super Admin, or a user given the "File & Month Status" Admin option
+// (permissions.admin['month-status'], owner 2026-12-18).
+const monthLockActor = async (req) => ({ canManage: await hasAdminPower(req, 'month-status'), name: req.user?.name || null, email: req.user?.email || null });
 const monthLockWrap = (fn) => async (req, res, next) => {
   try { success(res, await fn(req)); } catch (err) { if (err.status) return fail(res, err.status, err.message); next(err); }
 };
-const getMonthLock = monthLockWrap((req) => monthLock.overview(monthLockActor(req)));
-const setMonthLock = monthLockWrap((req) => monthLock.setMonth(req.params.module, req.body?.month ?? null, monthLockActor(req)));
+const getMonthLock = monthLockWrap(async (req) => monthLock.overview(await monthLockActor(req)));
+const setMonthLock = monthLockWrap(async (req) => monthLock.setMonth(req.params.module, req.body?.month ?? null, await monthLockActor(req)));
 const findMonthLockFile = monthLockWrap(async (req) => {
-  if (!req.user?.isSuperAdmin) throw Object.assign(new Error('File & Month Status is for the Super Admin only'), { status: 403 });
+  monthLock.assertCanManage(await monthLockActor(req));
   return monthLock.findFile(req.query.admissionNo);
 });
-const openMonthLockFile = monthLockWrap((req) => monthLock.openFile(req.body?.admissionNo, req.body?.note, monthLockActor(req)));
-const removeMonthLockOpen = monthLockWrap((req) => monthLock.removeOpen(req.params.id, monthLockActor(req)));
+const openMonthLockFile = monthLockWrap(async (req) => monthLock.openFile(req.body?.admissionNo, req.body?.note, await monthLockActor(req)));
+const removeMonthLockOpen = monthLockWrap(async (req) => monthLock.removeOpen(req.params.id, await monthLockActor(req)));
 
 module.exports = {
   getMonthLock, setMonthLock, findMonthLockFile, openMonthLockFile, removeMonthLockOpen,

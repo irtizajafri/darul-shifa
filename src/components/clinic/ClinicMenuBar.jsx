@@ -53,8 +53,8 @@ const menuItems = [
       { label: 'Discount & Refund Against Admission',   path: '/clinic/transactions/discount-refund-admission', perm: { sub: 'transactions', tab: 'discount-refund-admission' } },
       { label: 'Cash Pending Transaction',              path: '/clinic/transactions/cash-pending',             perm: { sub: 'transactions', tab: 'cash-pending' } },
       { label: 'Credit Pending Transaction',            path: '/clinic/transactions/credit-pending',           perm: { sub: 'transactions', tab: 'credit-pending' } },
-      // Super Admin only (owner, 2026-12-16).
-      { label: 'File & Month Status',                   path: '/clinic/transactions/month-status',             perm: { superAdmin: true } },
+      // Super Admin, or the "File & Month Status" Admin option (owner, 2026-12-18).
+      { label: 'File & Month Status',                   path: '/clinic/transactions/month-status',             perm: { admin: 'month-status' } },
       { label: 'Appointment',                           path: '/clinic/transactions/appointment',              perm: { sub: 'transactions', tab: 'appointment' } },
       { label: 'OT Register',                           path: '/clinic/transactions/ot-register',              perm: { sub: 'transactions', tab: 'ot-register' } },
       { label: 'Death Certificate',                      path: '/clinic/parameters/death-certificate',          perm: { sub: 'death-certificate' } },

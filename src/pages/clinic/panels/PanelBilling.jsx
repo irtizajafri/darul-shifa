@@ -1208,7 +1208,7 @@ export default function PanelBilling() {
             <div className="pnb-month-lock" role="alert"><Lock size={15} /> <span>{monthLock.message} Billing is view / print only.</span></div>
           )}
           {!fileClosed && monthLock?.exception && (
-            <div className="pnb-month-open"><Unlock size={14} /> <span>This file is from {monthLock.fileMonthLabel} — allowed by the Super Admin ({monthLock.exception.openedByName}).</span></div>
+            <div className="pnb-month-open"><Unlock size={14} /> <span>This file is from {monthLock.fileMonthLabel} — allowed by {monthLock.exception.openedByName || 'the Super Admin'}.</span></div>
           )}
 
           {/* ── Header ── */}

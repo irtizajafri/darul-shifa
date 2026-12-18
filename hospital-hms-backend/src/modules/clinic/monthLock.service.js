@@ -68,7 +68,7 @@ async function lockStateOf(admission) {
     exception: exception ? { openedByName: exception.openedByName, openedAt: exception.openedAt, note: exception.note } : null,
     locked,
     message: locked
-      ? `This file belongs to ${monthLabel(fileMonth)} — the open month for ${MODULE_LABEL[module]} is ${monthLabel(openMonth)}. The Super Admin can change the month or allow this file in "File & Month Status".`
+      ? `This file belongs to ${monthLabel(fileMonth)} — the open month for ${MODULE_LABEL[module]} is ${monthLabel(openMonth)}. The Super Admin (or a user with the "File & Month Status" permission) can change the month or allow this file there.`
       : null,
   };
 }
@@ -103,11 +103,13 @@ async function assertOpen({ admissionId, itemId, panelItemId } = {}) {
 }
 
 const byOf = (actor) => actor?.name || actor?.email || 'Super Admin';
-const assertSuperAdmin = (actor) => { if (!actor?.isSuperAdmin) throw fail(403, 'Only the Super Admin can change File & Month Status'); };
+// The Super Admin, or a user given the "File & Month Status" Admin option
+// (the controller works it out with hasAdminPower → actor.canManage).
+const assertCanManage = (actor) => { if (!actor?.canManage) throw fail(403, 'You may not do this — get the "File & Month Status" permission from the Super Admin'); };
 
 // month 'YYYY-MM', or null / 'auto' = back to the current month.
 async function setMonth(module, month, actor) {
-  assertSuperAdmin(actor);
+  assertCanManage(actor);
   if (!MODULES.includes(module)) throw fail(400, 'Module must be Cash or Panel');
   const next = month == null || month === '' || month === 'auto' ? null : String(month);
   if (next != null && !/^\d{4}-(0[1-9]|1[0-2])$/.test(next)) throw fail(400, 'Choose a valid month');
@@ -139,7 +141,7 @@ async function findFile(admissionNo) {
 }
 
 async function openFile(admissionNo, note, actor) {
-  assertSuperAdmin(actor);
+  assertCanManage(actor);
   const a = await findFile(admissionNo);
   if (['closed', 'wipeout'].includes(String(a.status).toLowerCase())) throw fail(400, `Admission # ${a.admissionNo} is already ${a.status}`);
   if (a.lock.exception) throw fail(400, `Admission # ${a.admissionNo} is already allowed`);
@@ -155,7 +157,7 @@ async function openFile(admissionNo, note, actor) {
 }
 
 async function removeOpen(id, actor) {
-  assertSuperAdmin(actor);
+  assertCanManage(actor);
   const row = await prisma.clinicMonthLockFileOpen.findUnique({ where: { id: Number(id) }, include: { admission: { select: { admissionNo: true } } } });
   if (!row) throw fail(404, 'Allowance not found');
   await prisma.$transaction([
@@ -170,7 +172,7 @@ async function removeOpen(id, actor) {
 // The screen: both modules, the files let through, the not-yet-closed files
 // each module's month stops, and the history.
 async function overview(actor) {
-  assertSuperAdmin(actor);
+  assertCanManage(actor);
   const st = await status();
   const [opens, pending, log] = await Promise.all([
     prisma.clinicMonthLockFileOpen.findMany({
@@ -204,4 +206,4 @@ async function overview(actor) {
   };
 }
 
-module.exports = { bizMonthOf, monthLabel, status, lockStateOf, lockStateOfId, assertOpen, setMonth, findFile, openFile, removeOpen, overview };
+module.exports = { bizMonthOf, monthLabel, status, lockStateOf, lockStateOfId, assertOpen, assertCanManage, setMonth, findFile, openFile, removeOpen, overview };
