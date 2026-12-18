@@ -9,6 +9,10 @@ export function buildEmergencyReceiptHtml({ visit, isDuplicate, printedBy }) {
   const drName = dr?.doctor?.name || '';
 
   const pt    = doc.paymentType;
+  // Panel slip (owner, 2026-12-18): the company pays later, so every amount
+  // on the patient's slip prints 0.00 — service lines, Total, Received,
+  // Balance and Grand Total. Only the print; the saved amounts don't change.
+  const isPanelSlip = pt === 'panel';
   const label = invoiceLabel(pt, { adjusted: !!(doc.admitPatient && doc.adjustPayment) });
   const isComplementary = pt === 'complementary';
 
@@ -47,7 +51,7 @@ export function buildEmergencyReceiptHtml({ visit, isDuplicate, printedBy }) {
   const dateStr   = visitDate.toLocaleDateString('en-GB', { day:'2-digit', month:'short', year:'numeric' }).replace(/ /g, '-');
   const timeStr   = visitDate.toLocaleTimeString('en-US', { hour:'2-digit', minute:'2-digit', hour12:true });
 
-  const fmt = (v) => Number(v || 0).toFixed(2);
+  const fmt = (v) => Number(isPanelSlip ? 0 : (v || 0)).toFixed(2);
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -289,7 +293,7 @@ ${BETA_WATERMARK_HTML}
       </div>
       <div class="inv-right">
         <div class="inv-received">Received &nbsp;&nbsp; ${fmt(received)}</div>
-        ${balance > 0.01 ? `<div class="inv-balance">Balance &nbsp;&nbsp; ${fmt(balance)}</div>` : ''}
+        ${isPanelSlip ? `<div class="inv-received">Balance &nbsp;&nbsp; ${fmt(0)}</div>` : balance > 0.01 ? `<div class="inv-balance">Balance &nbsp;&nbsp; ${fmt(balance)}</div>` : ''}
         ${ccCharge > 0 ? `<div class="inv-received">CC Charge (${ccPercentage}%, Min ${fmt(ccMinAmount)}) &nbsp;&nbsp; ${fmt(ccCharge)}</div>` : ''}
         ${ccCharge === 0 && pt === 'cc' && (ccPercentage > 0 || ccMinAmount > 0) ? `<div class="inv-received">CC Charge (${ccPercentage}%, Min ${fmt(ccMinAmount)}) &nbsp;&nbsp; Not Applied</div>` : ''}
         <div class="inv-grand">Grand Total: &nbsp;&nbsp; ${fmt(total)}</div>

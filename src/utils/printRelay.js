@@ -263,9 +263,9 @@ export function printHtml(html, features = DEFAULT_FEATURES, targetWindow = null
 function testPageHtml(target, pc) {
   const when = new Date().toLocaleString('en-GB');
   const thermal = target === 'thermal';
-  // Thermal: inside the left 72mm an 80mm printer actually prints (same as
-  // the thermal slip) — it used to sit 1–79mm and lose its right edge.
-  const page = thermal ? '@page { size: 80mm auto; margin: 0; } body { box-sizing: border-box; width: 72mm; padding: 3mm; margin: 0; }'
+  // Thermal: inside the left 66mm (same as the thermal slip, text 3–63mm) —
+  // it used to sit 1–79mm, then 3–69mm, and lost its right edge.
+  const page = thermal ? '@page { size: 80mm auto; margin: 0; } body { box-sizing: border-box; width: 66mm; padding: 3mm; margin: 0; }'
     : '@page { size: auto; margin: 0; } body { width: 148mm; padding: 6mm; margin: 0 auto; }';
   return `<!DOCTYPE html><html><head><meta charset="UTF-8"/><title>Test print</title><style>
     ${page}

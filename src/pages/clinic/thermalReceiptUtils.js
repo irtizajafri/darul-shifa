@@ -25,6 +25,10 @@ export function buildThermalReceiptHtml({ visit, tokenNo, isDuplicate, barcodeDa
   }).join('');
 
   const pt = doc.paymentType;
+  // Panel slip (owner, 2026-12-18): the company pays later, so every amount
+  // on the patient's slip prints 0.00 — service lines, Total, Received,
+  // Balance and Grand Total. Only the print; the saved amounts don't change.
+  const isPanelSlip = pt === 'panel';
   const label = invoiceLabel(pt, { adjusted: !!(doc.admitPatient && doc.adjustPayment) });
   const isComplementary = pt === 'complementary';
 
@@ -52,7 +56,7 @@ export function buildThermalReceiptHtml({ visit, tokenNo, isDuplicate, barcodeDa
   const dateStr = visitDate.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).replace(/ /g, '/');
   const timeStr = visitDate.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
 
-  const fmt = (v) => Number(v || 0).toFixed(2);
+  const fmt = (v) => Number(isPanelSlip ? 0 : (v || 0)).toFixed(2);
 
   // Token # shows for these departments (Ultrasound added, owner 2026-12-09).
   const TOKEN_DEPTS = ['dental opd', 'therapy', 'consultant opd', 'ultra sound, echo & color doppler'];
@@ -108,11 +112,11 @@ export function buildThermalReceiptHtml({ visit, tokenNo, isDuplicate, barcodeDa
 
   @media print {
     @page { size: 80mm auto; margin: 0; }
-    /* An 80mm printer's head prints only the left 72mm of the roll — the
-       slip used to run to ~74mm and lost its right edge (owner, 2026-12-02).
-       Kept inside 72mm from the left: text 3mm–69mm. */
+    /* An 80mm printer's head prints only part of the roll. The slip ran to
+       ~74mm and lost its right edge (owner, 2026-12-02), and at 69mm the
+       hospital's printer still cut it (2026-12-18). Text now 3mm–63mm. */
     html { margin:0; padding:0; }
-    body { margin:0; width:72mm; padding:2mm 3mm; }
+    body { margin:0; width:66mm; padding:2mm 3mm; }
   }
 </style>
 </head>
@@ -151,7 +155,7 @@ ${BETA_WATERMARK_HTML}
   <div class="th-divider"></div>
   <div class="th-invoice">${isDuplicate ? 'DUPLICATE — ' : ''}${label}</div>
   <div class="th-received"><span>Received</span><span>${fmt(received)}</span></div>
-  ${balance > 0.01 ? `<div class="th-amt balance"><span>Balance:</span><span>${fmt(balance)}</span></div>` : ''}
+  ${isPanelSlip ? `<div class="th-amt"><span>Balance:</span><span>${fmt(0)}</span></div>` : balance > 0.01 ? `<div class="th-amt balance"><span>Balance:</span><span>${fmt(balance)}</span></div>` : ''}
 
   <div class="th-amt grand"><span>Grand Total:</span><span>${fmt(total)}</span></div>
 

@@ -3,7 +3,8 @@ import { openPrintWindow } from './printRelay';
 // 80mm thermal parcha for store documents — Pharmacy GD / GIN and Inventory
 // GD (owner, 2026-12-17: "thermal pe set krdo"). Same size rules as the OPD
 // slip (thermalReceiptUtils.js): an 80mm roll, printed only inside the left
-// 72mm the printer head reaches, height growing with the content. Plain
+// 66mm (text 3mm–63mm; at 69mm the hospital's printer cut the right edge,
+// 2026-12-18), height growing with the content. Plain
 // Arial — no web font, the counter PCs are offline.
 // The print goes to the PC's thermal printer when Connected PCs has one set
 // for it (no dialog, like the OPD "Thermal & Save"); otherwise the print
@@ -15,7 +16,7 @@ const CSS = `
 @page { size: 80mm auto; margin: 0; }
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html { margin: 0; padding: 0; }
-body { font-family: Arial, Helvetica, sans-serif; font-size: 11px; color: #000; background: #fff; width: 72mm; padding: 2mm 3mm; }
+body { font-family: Arial, Helvetica, sans-serif; font-size: 11px; color: #000; background: #fff; width: 66mm; padding: 2mm 3mm; }
 .t-name { text-align: center; font-weight: 900; font-size: 13px; letter-spacing: .3px; }
 .t-title { text-align: center; font-weight: 900; font-size: 12px; margin-top: 2px; letter-spacing: .5px; }
 .t-div { border-top: 1px dashed #000; margin: 5px 0; }
@@ -36,7 +37,7 @@ table.t-items { width: 100%; border-collapse: collapse; table-layout: fixed; }
 @media print {
   @page { size: 80mm auto; margin: 0; }
   html { margin: 0; padding: 0; }
-  body { margin: 0; width: 72mm; padding: 2mm 3mm; }
+  body { margin: 0; width: 66mm; padding: 2mm 3mm; }
 }
 `;
 

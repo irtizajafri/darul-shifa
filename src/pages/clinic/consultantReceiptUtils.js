@@ -59,6 +59,10 @@ export function buildConsultantReceiptHtml({ visit, tokenNo, isDuplicate, barcod
   }).join('');
 
   const pt = doc.paymentType;
+  // Panel slip (owner, 2026-12-18): the company pays later, so every amount
+  // on the patient's slip prints 0.00 — service lines, Total, Received,
+  // Balance and Grand Total. Only the print; the saved amounts don't change.
+  const isPanelSlip = pt === 'panel';
   const label = invoiceLabel(pt, { adjusted: !!(doc.admitPatient && doc.adjustPayment) });
   const isComplementary = pt === 'complementary';
 
@@ -93,7 +97,7 @@ export function buildConsultantReceiptHtml({ visit, tokenNo, isDuplicate, barcod
     .replace(/ /g, '/');
   const timeStr = visitDate.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
 
-  const fmt = (v) => Number(v || 0).toFixed(2);
+  const fmt = (v) => Number(isPanelSlip ? 0 : (v || 0)).toFixed(2);
   const showToken = tokenNo > 0;
 
   // Administrative Expenses (Doctor Parameter's own toggle+rate) is added
@@ -248,7 +252,7 @@ ${BETA_WATERMARK_HTML}
     </div>
     <span class="received-lbl">Received&nbsp;&nbsp;${fmt(received)}</span>
   </div>
-  ${balance > 0.01 ? `<div class="amount-row balance-row"><span>Balance:</span><span>${fmt(balance)}</span></div>` : ''}
+  ${isPanelSlip ? `<div class="amount-row"><span>Balance:</span><span>${fmt(0)}</span></div>` : balance > 0.01 ? `<div class="amount-row balance-row"><span>Balance:</span><span>${fmt(balance)}</span></div>` : ''}
 
   <div class="divider"></div>
   <div class="amount-row grand"><span>Grand Total:</span><span>${fmt(total)}</span></div>

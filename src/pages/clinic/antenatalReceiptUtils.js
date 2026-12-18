@@ -12,6 +12,10 @@ import { BETA_WATERMARK_HTML } from './betaWatermark';
 export function buildAntenatalReceiptHtml({ antenatal, doctor, isDuplicate, barcodeDataUrl, printedBy }) {
   const doc = antenatal;
   const pt = doc.paymentType;
+  // Panel slip (owner, 2026-12-18): the company pays later, so every amount
+  // on the patient's slip prints 0.00 — service lines, Total, Received,
+  // Balance and Grand Total. Only the print; the saved amounts don't change.
+  const isPanelSlip = pt === 'panel';
   const label = invoiceLabel(pt);
   const isComplementary = pt === 'complementary';
 
@@ -26,7 +30,7 @@ export function buildAntenatalReceiptHtml({ antenatal, doctor, isDuplicate, barc
   const timeStr = visitDate.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
 
   const fmtDate = (v) => v ? new Date(v).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).replace(/ /g, '/') : '—';
-  const fmt = (v) => Number(v || 0).toFixed(2);
+  const fmt = (v) => Number(isPanelSlip ? 0 : (v || 0)).toFixed(2);
 
   const doctorRowHtml = doctor?.name
     ? `<div class="doctor-row"><span class="doctor-name">${doctor.name}</span></div>`
