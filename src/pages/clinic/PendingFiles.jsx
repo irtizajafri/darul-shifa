@@ -52,7 +52,7 @@ export default function PendingFiles() {
 
         <div className="fse-toggle" style={{ alignSelf: 'flex-start' }}>
           <button type="button" className={tab === 'pending' ? 'on' : ''} onClick={() => setTab('pending')}>Pending ({data?.pending.length ?? 0})</button>
-          <button type="button" className={tab === 'closed' ? 'on' : ''} onClick={() => setTab('closed')}>Auto band hui ({data?.closed.length ?? 0})</button>
+          <button type="button" className={tab === 'closed' ? 'on' : ''} onClick={() => setTab('closed')}>Auto closed ({data?.closed.length ?? 0})</button>
         </div>
 
         <div className="fse-card">

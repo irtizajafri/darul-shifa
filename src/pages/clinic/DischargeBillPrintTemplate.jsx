@@ -101,7 +101,7 @@ export function DischargeBillPrintTemplate({ detail, isDuplicate }) {
     ['Received Amount', grossReceived],
     refundTotal > 0 && ['Refund Amount', refundTotal],
     refundGiven > 0 && refundGiven !== refundTotal && ['Refund given earlier', refundGiven],
-    refundGiven > 0 && refund > 0 && ['Refund baqi', refund],
+    refundGiven > 0 && refund > 0 && ['Refund due', refund],
     balance > 0 && ['Balance', balance],
   ].filter(Boolean);
 

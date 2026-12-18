@@ -46,7 +46,7 @@ export default function PrintStatus() {
   if (config) {
     tone = direct ? (thermal && normal ? 'on' : 'half') : 'off';
     text = direct
-      ? `Seedha print: Thermal ${thermal ? '✔' : '✘'} · Normal ${normal ? '✔' : '✘'}`
+      ? `Direct print: Thermal ${thermal ? '✔' : '✘'} · Normal ${normal ? '✔' : '✘'}`
       : 'Dialog — this PC has no printers set';
   } else if (error) {
     tone = 'bad';
@@ -85,15 +85,15 @@ export default function PrintStatus() {
       {open && pos && createPortal(
         <div className="pst__pop" ref={pop} role="dialog" aria-label="Printer test" style={{ right: pos.right, bottom: pos.bottom }}>
           <div className="pst__head">
-            <strong>Is PC ke printers</strong>
+            <strong>This PC's printers</strong>
             <span>{config?.pc || '—'}</span>
           </div>
           {[['thermal', 'Thermal', thermal], ['normal', 'Normal', normal]].map(([key, label, set]) => (
             <div key={key} className="pst__row">
               <span className={`pst__dot ${set ? 'is-on' : ''}`} aria-hidden="true" />
-              <span className="pst__label">{label}: {set ? 'seedha (server se)' : 'dialog'}</span>
+              <span className="pst__label">{label}: {set ? 'direct (from the server)' : 'dialog'}</span>
               <button type="button" className="pst__btn" onClick={() => test(key)} disabled={!set || busy !== ''}>
-                {busy === key ? 'Bhej raha…' : 'Test print'}
+                {busy === key ? 'Sending…' : 'Test print'}
               </button>
               {result[key] && (
                 <div className={`pst__result ${result[key].ok ? 'is-ok' : 'is-bad'}`}>

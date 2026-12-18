@@ -135,7 +135,7 @@ export default function IncomeExpenseSummary() {
     aoa.push(['Un-presented Cheques', -cb.unpresented, ''], ['Closing Balances', '', ''], ['Petty Cash', cb.pettyCash, '']);
     cb.banks.forEach((b) => aoa.push([`Cash at Bank (closing) — ${b.name}`, b.closing, '']));
     aoa.push(['Cash at JazzCash', cb.jazzCash, ''], ['Cash in Hand', n(cb.cashInHand), ''], ['Closing Balances total', '', cb.total], ['TOTAL', '', data.totals.payments]);
-    aoa.push([], ['Receipts TOTAL', '', data.totals.receipts], ['Payments TOTAL', '', data.totals.payments], ['Farq', '', data.totals.difference]);
+    aoa.push([], ['Receipts TOTAL', '', data.totals.receipts], ['Payments TOTAL', '', data.totals.payments], ['Difference', '', data.totals.difference]);
     if (data.creditCard) aoa.push(['Credit Card Slip Amount (info)', data.creditCard.slips, ''], ['Received Amount (info)', data.creditCard.received, '']);
     aoa.push([], ['CLOSING', '', '']);
     const c = data.closing;
@@ -234,9 +234,9 @@ export default function IncomeExpenseSummary() {
                 {data.creditCard && (
                   <>
                     <tr className="is-head"><td colSpan={3}>Credit Card <span className="ies-note-inline">(for information only — not in the total)</span></td></tr>
-                    <tr className="is-info"><td>Credit Card Slip Amount <div className="ies-note">is mahine bani CC slips</div></td><td className="n">{money(data.creditCard.slips)}</td><td /></tr>
-                    <tr className="is-info"><td>Received Amount <div className="ies-note">bank se aaya (CC settlements)</div></td><td className="n">{money(data.creditCard.received)}</td><td /></tr>
-                    <tr className="is-info"><td>Farq <div className="ies-note">still with the bank / received for last month's slips</div></td><td className={`n${neg(data.creditCard.difference)}`}>{money(data.creditCard.difference)}</td><td /></tr>
+                    <tr className="is-info"><td>Credit Card Slip Amount <div className="ies-note">CC slips made this month</div></td><td className="n">{money(data.creditCard.slips)}</td><td /></tr>
+                    <tr className="is-info"><td>Received Amount <div className="ies-note">received from the bank (CC settlements)</div></td><td className="n">{money(data.creditCard.received)}</td><td /></tr>
+                    <tr className="is-info"><td>Difference <div className="ies-note">still with the bank / received for last month's slips</div></td><td className={`n${neg(data.creditCard.difference)}`}>{money(data.creditCard.difference)}</td><td /></tr>
                   </>
                 )}
                 <tr className="is-grand"><td>TOTAL</td><td /><td className={`n${neg(data.totals.receipts)}`}>{money(data.totals.receipts)}</td></tr>
@@ -270,7 +270,7 @@ export default function IncomeExpenseSummary() {
 
           <div className={`ies-diffbar${Math.abs(data.totals.difference) > 0.005 ? ' is-off' : ''}`}>
             <span>Receipts TOTAL {money(data.totals.receipts)} − Payments TOTAL {money(data.totals.payments)}</span>
-            <b>Farq: {money(data.totals.difference)}</b>
+            <b>Difference: {money(data.totals.difference)}</b>
           </div>
 
           <div className="ies-grid">

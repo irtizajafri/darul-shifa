@@ -33,9 +33,9 @@ function ModuleCard({ mod, current, stopped, onSaved }) {
   const [showList, setShowList] = useState(false);
   useEffect(() => { setMonth(mod.openMonth); }, [mod.openMonth]);
   const save = async (value) => {
-    const label = value ? new Date(`${value}-01T12:00:00`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }) : 'Auto (is mahine)';
+    const label = value ? new Date(`${value}-01T12:00:00`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }) : 'Auto (this month)';
     const ok = await confirmDialog({
-      title: `${mod.label} ka mahina: ${label}`,
+      title: `${mod.label} month: ${label}`,
       message: value
         ? `In ${mod.label}, Discharge and Refund / Distribution will work only on files admitted in ${label}. Files of other months stay locked.`
         : `${mod.label} goes back to the calendar month.`,
@@ -52,7 +52,7 @@ function ModuleCard({ mod, current, stopped, onSaved }) {
         <span className={`mst-pill ${mod.auto ? 'mst-pill--auto' : 'mst-pill--set'}`}>{mod.auto ? 'Auto' : 'Set by the Super Admin'}</span>
       </div>
       <div className="mst-open">
-        <span>Chalta mahina</span>
+        <span>Current month</span>
         <b>{mod.openMonthLabel}</b>
         {!mod.auto && <small>{mod.setByName} · {fmtDT(mod.setAt)}{mod.openMonth !== current ? ' — differs from the calendar month' : ''}</small>}
       </div>
@@ -62,7 +62,7 @@ function ModuleCard({ mod, current, stopped, onSaved }) {
         <button type="button" className="ptx-btn" disabled={busy || mod.auto} onClick={() => save(null)}>Auto</button>
       </div>
       <button type="button" className="mst-stopped" onClick={() => setShowList((s) => !s)} disabled={!stopped.length}>
-        <Lock size={13} /> {stopped.length ? `${stopped.length} khuli ${stopped.length === 1 ? 'file' : 'files'} is waqt band` : 'No open file is locked'}
+        <Lock size={13} /> {stopped.length ? `${stopped.length} open ${stopped.length === 1 ? 'file' : 'files'} locked right now` : 'No open file is locked'}
       </button>
       {showList && stopped.length > 0 && (
         <div className="table-wrap mst-list">

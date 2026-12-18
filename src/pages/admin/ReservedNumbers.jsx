@@ -129,11 +129,11 @@ function AntenatalCounterCard({ info, onSaved }) {
       </div>
       <div className="rsn-card__fields">
         <label>
-          <span>{info.year} ka agla number</span>
+          <span>Next number for {info.year}</span>
           <input inputMode="numeric" value={form.yearNext} placeholder={String(info.yearNext)} onChange={(e) => set('yearNext', e.target.value)} />
         </label>
         <label>
-          <span>Overall agla number</span>
+          <span>Overall next number</span>
           <input inputMode="numeric" value={form.overallNext} placeholder={String(info.overallNext)} onChange={(e) => set('overallNext', e.target.value)} />
         </label>
       </div>

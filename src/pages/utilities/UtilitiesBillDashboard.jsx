@@ -45,7 +45,7 @@ export default function UtilitiesBillDashboard() {
             </div>
             <div>
               <h2 className="text-lg font-semibold text-slate-800">Department Wise Meter</h2>
-              <p className="text-sm text-slate-500 mt-0.5">ICU, OT waghera ke internal sub-meters</p>
+              <p className="text-sm text-slate-500 mt-0.5">Internal sub-meters for ICU, OT etc.</p>
             </div>
           </div>
           <ChevronRight className="w-5 h-5 text-slate-400 group-hover:text-blue-500 transition-colors" />

@@ -578,7 +578,7 @@ async function findSerialClash(serialNo, ctx = {}) {
   const samePatient = (name) => ctx.source === 'pv' && sameSlipPatient(name, ctx.patientName);
   if (opd && !samePatient(opd.patientName)) return `OPD slip — ${opd.patientName}`;
   if (adm && !samePatient(adm.patientName)) return `Admission ${adm.admissionNo} — ${adm.patientName}`;
-  if (admPay && !samePatient(admPay.admission?.patientName)) return `Admission ${admPay.admission?.admissionNo} ki payment — ${admPay.admission?.patientName}`;
+  if (admPay && !samePatient(admPay.admission?.patientName)) return `Admission ${admPay.admission?.admissionNo} payment — ${admPay.admission?.patientName}`;
   if (antenatal && !samePatient(antenatal.patientName)) return `Antenatal — ${antenatal.patientName}`;
   if (pbi) return 'Provisional Bill item';
   if (opdBal) return `Balance receipt of Slip # ${opdBal.visit?.serialNo} — ${opdBal.visit?.patientName}`;
@@ -10394,7 +10394,7 @@ async function findUploadSerialClashes(rows) {
   const add = (sn, rec) => { const k = String(sn); if (!used.has(k)) used.set(k, []); used.get(k).push(rec); };
   opd.forEach((r) => add(r.serialNo, { label: 'OPD slip', patientName: r.patientName }));
   adm.forEach((r) => add(r.serialNo, { label: `Admission ${r.admissionNo}`, patientName: r.patientName, admissionNo: r.admissionNo }));
-  admPay.forEach((r) => add(r.serialNo, { label: `Admission ${r.admission?.admissionNo} ki payment`, patientName: r.admission?.patientName, admissionNo: r.admission?.admissionNo }));
+  admPay.forEach((r) => add(r.serialNo, { label: `Admission ${r.admission?.admissionNo} payment`, patientName: r.admission?.patientName, admissionNo: r.admission?.admissionNo }));
   antenatal.forEach((r) => add(r.serialNo, { label: 'Antenatal', patientName: r.patientName }));
   pbi.forEach((r) => add(r.serialNo, { label: 'Provisional Bill item', patientName: null }));
 

@@ -329,7 +329,7 @@ export default function DeathCertificatePage() {
                     <select value={manual.relationType} onChange={(e) => set('relationType', e.target.value)}>
                       {RELATION_TYPES.map((r) => <option key={r} value={r}>{r}</option>)}
                     </select>
-                    <input value={manual.relationName} onChange={(e) => set('relationName', e.target.value)} placeholder="Father / Husband naam" />
+                    <input value={manual.relationName} onChange={(e) => set('relationName', e.target.value)} placeholder="Father / Husband name" />
                   </div>
                 </div>
               </div>

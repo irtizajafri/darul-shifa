@@ -2792,7 +2792,7 @@ export default function InventoryReports() {
                       value={issuanceFilters.patientType}
                       onChange={(e) => updateIssuanceFilter('patientType', e.target.value)}
                     >
-                      <option value="">All (sab issuance)</option>
+                      <option value="">All (every issuance)</option>
                       <option value="admission">All Admitted (Cash + Panel)</option>
                       <option value="cash">Cash Patients</option>
                       <option value="panel">Panel Patients</option>

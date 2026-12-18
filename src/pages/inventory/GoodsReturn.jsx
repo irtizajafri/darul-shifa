@@ -73,7 +73,7 @@ function printMRN(mrn, targetWindow = null) {
       ${priced ? '<th style="text-align:right;">Rate</th><th style="text-align:right;">Amount</th>' : ''}
     </tr></thead>
     <tbody>${rows}</tbody>
-    ${priced ? `<tfoot><tr><td colspan="5" style="padding:6px 8px;text-align:right;font-weight:700;">Wapsi Total</td><td style="padding:6px 8px;text-align:right;font-weight:700;">${fmt(total)}</td></tr></tfoot>` : ''}
+    ${priced ? `<tfoot><tr><td colspan="5" style="padding:6px 8px;text-align:right;font-weight:700;">Return Total</td><td style="padding:6px 8px;text-align:right;font-weight:700;">${fmt(total)}</td></tr></tfoot>` : ''}
   </table>
   <div style="margin-top:32px;display:flex;justify-content:space-between;">
     <div style="text-align:center;"><div style="border-top:1px solid #374151;padding-top:4px;width:160px;">Returned By</div></div>
@@ -316,15 +316,15 @@ export default function GoodsReturn() {
           <div className="flex flex-wrap gap-4 text-sm">
             <label className="inline-flex items-center gap-2 cursor-pointer">
               <input type="radio" name="mrn-mode" checked={mode === 'admission'} onChange={() => { setMode('admission'); clearAdmission(); }} />
-              <span className="font-medium text-slate-700">Admission # se (patient ki wapsi)</span>
+              <span className="font-medium text-slate-700">By Admission # (patient return)</span>
             </label>
             <label className="inline-flex items-center gap-2 cursor-pointer">
               <input type="radio" name="mrn-mode" checked={mode === 'slip'} onChange={() => { setMode('slip'); clearAdmission(); }} />
-              <span className="font-medium text-slate-700">Panel Slip # se (OPD patient ki wapsi)</span>
+              <span className="font-medium text-slate-700">By Panel Slip # (OPD patient return)</span>
             </label>
             <label className="inline-flex items-center gap-2 cursor-pointer">
               <input type="radio" name="mrn-mode" checked={mode === 'gin'} onChange={() => setMode('gin')} />
-              <span className="font-medium text-slate-700">GIN se (department ki wapsi)</span>
+              <span className="font-medium text-slate-700">By GIN (department return)</span>
             </label>
           </div>
 
@@ -372,7 +372,7 @@ export default function GoodsReturn() {
                             <th className="px-3 py-2 text-right text-xs font-semibold text-slate-600">Returned Before</th>
                             <th className="px-3 py-2 text-right text-xs font-semibold text-slate-600">Returnable</th>
                             <th className="px-3 py-2 text-right text-xs font-semibold text-slate-600">Rate</th>
-                            <th className="px-3 py-2 text-right text-xs font-semibold text-emerald-700">Wapsi Qty</th>
+                            <th className="px-3 py-2 text-right text-xs font-semibold text-emerald-700">Return Qty</th>
                             <th className="px-3 py-2 text-right text-xs font-semibold text-slate-600">Amount</th>
                           </tr>
                         </thead>
@@ -443,7 +443,7 @@ export default function GoodsReturn() {
                 value={ginSearch}
                 onChange={(e) => { setGinSearch(e.target.value); setShowGINDropdown(true); if (!e.target.value) clearGIN(); }}
                 onFocus={() => setShowGINDropdown(true)}
-                placeholder="GIN code ya department se dhundhein..."
+                placeholder="Search by GIN code or department..."
                 className={`${inputCls} pl-9`}
               />
               {selectedGIN && (
@@ -493,7 +493,7 @@ export default function GoodsReturn() {
                       <th className="px-3 py-2 text-right text-xs font-semibold text-slate-600">Issued</th>
                       <th className="px-3 py-2 text-right text-xs font-semibold text-slate-600">Already Returned</th>
                       <th className="px-3 py-2 text-right text-xs font-semibold text-slate-600">Max Returnable</th>
-                      <th className="px-3 py-2 text-right text-xs font-semibold text-emerald-700">Wapsi Qty *</th>
+                      <th className="px-3 py-2 text-right text-xs font-semibold text-emerald-700">Return Qty *</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -551,7 +551,7 @@ export default function GoodsReturn() {
             <div>
               <label className={labelCls}>Received By (Store)</label>
               <input type="text" value={receivedBy} onChange={(e) => setReceivedBy(e.target.value)}
-                className={inputCls} placeholder="Store person ka naam" />
+                className={inputCls} placeholder="Store person's name" />
             </div>
             <div className="sm:col-span-2">
               <label className={labelCls}>Notes</label>
@@ -592,7 +592,7 @@ export default function GoodsReturn() {
               type="text"
               value={reprintSearch}
               onChange={(e) => setReprintSearch(e.target.value)}
-              placeholder="MRN code, GIN code, admission #, patient, department se dhundhein..."
+              placeholder="Search by MRN code, GIN code, admission #, patient or department..."
               className={inputCls}
             />
 

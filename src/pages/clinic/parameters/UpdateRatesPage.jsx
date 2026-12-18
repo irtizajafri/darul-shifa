@@ -86,7 +86,7 @@ export default function UpdateRatesPage() {
         wardRates: wardRows.map((r) => ({ roomCategoryId: r.roomCategoryId, enabled: r.enabled, rate: Number(r.rate) || 0 })),
         doctorRates: [...consultantRows, ...rmoRows].map((r) => ({ doctorId: r.doctorId, enabled: r.enabled, rate: Number(r.rate) || 0, status: r.status })),
       });
-      toast.success('Rates update ho gayin');
+      toast.success('Rates updated');
     } catch (e) {
       toast.error(e.message || 'Could not save');
     } finally {

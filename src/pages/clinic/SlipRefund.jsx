@@ -67,7 +67,7 @@ export default function SlipRefund() {
       setResults(json.data || []);
       setSearched(true);
     } catch {
-      toast.error('Search fail hui');
+      toast.error('Search failed');
     } finally {
       setSearching(false);
     }

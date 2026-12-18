@@ -84,9 +84,9 @@ export default function BillPrintOrderModal({ billHeads, onClose }) {
                 </td>
                 <td className="cpp-order-move">
                   <div className="cpp-order-btns">
-                    <button type="button" className="cpp-btn-icon" title="Sab se upar" aria-label="Sab se upar" disabled={i === 0} onClick={() => moveTo(i, 0)}><ChevronsUp className="w-3.5 h-3.5" /></button>
-                    <button type="button" className="cpp-btn-icon" title="Upar" aria-label="Upar" disabled={i === 0} onClick={() => moveTo(i, i - 1)}><ArrowUp className="w-3.5 h-3.5" /></button>
-                    <button type="button" className="cpp-btn-icon" title="Neeche" aria-label="Neeche" disabled={i === rows.length - 1} onClick={() => moveTo(i, i + 1)}><ArrowDown className="w-3.5 h-3.5" /></button>
+                    <button type="button" className="cpp-btn-icon" title="Move to top" aria-label="Move to top" disabled={i === 0} onClick={() => moveTo(i, 0)}><ChevronsUp className="w-3.5 h-3.5" /></button>
+                    <button type="button" className="cpp-btn-icon" title="Move up" aria-label="Move up" disabled={i === 0} onClick={() => moveTo(i, i - 1)}><ArrowUp className="w-3.5 h-3.5" /></button>
+                    <button type="button" className="cpp-btn-icon" title="Move down" aria-label="Move down" disabled={i === rows.length - 1} onClick={() => moveTo(i, i + 1)}><ArrowDown className="w-3.5 h-3.5" /></button>
                   </div>
                 </td>
               </tr>

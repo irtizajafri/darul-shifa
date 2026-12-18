@@ -83,7 +83,7 @@ function panelSplitText(f) {
   const rate = Number(f.panelRate) || 0;
   const pct = Number(f.panelPercent) || 0;
   if (rate > 0 && pct > 0 && pct <= 100) return `Doctor ${fmtSplit(rate * pct / 100)} · Hospital ${fmtSplit(rate - rate * pct / 100)}`;
-  if (pct > 0 && pct <= 100) return `Normal Charges ka ${pct}% doctor ka`;
+  if (pct > 0 && pct <= 100) return `${pct}% of Normal Charges to the doctor`;
   if (rate > 0) return 'Percentage empty: the Normal Fees rule applies';
   return 'Empty: panel slips use Normal Charges / Normal Fees';
 }
@@ -394,7 +394,7 @@ export default function ClinicDoctorPage() {
         (d) => d.name.trim().toLowerCase() === (deptTitle || '').trim().toLowerCase()
       );
       setUploadDeptTitle(match ? match.name : '');
-      toast.success(`${rows.length} tests mile${match ? ` — Department: ${match.name}` : ' — now choose the Department'}`);
+      toast.success(`${rows.length} tests found${match ? ` — Department: ${match.name}` : ' — now choose the Department'}`);
     } catch {
       toast.error('Excel parse failed');
       setUploadRows([]);
@@ -712,7 +712,7 @@ export default function ClinicDoctorPage() {
               )}
               {form.administrativeExpenseEnabled && (
                 <fieldset className="cdp-admin-depts">
-                  <legend>Kin departments ki slips pe lage</legend>
+                  <legend>Applies to slips of these departments</legend>
                   {SLIP_DEPARTMENTS.map((d) => (
                     <label key={d} className="cdp-radio">
                       <input

@@ -88,7 +88,7 @@ export default function ClinicBillHeadListPage() {
                   <th>Description</th>
                   <th>Type</th>
                   <th>Ref. Department</th>
-                  <th title="Panel Billing screen par is row ka order">Panel Seq</th>
+                  <th title="This row's order on the Panel Billing screen">Panel Seq</th>
                   <th>Status</th>
                   <th className="cpp-actions-col">Actions</th>
                 </tr>

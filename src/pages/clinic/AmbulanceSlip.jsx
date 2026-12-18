@@ -144,7 +144,7 @@ function AdmitPatientLookupModal({ onSelect, onClose, searchAdmissionsForAdjustm
           <input
             autoFocus
             className="gopd-modal-search"
-            placeholder="Admission # ya patient name…"
+            placeholder="Admission # or patient name…"
             value={q}
             onChange={e => handleSearch(e.target.value)}
           />

@@ -124,8 +124,8 @@ export default function GinTransfer() {
     if (!reason.trim()) return toast.error('Write the reason for the transfer');
     const ok = await confirmDialog({
       title: 'GIN Transfer',
-      message: `${moving.length > 1 ? `${moving.length} GIN (${moving.map((g) => g.code).join(', ')})` : `GIN # ${gin.code}`} ki medicine — Rs ${fmt2(movingTotal)} — `
-        + `Admission # ${gin.admissionNumber} (${data.admission?.patientName || gin.patientName || ''}) ke bill se hat kar `
+      message: `${moving.length > 1 ? `${moving.length} GIN (${moving.map((g) => g.code).join(', ')})` : `GIN # ${gin.code}`} medicine — Rs ${fmt2(movingTotal)} — `
+        + `leaves the bill of Admission # ${gin.admissionNumber} (${data.admission?.patientName || gin.patientName || ''}). `
         + `It goes on the bill of Admission # ${toNo} (${toCard.patientName}${toCard.bed ? `, Bed ${toCard.bed}` : ''}). OK?`,
       confirmLabel: 'Transfer',
     });
@@ -177,7 +177,7 @@ export default function GinTransfer() {
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={(e) => { if (e.key === 'Enter' && query.trim()) openGin(query.trim()); }}
-                  placeholder="GIN #, Admission # ya patient ka naam…"
+                  placeholder="GIN #, Admission # or patient name…"
                 />
                 <Search size={14} />
               </div>
@@ -260,7 +260,7 @@ export default function GinTransfer() {
 
             <table className="sadj-doc-tbl">
               <thead>
-                <tr><th>Medicine</th><th className="sadj-td-r">Qty</th><th className="sadj-td-r">Wapsi</th><th className="sadj-td-r">Rate</th><th className="sadj-td-r">Amount</th></tr>
+                <tr><th>Medicine</th><th className="sadj-td-r">Qty</th><th className="sadj-td-r">Return</th><th className="sadj-td-r">Rate</th><th className="sadj-td-r">Amount</th></tr>
               </thead>
               <tbody>
                 {gin.lines.map((l, i) => (

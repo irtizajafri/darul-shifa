@@ -53,7 +53,7 @@ export default function AdmissionPrintViewer({ title, docs, onClose }) {
               onClick={() => setActiveKey(d.key)}
             >
               {d.label}
-              {sent[d.key] && <span className="apv__sent"><Check size={12} /> Print bheja</span>}
+              {sent[d.key] && <span className="apv__sent"><Check size={12} /> Print sent</span>}
             </button>
           ))}
         </div>

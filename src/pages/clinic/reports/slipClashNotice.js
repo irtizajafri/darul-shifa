@@ -9,7 +9,7 @@ export function showSlipClashes(clashes) {
   const lines = clashes.slice(0, MAX).map((c) => `• Slip ${c.serialNo}: Excel — ${c.excelPatient}${c.excelDepartment ? ` (${c.excelDepartment})` : ''} | System — ${c.existing}`);
   if (clashes.length > MAX) lines.push(`… and ${clashes.length - MAX} more`);
   confirmDialog({
-    title: `${clashes.length} slip number(s) do jagah istemal hue`,
+    title: `${clashes.length} slip number(s) used in two places`,
     message: `Uploaded, but these Slip #s also belong to another receipt in the new system — one side's number is wrong; correct it:\n\n${lines.join('\n')}`,
     confirmLabel: 'OK',
     cancelLabel: 'Close',

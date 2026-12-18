@@ -64,7 +64,7 @@ export default function CancelRefundHistoryFilter() {
                 type="text"
                 className="cwf-input"
                 style={{ width: 260 }}
-                placeholder="Patient name ya Slip #"
+                placeholder="Patient name or Slip #"
                 value={search}
                 onChange={e => setSearch(e.target.value)}
               />

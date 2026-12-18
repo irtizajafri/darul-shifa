@@ -183,7 +183,7 @@ export default function FuelTankReport({ onBack }) {
         <div>
           <label className="block text-xs font-medium text-slate-600 mb-1">Tank</label>
           <select value={tankId} onChange={(e) => setTankId(e.target.value)} className={inputCls}>
-            <option value="">— Sab Tanks —</option>
+            <option value="">— All Tanks —</option>
             {allTanks.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
           </select>
         </div>

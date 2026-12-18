@@ -445,7 +445,7 @@ export default function GoodsIssue() {
       if (!card) { printWin?.close(); toast.error(`Admission # ${no} not found — choose a valid admission number`); return; }
       const where = [card.ward, card.bed].filter(Boolean).join(' / ');
       const ok = await confirmDialog({
-        title: 'Medicine kis patient ke bill pe?',
+        title: 'Which patient\'s bill gets this medicine?',
         message: `This GD's medicine goes on the bill of ${card.patientName} (Adm # ${card.admissionNo}${card.mrNo != null ? `, MR # ${card.mrNo}` : ''}${where ? `, ${where}` : ''}). OK?`,
         confirmLabel: 'Yes, save',
       });

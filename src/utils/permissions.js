@@ -521,19 +521,19 @@ export function accountsPermissionFor(rest) {
 // keys (hospital-hms-backend/src/middleware/adminPower.js).
 export const ADMIN_POWERS = [
   { key: 'user-management',      label: 'User Management',                      hint: 'Create / edit / deactivate users and give them module access (Manager). Cannot change their own ID or another Manager.' },
-  { key: 'connected-pcs',        label: 'Connected PCs + Printer Setup',        hint: 'PCs allow / block, direct printing ke printers.' },
+  { key: 'connected-pcs',        label: 'Connected PCs + Printer Setup',        hint: 'Allow / block PCs; printers for direct printing.' },
   { key: 'reserved-numbers',     label: 'Reserved Numbers (page)',              hint: 'Reserve Slip # / Admission #.' },
   { key: 'number-counters',      label: 'Number Counters',                      hint: 'Where Slip # / Admission # / Antenatal # numbering starts.' },
   { key: 'full-slip-edit',       label: 'Full Slip Edit',                       hint: 'Edit the whole slip, including its date / time.' },
   { key: 'back-date',            label: 'Back Date — Clinic',                   hint: 'Past dates on the OPD / Admission / Receiving forms.' },
-  { key: 'antenatal-number',     label: 'Antenatal # haath se likhna' },
+  { key: 'antenatal-number',     label: 'Enter Antenatal # by hand' },
   { key: 'admission-lookup',     label: 'Admission Lookup (↵) — Admission form' },
   { key: 'advance-edit',         label: 'Advance Payment edit — Admission Adjustment' },
-  { key: 'cancel-any-date',      label: 'Cancel Slip — har date ki slips',      hint: 'Other staff can cancel only today\'s slips.' },
+  { key: 'cancel-any-date',      label: 'Cancel Slip — slips of any date',      hint: 'Other staff can cancel only today\'s slips.' },
   { key: 'reprint-certificates', label: 'Reprint — Birth / Death Certificate' },
   { key: 'attendance-locked',    label: 'Attendance — locked rows edit' },
   { key: 'salary-lock',          label: 'Salary Lock — Accounts List Attachments' },
-  { key: 'voucher-quick-add',    label: 'Voucher Expense — Main GL / Sub GL / Account wahin se add' },
+  { key: 'voucher-quick-add',    label: 'Voucher Expense — add Main GL / Sub GL / Account right there' },
   { key: 'voucher-delete',       label: 'Voucher Expense — Delete' },
   { key: 'bank-recon-reopen',    label: 'Bank Reconciliation — Reopen' },
 ];

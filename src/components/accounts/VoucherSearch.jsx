@@ -100,7 +100,7 @@ export default function VoucherSearch({ entityType, onSelect, disabled = false, 
           type="button"
           className={`vsrch__btn${open ? ' active' : ''}`}
           onClick={toggle}
-          title="Bana hua voucher dhoondein"
+          title="Find a saved voucher"
           aria-label="Search vouchers"
           aria-expanded={open}
         >
@@ -115,7 +115,7 @@ export default function VoucherSearch({ entityType, onSelect, disabled = false, 
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } }}
-            placeholder="Voucher #, date ya Main GL se dhoondein"
+            placeholder="Search by Voucher #, date or Main GL"
           />
           {list === null ? (
             <div className="vsrch__hint">Loading vouchers…</div>

@@ -1759,7 +1759,7 @@ const HISTORY_FIELDS = [
   ['manualWrkHrs', 'Work Hrs'], ['manualOvertime', 'Overtime'], ['manualDeduction', 'Deduction'],
   ['manualTotal', 'Total'], ['waiveDeduction', 'Deduction maaf'], ['isLocked', 'Locked'],
 ];
-const histVal = (v) => (v === null || v === undefined || v === '' ? '—' : v === true ? 'Haan' : v === false ? 'No' : String(v));
+const histVal = (v) => (v === null || v === undefined || v === '' ? '—' : v === true ? 'Yes' : v === false ? 'No' : String(v));
 const ACTION_LABEL = { create: 'New record', update: 'Changed', delete: 'Removed' };
 
 function AttendanceHistory({ target, logs, loading }) {

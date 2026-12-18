@@ -302,7 +302,7 @@ export default function FullSlipEdit() {
 
         <form className="fse-search" onSubmit={handleSearch}>
           <Search size={16} className="fse-search__icon" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Slip #, MR #, Admission # ya patient ka naam…" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Slip #, MR #, Admission # or patient name…" />
           <button type="submit" disabled={searching}>{searching ? 'Searching…' : 'Search'}</button>
         </form>
 
@@ -339,7 +339,7 @@ export default function FullSlipEdit() {
           <>
             <div className="fse-card fse-meta">
               <span><b>{original.department}</b> · Slip {original.serialNo}</span>
-              <span>Bani: {fmtDateTime(original.createdAt)} · {original.createdByName || '-'}</span>
+              <span>Created: {fmtDateTime(original.createdAt)} · {original.createdByName || '-'}</span>
               {original.adjustedAt && <span className="fse-chip">Adjusted before: {fmtDateTime(original.adjustedAt)}</span>}
               {String(original.status).toLowerCase().startsWith('cancel') && <span className="fse-chip fse-chip--red">Cancelled</span>}
             </div>
@@ -512,7 +512,7 @@ export default function FullSlipEdit() {
                 {logs.length === 0 ? <p className="fse-empty">This slip has no edit history.</p> : (
                   <div className="table-wrap">
                     <table className="fse-table">
-                      <thead><tr><th>Kab</th><th>Kis ne</th><th className="r">Total</th><th className="r">Received</th><th>Slip Date</th><th>Tests</th></tr></thead>
+                      <thead><tr><th>When</th><th>By</th><th className="r">Total</th><th className="r">Received</th><th>Slip Date</th><th>Tests</th></tr></thead>
                       <tbody>
                         {logs.map((l) => (
                           <tr key={l.id}>

@@ -308,7 +308,7 @@ export default function OpdAdmitReportImportModal({ onClose }) {
             <div className="oar-import-done">
               <p><b>{result.imported}</b> new admission record(s) imported, <b>{result.refreshed}</b> already-imported one(s) refreshed with this file.</p>
               <p><b>{result.deptsCreated}</b> department rows created.</p>
-              {result.skipped > 0 && <p>{result.skipped} row(s) skipped (admission # ya department rows missing).</p>}
+              {result.skipped > 0 && <p>{result.skipped} row(s) skipped (admission # or department rows missing).</p>}
             </div>
           )}
         </div>

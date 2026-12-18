@@ -12,7 +12,7 @@ import './ConnectedDevices.scss';
 
 const API = `${API_BASE_URL}/api/devices`;
 // Printer setup by script (migration 087; IT page → counter-printers / server-printers).
-const PRINT_SETUP = { 'counter-done': 'Counter tayar — server-printers baqi', ready: 'Printer ready', failed: 'Printer masla' };
+const PRINT_SETUP = { 'counter-done': 'Counter ready — server-printers pending', ready: 'Printer ready', failed: 'Printer problem' };
 const fmtWhen = (d) => (d ? new Date(d).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
 function ago(d, now) {
   const s = Math.max(0, Math.round((now - new Date(d).getTime()) / 1000));
@@ -138,9 +138,9 @@ export default function ConnectedDevices() {
         <>
           <div className="cpc__stats">
             <div><span>Online now</span><b className="cpc__on">{counts.online}</b></div>
-            <div><span>Kul PCs</span><b>{counts.total}</b></div>
+            <div><span>Total PCs</span><b>{counts.total}</b></div>
             <div><span>Blocked</span><b className={counts.blocked ? 'cpc__bad' : ''}>{counts.blocked}</b></div>
-            <div><span>Approval ka intezar</span><b className={counts.pending ? 'cpc__warn' : ''}>{counts.pending}</b></div>
+            <div><span>Waiting for approval</span><b className={counts.pending ? 'cpc__warn' : ''}>{counts.pending}</b></div>
             <div><span>This PC</span><b className="cpc__mono">{data.myIp}</b></div>
           </div>
 
@@ -156,7 +156,7 @@ export default function ConnectedDevices() {
           <div className="cpc__card">
             <label className="cpc__search">
               <Search size={14} />
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="IP, naam, MAC ya user se dhoondein" aria-label="Search PCs" />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by IP, name, MAC or user" aria-label="Search PCs" />
             </label>
             <div className="table-wrap">
               <table className="cpc__table">
@@ -231,7 +231,7 @@ export default function ConnectedDevices() {
                             <button type="button" className="cpc__btn cpc__btn--sm cpc__btn--bad" onClick={() => block(d)} disabled={busy === d.id}><Ban size={13} /> Block</button>
                           )}
                           {!d.isServer && (
-                            <button type="button" className="cpc__btn cpc__btn--sm" onClick={() => toggleProtect(d)} disabled={busy === d.id} title={d.protected ? 'Remove protection' : 'Protected: kabhi block na ho (jaise dev PC)'}>
+                            <button type="button" className="cpc__btn cpc__btn--sm" onClick={() => toggleProtect(d)} disabled={busy === d.id} title={d.protected ? 'Remove protection' : 'Protected: never blocked (e.g. the dev PC)'}>
                               {d.protected ? <ShieldOff size={13} /> : <Shield size={13} />}
                             </button>
                           )}

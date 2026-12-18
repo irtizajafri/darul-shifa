@@ -219,7 +219,7 @@ export default function FormReprint() {
                 autoComplete="off"
                 autoFocus
               />
-              <button type="button" className="rpf-find" onClick={openFinder} title="Slip dhoondein" aria-label="Slip dhoondein">
+              <button type="button" className="rpf-find" onClick={openFinder} title="Find slip" aria-label="Find slip">
                 <Binoculars size={16} />
               </button>
             </div>
@@ -282,25 +282,25 @@ export default function FormReprint() {
 
       {finderOpen && (
         <div className="rpf-finder__overlay" onClick={closeFinder}>
-          <div className="rpf-finder" role="dialog" aria-modal="true" aria-label="Slip dhoondein" onClick={(e) => e.stopPropagation()}>
+          <div className="rpf-finder" role="dialog" aria-modal="true" aria-label="Find slip" onClick={(e) => e.stopPropagation()}>
             <div className="rpf-finder__title">
-              <span><Binoculars size={15} /> Slip dhoondein</span>
+              <span><Binoculars size={15} /> Find slip</span>
               <button type="button" className="rpf-finder__close" onClick={closeFinder} aria-label="Close"><X size={16} /></button>
             </div>
             <div className="rpf-finder__bar">
               <input
                 value={finderQ}
                 onChange={(e) => setFinderQ(e.target.value)}
-                placeholder="Slip #, MR # ya naam"
-                aria-label="Slip #, MR # ya naam"
+                placeholder="Slip #, MR # or name"
+                aria-label="Slip #, MR # or name"
                 autoFocus
               />
               <label>From <input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} /></label>
               <label>To <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} /></label>
             </div>
             <div className="rpf-finder__info">
-              <span>{finderQ.trim() ? `"${finderQ.trim()}" — sab dino me` : `${fmtDay(fromDate)} to ${fmtDay(toDate)}`}</span>
-              <span>{listLoading ? 'Searching…' : `${list?.length || 0} mile`}</span>
+              <span>{finderQ.trim() ? `"${finderQ.trim()}" — all days` : `${fmtDay(fromDate)} to ${fmtDay(toDate)}`}</span>
+              <span>{listLoading ? 'Searching…' : `${list?.length || 0} found`}</span>
             </div>
             <div className="rpf-finder__scroll">
               <table>

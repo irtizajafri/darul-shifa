@@ -152,7 +152,7 @@ export default function MedicineReportFilter() {
                 style={{ width: 300, cursor: 'pointer' }}
                 readOnly
                 value={selectedCompany ? `${selectedCompany.code} — ${selectedCompany.name}` : ''}
-                placeholder="— Sab companies —"
+                placeholder="— All companies —"
                 onClick={() => setShowCompanyPicker(true)}
               />
               {selectedCompany && (

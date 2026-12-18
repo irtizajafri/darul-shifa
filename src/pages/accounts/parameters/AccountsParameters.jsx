@@ -74,7 +74,7 @@ export default function AccountsParameters() {
       {showCopyBanner && (
         <div className="acc-parameters__copy-banner">
           <div>
-            <strong>Cash GL se copy</strong>
+            <strong>Copy from Cash GL</strong>
             <p>Copy Cash GL's Account Allocation (Main GL / Sub GL / Main Account / Sub Account) and List Attachments to Corporate. Only what Corporate lacks is created — press it as often as you like; nothing is deleted or overwritten.</p>
           </div>
           <button className="acc-parameters__copy-btn" onClick={handleCopyFromNonCorporate} disabled={copying}>

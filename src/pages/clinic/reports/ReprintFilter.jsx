@@ -65,9 +65,9 @@ function buildOtherReceiptHtml(d, printedBy) {
   }
   return null;
 }
-const KIND_HINT = { slip: 'Slip #, MR # ya naam', admission: 'Admission #, MR # ya naam', antenatal: 'Antenatal #, slip # ya naam' };
+const KIND_HINT = { slip: 'Slip #, MR # or name', admission: 'Admission #, MR # or name', antenatal: 'Antenatal #, slip # or name' };
 const KIND_DETAIL = { slip: 'Department', admission: 'Category · Status', antenatal: 'Slip' };
-const KIND_TITLE = { slip: 'Slip dhoondein', admission: 'Admission dhoondein', antenatal: 'Antenatal dhoondein' };
+const KIND_TITLE = { slip: 'Find slip', admission: 'Find admission', antenatal: 'Find antenatal' };
 const fmtDay = (iso) => (iso ? `${iso.slice(8, 10)}-${iso.slice(5, 7)}-${iso.slice(0, 4)}` : '');
 function fmtWhen(value) {
   const d = new Date(value);
@@ -293,8 +293,8 @@ export default function ReprintFilter() {
               <label>To <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} /></label>
             </div>
             <div className="rpf-finder__info">
-              <span>{finderQ.trim() ? `"${finderQ.trim()}" — sab dino me` : `${fmtDay(fromDate)} to ${fmtDay(toDate)}`}</span>
-              <span>{listLoading ? 'Searching…' : `${list?.length || 0} mile`}</span>
+              <span>{finderQ.trim() ? `"${finderQ.trim()}" — all days` : `${fmtDay(fromDate)} to ${fmtDay(toDate)}`}</span>
+              <span>{listLoading ? 'Searching…' : `${list?.length || 0} found`}</span>
             </div>
             <div className="rpf-finder__scroll">
               <table>

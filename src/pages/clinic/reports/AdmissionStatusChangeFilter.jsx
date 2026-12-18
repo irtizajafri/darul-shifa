@@ -49,7 +49,7 @@ export default function AdmissionStatusChangeFilter() {
                 type="text"
                 className="cwf-input"
                 style={{ width: 260 }}
-                placeholder="Admission #, Patient ya MR #"
+                placeholder="Admission #, Patient or MR #"
                 value={search}
                 onChange={e => setSearch(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Enter') handlePreview(); }}

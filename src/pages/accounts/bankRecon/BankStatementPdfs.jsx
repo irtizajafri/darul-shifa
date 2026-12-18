@@ -94,7 +94,7 @@ export default function BankStatementPdfs() {
     const existing = byMonth.get(month);
     if (existing) {
       const ok = await confirmDialog({
-        title: `${MONTHS[month - 1]} ${year} ki PDF badlein?`,
+        title: `Replace the ${MONTHS[month - 1]} ${year} PDF?`,
         message: `"${existing.fileName}" is already there. A new PDF you choose will replace it.`,
         confirmLabel: 'Choose a new PDF',
       });
@@ -240,7 +240,7 @@ export default function BankStatementPdfs() {
                         spellCheck={false}
                         value={pwEdit.value}
                         onChange={(e) => setPwEdit((p) => ({ ...p, value: e.target.value }))}
-                        placeholder="PDF ka password"
+                        placeholder="PDF password"
                         aria-label={`${name} ${year} PDF password`}
                       />
                       <button type="submit" className="brc__btn brc__btn--primary brc__btn--sm" disabled={pwEdit.saving || !pwEdit.value}>{pwEdit.saving ? 'Checking…' : 'Save'}</button>

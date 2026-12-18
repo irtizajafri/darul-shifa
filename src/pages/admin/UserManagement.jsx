@@ -222,7 +222,7 @@ function permissionLines(perms) {
 }
 
 const FIELD_LABEL = { name: 'Name', email: 'Email', role: 'Role', department: 'Department', employeeCode: 'Employee Code', isActive: 'Active', expiresAt: 'Expiry' };
-const ACTION_LABEL = { create: 'Banaya', update: 'Badla', delete: 'Deleted', activate: 'Activated', deactivate: 'Deactivated', password: 'Password badla' };
+const ACTION_LABEL = { create: 'Created', update: 'Updated', delete: 'Deleted', activate: 'Activated', deactivate: 'Deactivated', password: 'Password changed' };
 function historyChanges(h) {
   const b = h.before || {}, a = h.after || {};
   const fields = Object.keys(FIELD_LABEL)
@@ -256,8 +256,8 @@ function PermissionHistory() {
         <table className="w-full text-sm">
           <thead>
             <tr className="bg-gray-50 border-b border-gray-200">
-              <th className="text-left px-4 py-3 font-semibold text-gray-600">Kab</th>
-              <th className="text-left px-4 py-3 font-semibold text-gray-600">Kis ne</th>
+              <th className="text-left px-4 py-3 font-semibold text-gray-600">When</th>
+              <th className="text-left px-4 py-3 font-semibold text-gray-600">By</th>
               <th className="text-left px-4 py-3 font-semibold text-gray-600">What</th>
               <th className="text-left px-4 py-3 font-semibold text-gray-600">User</th>
               <th className="text-left px-4 py-3 font-semibold text-gray-600">Change</th>
@@ -278,7 +278,7 @@ function PermissionHistory() {
                     {c.fields.map((f) => <div key={f} className="text-gray-600">{f}</div>)}
                     {c.added.map((x) => <div key={`+${x}`} className="text-green-700">+ {x}</div>)}
                     {c.removed.map((x) => <div key={`-${x}`} className="text-red-600">− {x}</div>)}
-                    {c.password && <div className="text-amber-700">Password badla</div>}
+                    {c.password && <div className="text-amber-700">Password changed</div>}
                     {!c.fields.length && !c.added.length && !c.removed.length && !c.password && <span className="text-gray-400">—</span>}
                   </td>
                 </tr>
@@ -647,7 +647,7 @@ function UserFormModal({ isOpen, onClose, editUser, onSave, isSA }) {
         <div className="border border-amber-200 rounded-lg overflow-hidden">
           <div className="flex items-center gap-2 px-4 py-3 bg-amber-50">
             <ShieldCheck className="w-4 h-4 text-amber-700" />
-            <span className="font-semibold text-gray-800 text-sm">Admin — Super Admin ke options</span>
+            <span className="font-semibold text-gray-800 text-sm">Admin — Super Admin options</span>
             {!isSA
               ? <span className="ml-auto inline-flex items-center gap-1 text-xs text-amber-800"><Lock className="w-3.5 h-3.5" /> Only the Super Admin can change this</span>
               : !isAdminRole(form.role) && <span className="ml-auto inline-flex items-center gap-1 text-xs text-amber-800"><Lock className="w-3.5 h-3.5" /> These options open when the role is "Admin" or "Manager"</span>}

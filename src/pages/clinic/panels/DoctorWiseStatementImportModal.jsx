@@ -234,7 +234,7 @@ export default function DoctorWiseStatementImportModal({ onClose }) {
               )}
 
               <div className="dws-import-stats">
-                <div><span>File ka doctor</span><b>{preview.doctorCode} - {preview.doctorName}</b></div>
+                <div><span>Doctor in the file</span><b>{preview.doctorCode} - {preview.doctorName}</b></div>
                 <div>
                   <span>Match in the live system</span>
                   <b>{preview.doctorMatched ? `code: ${preview.doctorRealCode}` : 'Not found'}</b>

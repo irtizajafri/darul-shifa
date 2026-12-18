@@ -1657,7 +1657,7 @@ function VoucherExpenseFormInner() {
       if (j.data?.deleted) {
         setOpenVoucher(null);
         fetchNextVoucherNo(date);
-        if (!silent) toast.success(`Aakhri line hati — voucher ${j.data.voucherNo} khatam`);
+        if (!silent) toast.success(`Last line removed — voucher ${j.data.voucherNo} deleted`);
       } else if (!silent) {
         toast.success('Line removed');
       }
@@ -1879,7 +1879,7 @@ function VoucherExpenseFormInner() {
                             placeholder="Amount"
                             value={a.amount}
                             onChange={(ev) => handleAdmissionAmount(a.admissionNo, ev.target.value)}
-                            title="Is file ki amount"
+                            title="This file's amount"
                           />
                         )}
                         <button type="button" onMouseDown={(ev) => { ev.preventDefault(); handleAdmissionRemove(a.admissionNo); }}>✕</button>
@@ -2069,7 +2069,7 @@ function VoucherExpenseFormInner() {
             <div className="ve-form__field">
               <label>
                 Amount
-                {isSurgeryAcc && multiFile && <span style={{ fontWeight: 400, color: '#64748b' }}> (files ka total)</span>}
+                {isSurgeryAcc && multiFile && <span style={{ fontWeight: 400, color: '#64748b' }}> (total of the files)</span>}
                 {entry.amountLocked && (
                   <span title="This amount is auto-filled from a linked module (GRN/Consultant/Salary/etc) — it cannot be edited in Accounts.">
                     {' '}<Lock size={11} style={{ display: 'inline', verticalAlign: 'middle', color: '#64748b' }} />
@@ -2762,7 +2762,7 @@ function VoucherExpenseFormInner() {
                     type="button"
                     className={`ve-pf-pick-${key}`}
                     title={`${label} — find and pick an admission`}
-                    aria-label={`${label} — admission dhoondein`}
+                    aria-label={`${label} — find an admission`}
                     onClick={() => setPfPicker(key)}
                     style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 30, height: 28, border: '1px solid #cbd5e1', borderRadius: 4, background: '#fff', color: '#334155', cursor: 'pointer' }}
                   >

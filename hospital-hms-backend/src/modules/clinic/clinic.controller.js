@@ -2117,7 +2117,7 @@ async function previewMedicineImport(req, res, next) {
 async function confirmMedicineImport(req, res, next) {
   try {
     const data = await service.confirmMedicineImport(req.body.rows);
-    success(res, data, `${data.created} medicines add hui, ${data.updated} update hui`);
+    success(res, data, `${data.created} medicines added, ${data.updated} updated`);
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
     next(err);

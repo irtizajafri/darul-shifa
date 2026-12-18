@@ -737,7 +737,7 @@ export default function SalesInvoice() {
                         </tr>
                       ))}
                       <tr className="bg-amber-50/60 font-semibold">
-                        <td colSpan={4} className="px-3 py-1.5 text-right text-slate-700">Wapsi Total</td>
+                        <td colSpan={4} className="px-3 py-1.5 text-right text-slate-700">Return Total</td>
                         <td className="px-3 py-1.5 text-right text-amber-700">{admReturnTotal.toFixed(2)}</td>
                       </tr>
                     </>

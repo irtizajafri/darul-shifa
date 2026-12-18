@@ -431,7 +431,7 @@ export default function OtRegister() {
 
         {admission && (
           <div className="otr-list">
-            <div className="otr-list-title">Is admission ki OT entries <span>{otList.length}</span></div>
+            <div className="otr-list-title">OT entries of this admission <span>{otList.length}</span></div>
             {otList.length === 0 ? (
               <div className="otr-list-empty">No entries yet — fill in the form above and Save.</div>
             ) : (

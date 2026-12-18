@@ -19,7 +19,7 @@ function describe(u, links) {
     u.under.subAccount && `${u.under.subAccount} Sub Account`,
   ].filter(Boolean);
   const linkParts = [
-    links.headLinks && `List Attachments ke ${links.headLinks} head link`,
+    links.headLinks && `${links.headLinks} head link(s) in List Attachments`,
     links.payeeNames && `${links.payeeNames} payee name`,
   ].filter(Boolean);
   return { parts, linkParts };

@@ -359,19 +359,19 @@ export default function PharmacyReports() {
           <div className="ph-field"><span>Admission #</span>
             <div className="ph-pick">
               <input className="ph-input" aria-label="Admission #" value={f.admissionNumber} onChange={(e) => set('admissionNumber', e.target.value)} />
-              <button type="button" className="ph-pick__btn" title="Admission dhoondein" aria-label="Find admission" onClick={() => setPicker('admission')}><Binoculars size={15} /></button>
+              <button type="button" className="ph-pick__btn" title="Find admission" aria-label="Find admission" onClick={() => setPicker('admission')}><Binoculars size={15} /></button>
             </div>
           </div>
           <div className="ph-field"><span>Panel Slip #</span>
             <div className="ph-pick">
               <input className="ph-input" aria-label="Panel Slip #" value={f.opdSlipNo} onChange={(e) => set('opdSlipNo', e.target.value)} />
-              <button type="button" className="ph-pick__btn" title="Panel slip dhoondein" aria-label="Find panel slip" onClick={() => setPicker('slip')}><Binoculars size={15} /></button>
+              <button type="button" className="ph-pick__btn" title="Find panel slip" aria-label="Find panel slip" onClick={() => setPicker('slip')}><Binoculars size={15} /></button>
             </div>
           </div>
           <div className="ph-field"><span>Medicine</span>
             <div className="ph-pick">
               <input className="ph-input" aria-label="Medicine" value={f.medicine} onChange={(e) => setF((x) => ({ ...x, medicine: e.target.value, medicineId: '' }))} placeholder="Name or code" />
-              <button type="button" className="ph-pick__btn" title="Medicine dhoondein" aria-label="Find medicine" onClick={() => setPicker('medicine')}><Binoculars size={15} /></button>
+              <button type="button" className="ph-pick__btn" title="Find medicine" aria-label="Find medicine" onClick={() => setPicker('medicine')}><Binoculars size={15} /></button>
             </div>
           </div>
           {isSummary && (

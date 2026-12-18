@@ -267,7 +267,7 @@ export default function MedicineIssuanceImportModal({ onClose }) {
             <div className="mrp-import-done">
               <p><b>{result.imported}</b> new patient record(s) imported, <b>{result.refreshed}</b> already-imported one(s) refreshed with this file.</p>
               <p><b>{result.itemsCreated}</b> medicine rows created.</p>
-              {result.skipped > 0 && <p>{result.skipped} row(s) skipped (admission # ya admit date missing/invalid).</p>}
+              {result.skipped > 0 && <p>{result.skipped} row(s) skipped (admission # or admit date missing/invalid).</p>}
             </div>
           )}
         </div>

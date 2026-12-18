@@ -87,7 +87,7 @@ export default function CancelSlip() {
       setResults(filtered);
       setSearched(true);
     } catch {
-      toast.error('Search fail hui');
+      toast.error('Search failed');
     } finally {
       setSearching(false);
     }

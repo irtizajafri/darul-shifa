@@ -87,7 +87,7 @@ export default function FuelManagement() {
             </div>
             <div>
               <h2 className="text-lg font-semibold text-slate-800">Daily Report</h2>
-              <p className="text-sm text-slate-500 mt-0.5">Tanks, Vehicles & Generators — din-wise activity</p>
+              <p className="text-sm text-slate-500 mt-0.5">Tanks, Vehicles & Generators — day-wise activity</p>
             </div>
           </div>
           <ChevronRight className="w-5 h-5 text-slate-400 group-hover:text-teal-500 transition-colors" />

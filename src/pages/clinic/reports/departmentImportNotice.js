@@ -29,7 +29,7 @@ export function showImportedDepartments(info) {
   ].filter(Boolean).join('\n\n');
 
   confirmDialog({
-    title: 'Upload ke departments',
+    title: 'Departments in the upload',
     message,
     confirmLabel: 'OK',
     cancelLabel: 'Close',

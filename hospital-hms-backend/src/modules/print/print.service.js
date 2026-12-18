@@ -230,7 +230,7 @@ async function registerCounter(ip, body = {}) {
     ...(thermalShare ? { thermalPrinter: `\\\\${ip}\\${thermalShare}` } : {}),
     ...(normalShare ? { normalPrinter: `\\\\${ip}\\${normalShare}` } : {}),
     printSetup: 'counter-done',
-    printNote: `Counter tayar (${names}) — ab server pe server-printers chalayein`,
+    printNote: `Counter ready (${names}) — now run server-printers on the server`,
     printShareUser: user,
     printSharePassword: password,
     printSetupAt: new Date(),

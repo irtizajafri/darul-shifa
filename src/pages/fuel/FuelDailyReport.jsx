@@ -111,7 +111,7 @@ export default function FuelDailyReport({ onBack }) {
             <CalendarDays className="w-5 h-5 text-slate-400" />
             Daily Report
           </h1>
-          <p className="text-sm text-slate-500">Tanks, Vehicles & Generators — din-wise activity</p>
+          <p className="text-sm text-slate-500">Tanks, Vehicles & Generators — day-wise activity</p>
         </div>
         <Button label="Print" icon={Printer} size="sm" variant="outline" onClick={handlePrint} disabled={!data} />
       </div>

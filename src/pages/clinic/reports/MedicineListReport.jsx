@@ -433,7 +433,7 @@ function ImportModal({ onClose, onImported }) {
       const res = await confirmMedicineImport(parsedRows);
       setResult(res);
       setStep('done');
-      toast.success(`${res.created} medicines add hui, ${res.updated} update hui`);
+      toast.success(`${res.created} medicines added, ${res.updated} updated`);
     } catch (err) {
       toast.error(err.message || 'Import failed');
     } finally {

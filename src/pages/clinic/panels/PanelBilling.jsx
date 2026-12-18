@@ -682,7 +682,7 @@ export default function PanelBilling() {
         billingAmount: d.billingAmount + rows.reduce((s, r) => s + Number(r.amount || 0), 0),
       }));
       setPackagePicker(null);
-      toast.success(`${rows.length} medicine bill me add ho gayin`);
+      toast.success(`${rows.length} medicine(s) added to the bill`);
     } catch (e) {
       toast.error(e.message || 'Could not add');
     } finally {
@@ -1251,7 +1251,7 @@ export default function PanelBilling() {
             {/* Slip bill = the patient's slips of one business day (8 AM – 8 AM). */}
             {isOpd && (
               <div className="pnb-hg pnb-hg--wide">
-                <label>Slips (is din ki)</label>
+                <label>Slips (this day)</label>
                 <div className="pnb-val">{data.admission.slips?.map((sl) => `${sl.serialNo} (${sl.department})`).join(', ') || '—'}</div>
               </div>
             )}
@@ -1266,7 +1266,7 @@ export default function PanelBilling() {
                     onChange={(v) => handlePartyChange('company', v)}
                     getKey={(c) => c.id}
                     getLabel={(c) => `${c.code} — ${c.name}`}
-                    placeholder="Company code / naam…"
+                    placeholder="Company code / name…"
                     size="sm"
                     enterAdvances
                   />
@@ -1286,7 +1286,7 @@ export default function PanelBilling() {
                     onChange={(v) => handlePartyChange('employee', v)}
                     getKey={(e) => e.id}
                     getLabel={(e) => `${e.empCode} — ${e.name}`}
-                    placeholder="Employee code / naam…"
+                    placeholder="Employee code / name…"
                     size="sm"
                     enterAdvances
                   />
@@ -1458,7 +1458,7 @@ export default function PanelBilling() {
               </div>
               <div className="pnb-fg pnb-fg--sm">
                 <label>Rate</label>
-                <input value={customRate} onChange={(e) => setCustomRate(e.target.value)} placeholder="apni rate" />
+                <input value={customRate} onChange={(e) => setCustomRate(e.target.value)} placeholder="Your rate" />
               </div>
               <div className="pnb-fg pnb-fg--sm">
                 <label>Date</label>
@@ -1775,7 +1775,7 @@ function HeadAddRow({ typeKey, subDepartments, fetchMedicineList, createMedicine
       </div>
       <div className="pnb-fg pnb-fg--sm">
         <label>Rate</label>
-        <input value={rate} onChange={(e) => setRate(e.target.value)} placeholder="apni rate" />
+        <input value={rate} onChange={(e) => setRate(e.target.value)} placeholder="Your rate" />
       </div>
       <div className="pnb-fg pnb-fg--sm">
         <label>Date</label>
@@ -1834,8 +1834,8 @@ function NewPartyModal({ kind, company, onClose, onSaved }) {
             <input value={code} onChange={(e) => setCode(e.target.value)} autoFocus placeholder={isCompany ? 'e.g. ABC' : 'e.g. 36-Z'} />
           </div>
           <div className="pnb-fg">
-            <label>Naam</label>
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder={isCompany ? 'Company ka naam' : 'Employee ka naam'} />
+            <label>Name</label>
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder={isCompany ? 'Company name' : 'Employee name'} />
           </div>
           <button className="pnb-add-btn" onClick={handleSave} disabled={saving} data-enter-submit tabIndex={-1}>
             {saving ? 'Saving…' : 'Save & Use'}
@@ -2058,9 +2058,9 @@ function useDetailRows({ selections, setSelections, mergeInto, nameOf, fields, o
         done += 1;
         setSelections((s) => s.filter((r) => r.key !== row.key));
       }
-      toast.success(`${done} line(s) delete ho gayin`);
+      toast.success(`${done} line(s) deleted`);
     } catch (e) {
-      toast.error(`${done} delete hui, phir: ${e.message || 'Could not delete'}`);
+      toast.error(`${done} deleted, then: ${e.message || 'Could not delete'}`);
     } finally {
       setDeleting(false);
     }

@@ -107,7 +107,7 @@ export default function ClinicPanelBillHeadListPage() {
           setEditing(created); // stay open to add medicines immediately
           toast.success('Head created — now add medicines');
         } else {
-          toast.success('Head banaya');
+          toast.success('Head created');
           closeModal();
         }
       }

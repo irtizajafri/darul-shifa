@@ -3897,7 +3897,7 @@ export default function Reports() {
                       {r.state !== 'unpaid' ? '-' : r.slipSaved ? fmtPkr(r.unpaid) : (
                         <span title="Save this month's payslip from Reports → Payslip — then the net salary shows">
                           <span style={{ color: '#b45309', fontWeight: 600 }}>Payslip not saved</span>
-                          <span style={{ display: 'block', fontSize: 11, fontWeight: 400, color: '#94a3b8' }}>poori {fmtPkr(r.gross)}</span>
+                          <span style={{ display: 'block', fontSize: 11, fontWeight: 400, color: '#94a3b8' }}>Gross {fmtPkr(r.gross)}</span>
                         </span>
                       )}
                     </td>

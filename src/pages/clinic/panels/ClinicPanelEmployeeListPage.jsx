@@ -76,7 +76,7 @@ export default function ClinicPanelEmployeeListPage() {
             value={companyId}
             onChange={(v) => setCompanyId(v || 'ALL')}
             getKey={(c) => c.id}
-            getLabel={(c) => (c.id === 'ALL' ? '— Sab companies —' : `${c.code} — ${c.name}`)}
+            getLabel={(c) => (c.id === 'ALL' ? '— All companies —' : `${c.code} — ${c.name}`)}
             clearable={false}
             size="sm"
             style={{ width: 280 }}

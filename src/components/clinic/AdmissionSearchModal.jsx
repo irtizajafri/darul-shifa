@@ -103,7 +103,7 @@ export default function AdmissionSearchModal({ onSelect, onClose, title = 'Selec
           {total == null
             ? 'Loading…'
             : term
-              ? `"${term}": ${total.toLocaleString('en-PK')} mile${rows.length < total ? ` — ${rows.length.toLocaleString('en-PK')} shown; scroll down for more` : ''}`
+              ? `"${term}": ${total.toLocaleString('en-PK')} found${rows.length < total ? ` — ${rows.length.toLocaleString('en-PK')} shown; scroll down for more` : ''}`
               : `${total.toLocaleString('en-PK')} admissions in all — newest first. Search by Admission # or name, or scroll down.`}
         </div>
         <div className="asm-body" onScroll={onScroll}>
