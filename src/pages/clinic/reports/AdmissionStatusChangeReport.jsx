@@ -7,6 +7,7 @@ import { useClinicStore } from '../../../store/useClinicStore';
 import { printElementInPopup } from '../../../utils/printPopup';
 import './AdmissionStatusChangeReport.scss';
 import { useShallow } from 'zustand/react/shallow';
+import { fullPatientName } from '../../../utils/patientName';
 
 function fmtDateTime(d) {
   if (!d) return '—';
@@ -58,7 +59,7 @@ export default function AdmissionStatusChangeReport() {
       if (fromDate && (!ymd || ymd < fromDate)) return false;
       if (toDate && (!ymd || ymd > toDate)) return false;
       if (q) {
-        const hay = `${r.admissionNo || ''} ${r.patientTitle || ''} ${r.patientName || ''} ${r.mrNo || ''}`.toLowerCase();
+        const hay = `${r.admissionNo || ''} ${fullPatientName(r.patientTitle, r.patientName)} ${r.mrNo || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -80,7 +81,7 @@ export default function AdmissionStatusChangeReport() {
     aoa.push(['Admission #', 'Patient', 'MR #', 'Advance Payment', 'Admitted On', 'Reason', 'Wiped Out By', 'Wiped Out At']);
     rows.forEach((r) => aoa.push([
       r.admissionNo,
-      `${r.patientTitle || ''} ${r.patientName || ''}`.trim(),
+      fullPatientName(r.patientTitle, r.patientName),
       r.mrNo || '—',
       r.advancePayment != null ? Number(r.advancePayment) : '—',
       fmtDateTime(r.admittedAt),
@@ -130,7 +131,7 @@ export default function AdmissionStatusChangeReport() {
                 {rows.map((r) => (
                   <tr key={r.id}>
                     <td>{r.admissionNo}</td>
-                    <td>{r.patientTitle} {r.patientName}</td>
+                    <td>{fullPatientName(r.patientTitle, r.patientName)}</td>
                     <td>{r.mrNo || '—'}</td>
                     <td className="ascr-td-r">{fmt2(r.advancePayment)}</td>
                     <td>{fmtDateTime(r.admittedAt)}</td>

@@ -7,6 +7,7 @@ import { useAuthStore, SUPER_ADMIN_EMAIL } from '../../store/useAuthStore';
 import { canAdmin } from '../../utils/permissions';
 import './CancelSlip.scss';
 import { API_BASE_URL } from '../../config';
+import { fullPatientName } from '../../utils/patientName';
 
 const API = `${API_BASE_URL}/api/clinic`;
 
@@ -249,7 +250,7 @@ export default function CancelSlip() {
               <label className="cnsl-label">Date &amp; Time</label>
               <span className="cnsl-value">{fmtDateTime(visit.createdAt)}</span>
               <label className="cnsl-label cnsl-label--inline">Patient Name</label>
-              <span className="cnsl-value">{visit.patientType} {visit.patientName}</span>
+              <span className="cnsl-value">{fullPatientName(visit.patientType, visit.patientName)}</span>
             </div>
 
             <div className="cnsl-form-row">

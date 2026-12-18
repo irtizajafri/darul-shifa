@@ -19,6 +19,8 @@ import PrintStatus from '../../components/clinic/PrintStatus';
 import { useShallow } from 'zustand/react/shallow';
 import BackDateField from '../../components/clinic/BackDateField';
 import AutoNumberField from '../../components/clinic/AutoNumberField';
+import { fullPatientName, moveTitleOutOfName } from '../../utils/patientName';
+import { panelPatient } from './panelPatientName';
 
 const departmentName = 'Consultant OPD';
 const layout = 'doctor';
@@ -248,14 +250,18 @@ function PanelModal({ onSelect, onClose }) {
     if (!employeeId) return toast.error('Select an employee');
     const emp = selectedEmployee;
     const dep = dependentIdx !== '' ? dependents[Number(dependentIdx)] : null;
-    const patientName = dep
-      ? `${dep.title} ${dep.name}`
-      : `${emp.title} ${emp.name}`;
+    // The record's title goes to the Patient Type list and the name carries
+    // none (panelPatientName.js, as on the Admission form) — prints read
+    // "MR ALI", never "MAST MR ALI" (owner, 2026-12-18).
+    const pick = panelPatient(dep || emp);
     onSelect({
       panelCompanyId: Number(companyId),
       panelEmployeeId: Number(employeeId),
       panelDependentId: dep?.id || null,
-      patientName,
+      patientName: pick.patientName,
+      patientTitle: pick.patientTitle,
+      gender: pick.gender,
+      checkGender: pick.checkGender,
       panelLabel: `${panelCompanies.find(c => c.id === Number(companyId))?.code} / ${emp.empCode}${dep ? ` / ${dep.code}` : ''}`,
       dob: dep ? formatDob(dep.dob) : formatDob(emp.dob),
     });
@@ -294,7 +300,7 @@ function PanelModal({ onSelect, onClose }) {
                 value={employeeId}
                 onChange={handleEmployeeChange}
                 getKey={e => e.id}
-                getLabel={e => `${e.empCode} — ${e.title} ${e.name}`}
+                getLabel={e => `${e.empCode} — ${fullPatientName(e.title, e.name)}`}
                 placeholder="Select Employee"
                 disabled={!companyId}
               />
@@ -314,7 +320,7 @@ function PanelModal({ onSelect, onClose }) {
                 >
                   <option value="">— Employee (self) —</option>
                   {dependents.map((d, i) => (
-                    <option key={i} value={i}>{d.code} — {d.title} {d.name} ({d.relation})</option>
+                    <option key={i} value={i}>{d.code} — {fullPatientName(d.title, d.name)} ({d.relation})</option>
                   ))}
                 </select>
               </div>
@@ -512,10 +518,14 @@ export default function ConsultantOPD() {
     setShowEmpModal(false);
   }
 
-  function handlePanelSelect({ panelCompanyId, panelEmployeeId, panelDependentId, patientName, panelLabel, dob }) {
+  function handlePanelSelect({ panelCompanyId, panelEmployeeId, panelDependentId, patientName, patientTitle, gender, checkGender, panelLabel, dob }) {
     const dobVal = dob || '';
-    setForm(f => ({ ...f, panelCompanyId, panelEmployeeId, panelDependentId, patientName, panelLabel, dob: dobVal, ...dobToAge(dobVal) }));
+    // The panel title fills Patient Type; the name comes without it.
+    const patientType = ADMISSION_TITLE_MAP[patientTitle];
+    setForm(f => ({ ...f, panelCompanyId, panelEmployeeId, panelDependentId, patientName, panelLabel, dob: dobVal, ...dobToAge(dobVal), ...(patientType ? { patientType } : {}), ...(gender ? { gender } : {}) }));
     setShowPanelModal(false);
+    // "Baby" doesn't say boy or girl, and panel records mostly keep "male".
+    if (checkGender) toast(`Baby — check the Sex (panel record: ${gender === 'female' ? 'Female' : 'Male'})`, { icon: '⚠️', duration: 6000 });
   }
 
   function toggleLeft(rowId) {
@@ -966,6 +976,7 @@ export default function ConsultantOPD() {
                 data-kf="name"
                 value={form.patientName}
                 onChange={e => set('patientName', e.target.value)}
+                onBlur={() => setForm(f => moveTitleOutOfName(f, { options: PATIENT_TYPES, titleKey: 'patientType', genderFor: genderForPatientType }))}
                 placeholder={
                   form.patientCategory === 'staff' ? 'Select employee to fill…' :
                   form.patientCategory === 'panel' ? 'Select panel to fill…' : ''

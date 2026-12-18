@@ -1,5 +1,6 @@
 const prisma = require('../../config/db');
 const { resolveDepartment, departmentKey } = require('./clinic.service');
+const { fullPatientName } = require('../../utils/patientName');
 
 // Clinic → Inquiries → Patient Search (owner, 2026-11-17), after the old
 // system's screen: Patient Name, Visit Date from–to, Phone #, Sex, Department,
@@ -138,7 +139,7 @@ async function searchPatients({ name, fromDate, toDate, phone, sex, departmentId
     if (lower(v.paymentType) === 'canceled' || !(await deptMatches(v.department))) continue;
     rows.push({
       key: `opd-${v.id}`, source: 'Slip', at: v.createdAt, slipNo: v.serialNo, admitNo: v.admitNo || null, mrNo: v.mrNo ?? null,
-      patientName: `${v.patientType || ''} ${v.patientName || ''}`.trim(), age: ageText(v.age, v.ageMonths, v.ageDays), gender: v.gender || '',
+      patientName: fullPatientName(v.patientType, v.patientName), age: ageText(v.age, v.ageMonths, v.ageDays), gender: v.gender || '',
       phone: v.phoneNo || '', department: v.department || '',
       subDept: [...new Set(v.doctors.map((d) => d.subDept?.name).filter(Boolean))].join(', '),
       doctor: [...new Set(v.doctors.map((d) => d.doctor?.name).filter(Boolean))].join(', '),
@@ -160,7 +161,7 @@ async function searchPatients({ name, fromDate, toDate, phone, sex, departmentId
     if (!(await deptMatches('Admission'))) continue;
     rows.push({
       key: `adm-${a.id}`, source: 'Admission', at: a.createdAt, slipNo: a.serialNo || '', admitNo: a.admissionNo, mrNo: a.mrNo ?? null,
-      patientName: `${a.patientTitle || ''} ${a.patientName || ''}`.trim(), age: ageText(a.ageYears, a.ageMonths, a.ageDays), gender: a.gender || '',
+      patientName: fullPatientName(a.patientTitle, a.patientName), age: ageText(a.ageYears, a.ageMonths, a.ageDays), gender: a.gender || '',
       phone: a.phoneNo || '', department: 'Admission', subDept: '', doctor: doctorName.get(a.consultantId) || '',
       patientType: typeLabel(a.patientCategory), amount: Number(a.advancePayment) || 0,
     });

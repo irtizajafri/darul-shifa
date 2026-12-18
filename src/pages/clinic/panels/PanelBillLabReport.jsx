@@ -8,6 +8,7 @@ import { openPrintWindow, printHtml } from '../../../utils/printRelay';
 import { API_BASE_URL } from '../../../config';
 import { flagFor } from '../../lab/labApi';
 import { buildPanelBillLabHtml } from './panelBillLabPrint';
+import { fullPatientName } from '../../../utils/patientName';
 import '../../lab/Lab.scss';
 
 // Panels → Billing → Laboratory popup → Result / Print (owner, 2026-12-08).
@@ -199,7 +200,7 @@ export default function PanelBillLabReport({ sourceType, parentId, dates, initia
             </label>
             {v && (
               <div className="pnb-labrep-who">
-                <b>{`${v.patientType || ''} ${v.patientName || ''}`.trim()}</b>
+                <b>{fullPatientName(v.patientType, v.patientName)}</b>
                 <span>{[v.age, v.gender].filter(Boolean).join(' / ')}</span>
                 <span>{v.billNoLabel} {v.billNo}</span>
                 {v.panelName && <span>{v.panelName}</span>}

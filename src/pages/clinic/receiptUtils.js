@@ -1,5 +1,6 @@
 import { RECEIPT_LOGO_DATA_URI } from './receiptLogo';
 import { BETA_WATERMARK_HTML } from './betaWatermark';
+import { fullPatientName } from '../../utils/patientName';
 
 // ── Number to Words (Rupees) ──────────────────────────────────────────────────
 const ONES = ['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine',
@@ -230,7 +231,7 @@ ${BETA_WATERMARK_HTML}
     <span><span class="lbl">Date :</span> ${dateStr} ${timeStr}</span>
     <span><span class="lbl">Printed By:</span> ${printedBy || '—'}${createdByLine ? `<br/><span class="lbl">Created By:</span> ${createdByLine}` : ''}</span>
 
-    <span><span class="lbl">Patient :</span> ${doc.patientType} ${doc.patientName}</span>
+    <span><span class="lbl">Patient :</span> ${fullPatientName(doc.patientType, doc.patientName)}</span>
     ${doc.mrNo ? `<span><span class="lbl">MR #:</span> ${doc.mrNo}</span>` : '<span></span>'}
     <span><span class="lbl">Age:</span> ${ageStr}</span>
 

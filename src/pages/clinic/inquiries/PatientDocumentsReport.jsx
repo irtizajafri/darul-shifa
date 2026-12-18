@@ -7,6 +7,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { API_BASE_URL } from '../../../config';
 
 import useFilterState from '../../../hooks/useFilterState';
+import { fullPatientName } from '../../../utils/patientName';
 const FILES_BASE = `${API_BASE_URL}/uploads/`;
 
 function fmtDateTime(d) {
@@ -113,7 +114,7 @@ export default function PatientDocumentsReport() {
                     </a>
                   </td>
                   <td>{r.documentType?.name || '—'}</td>
-                  <td>{r.admission?.patientTitle} {r.admission?.patientName}</td>
+                  <td>{fullPatientName(r.admission?.patientTitle, r.admission?.patientName)}</td>
                   <td>{r.admission?.admissionNo || '—'}</td>
                   <td>{r.admission?.mrNo || '—'}</td>
                   <td>{r.uploadedBy || '—'}</td>

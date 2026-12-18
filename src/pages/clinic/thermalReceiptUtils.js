@@ -1,6 +1,7 @@
 import { RECEIPT_LOGO_DATA_URI } from './receiptLogo';
 import { numberToWords, invoiceLabel } from './receiptUtils';
 import { BETA_WATERMARK_HTML } from './betaWatermark';
+import { fullPatientName } from '../../utils/patientName';
 
 // ── 80mm Thermal Receipt ────────────────────────────────────────────────────
 // Same data/fields as the A6 slip (receiptUtils.js) but laid out single-column
@@ -128,7 +129,7 @@ ${BETA_WATERMARK_HTML}
   <div class="th-row"><span class="lbl">Date:</span><span>${dateStr} ${timeStr}</span></div>
   ${createdByLine ? `<div class="th-row"><span class="lbl">Created By:</span><span>${createdByLine}</span></div>` : ''}
   <div class="th-row"><span class="lbl">Printed By:</span><span>${printedBy || '—'}</span></div>
-  <div class="th-row"><span class="lbl">Patient:</span><span>${doc.patientType} ${doc.patientName}</span></div>
+  <div class="th-row"><span class="lbl">Patient:</span><span>${fullPatientName(doc.patientType, doc.patientName)}</span></div>
   <div class="th-row"><span class="lbl">Age:</span><span>${ageStr}</span></div>
   ${doc.mrNo ? `<div class="th-row"><span class="lbl">MR #:</span><span>${doc.mrNo}</span></div>` : ''}
   ${adjustedAdmitNo ? `<div class="th-row"><span class="lbl">Admission #:</span><span>${adjustedAdmitNo}</span></div>` : ''}

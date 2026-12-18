@@ -7,6 +7,7 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { openPrintWindow, printHtml } from '../../utils/printRelay';
 import { labApi, pktToday, fmtDateTime, flagFor } from './labApi';
 import { buildLabReportHtml } from './labReportPrint';
+import { fullPatientName } from '../../utils/patientName';
 import './Lab.scss';
 
 // Slips are grouped under their PKT calendar day.
@@ -291,7 +292,7 @@ export default function LabResultEntry() {
               <span className="lab-count">Range: {groupLabel || '—'} (used for the H/L flag)</span>
             </div>
             <div className="lab-slip-head">
-              <div><span>Patient</span><b>{`${slip.visit.patientType || ''} ${slip.visit.patientName || ''}`.trim()}</b></div>
+              <div><span>Patient</span><b>{fullPatientName(slip.visit.patientType, slip.visit.patientName)}</b></div>
               <div><span>Age / Gender</span><b>{[slip.visit.age, slip.visit.gender].filter(Boolean).join(' / ') || '—'}</b></div>
               <div><span>Slip #</span><b>{slip.visit.serialNo}</b></div>
               <div><span>MR #</span><b>{slip.visit.mrNo ?? '—'}</b></div>

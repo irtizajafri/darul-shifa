@@ -1,3 +1,4 @@
+import { fullPatientName } from '../../utils/patientName';
 // Payment Refund Slip — printed from Transactions > Discount & Refund Against
 // Admission whenever a refund is saved (and reprinted from its history row).
 // Layout copies the hospital's existing paper slip.
@@ -71,7 +72,7 @@ body { font-family: Arial, Helvetica, sans-serif; font-size: 9.5pt; color: #000;
  * @param {string} [d.printedBy]
  */
 export function buildRefundSlipPrintHtml({ admission, entry, paymentHistory = [], dischargeDate, printedBy }) {
-  const patient = `${admission?.patientTitle || ''} ${admission?.patientName || ''}`.trim();
+  const patient = fullPatientName(admission?.patientTitle, admission?.patientName);
   const historyTotal = paymentHistory.reduce((s, p) => s + Number(p.amount || 0), 0);
   const discount = Number(entry?.discountAmount || 0);
   const rows = paymentHistory.length

@@ -9,6 +9,7 @@ const REASON_LABELS = {
   discharge_on_request: 'Discharge on Request',
 };
 import { relationParts } from './relationText';
+import { fullPatientName } from '../../utils/patientName';
 
 const DISCHARGE_MED_LINES = Array.from({ length: 8 });
 
@@ -45,7 +46,7 @@ export function DischargeCertificatePrintTemplate({ data }) {
       </div>
 
       <div className="dc-print-row">
-        <span className={`dc-print-field ${isPanel ? 'dc-print-field--wide' : 'dc-print-field--full'}`}><label>Pat. Name:</label><span className="dc-print-line">{admission.patientTitle} {admission.patientName}</span></span>
+        <span className={`dc-print-field ${isPanel ? 'dc-print-field--wide' : 'dc-print-field--full'}`}><label>Pat. Name:</label><span className="dc-print-line">{fullPatientName(admission.patientTitle, admission.patientName)}</span></span>
         {isPanel && <span className="dc-print-field"><label>{rel.label}</label><span className="dc-print-line">{rel.name || '—'}</span></span>}
       </div>
 

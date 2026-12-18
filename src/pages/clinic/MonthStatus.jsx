@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import ClinicMenuBar from '../../components/clinic/ClinicMenuBar';
 import { confirmDialog } from '../../components/ui/ConfirmDialog';
 import { API_BASE_URL } from '../../config';
+import { fullPatientName } from '../../utils/patientName';
 import './PendingTx.scss';
 import './MonthStatus.scss';
 
@@ -144,7 +145,7 @@ export default function MonthStatus() {
                 <div className="mst-found">
                   <div className="ptx-facts">
                     <span>Admission #<b>{found.admissionNo}</b></span>
-                    <span>Patient<b>{`${found.patientTitle || ''} ${found.patientName || ''}`.trim()}</b></span>
+                    <span>Patient<b>{fullPatientName(found.patientTitle, found.patientName)}</b></span>
                     <span>{found.lock.moduleLabel}<b>{found.lock.fileMonthLabel}</b></span>
                     <span>Status<b>{found.status}</b></span>
                   </div>

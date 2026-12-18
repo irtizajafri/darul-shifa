@@ -1,4 +1,5 @@
 const prisma = require('../../config/db');
+const { fullPatientName } = require('../../utils/patientName');
 
 const ACTIVE = 'active';
 const INACTIVE = 'inactive';
@@ -4383,9 +4384,7 @@ async function listMRNs({ search = '', departmentId = '', ginId = '', admissionN
 
 // "Mr" + "MS. MESHA" → "MS. MESHA": skip the title when the name has one.
 function admissionPatientName(adm) {
-  const name = String(adm?.patientName || '').trim();
-  if (/^(mr|mrs|ms|miss|master|baby|dr|b\/o)\b/i.test(name)) return name;
-  return `${adm?.patientTitle || ''} ${name}`.trim();
+  return fullPatientName(adm?.patientTitle, adm?.patientName);
 }
 
 // The rate each GIN line was billed at for this admission: its own linked
@@ -4446,7 +4445,7 @@ const GIN_TRANSFER_INCLUDE = {
   gdHeader: { select: { id: true, code: true } },
 };
 const round2 = (n) => Number((Number(n) || 0).toFixed(2));
-const admissionPatientLabel = (a) => `${a?.patientTitle || ''} ${a?.patientName || ''}`.trim();
+const admissionPatientLabel = (a) => fullPatientName(a?.patientTitle, a?.patientName);
 
 // The admission as the screen shows it, so the right patient is plain to see.
 async function ginTransferAdmissionCard(db, admissionNo) {

@@ -22,6 +22,7 @@ import BackDateField, { isSuperAdminUser } from '../../components/clinic/BackDat
 import { canAdmin } from '../../utils/permissions';
 import AutoNumberField from '../../components/clinic/AutoNumberField';
 import { API_BASE_URL } from '../../config';
+import { fullPatientName, moveTitleOutOfName } from '../../utils/patientName';
 
 function fullName(emp) {
   return [emp.firstName, emp.middleName, emp.lastName].filter(Boolean).join(' ');
@@ -185,7 +186,7 @@ function ArrivedSlipModal({ onSelect, onClose, searchOpdVisitsForAdmission }) {
                 {results.map(r => (
                   <tr key={r.serialNo} onClick={() => onSelect(r)}>
                     <td>{r.serialNo}</td>
-                    <td>{r.patientType} {r.patientName}</td>
+                    <td>{fullPatientName(r.patientType, r.patientName)}</td>
                     <td>{r.department || '–'}</td>
                     <td>{r.phoneNo || '–'}</td>
                     <td>{r.createdAt ? new Date(r.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '–'}</td>
@@ -264,7 +265,7 @@ function PanelModal({ onSelect, onClose }) {
                 value={employeeId}
                 onChange={val => { setEmployeeId(val); setDependentIdx(''); }}
                 placeholder={companyId ? '— Select Employee —' : '— Select Company First —'}
-                getLabel={e => `${e.empCode} — ${e.title} ${e.name}`}
+                getLabel={e => `${e.empCode} — ${fullPatientName(e.title, e.name)}`}
                 getKey={e => e.id}
                 disabled={!companyId}
               />
@@ -274,7 +275,7 @@ function PanelModal({ onSelect, onClose }) {
                 <label>Dependent (optional)</label>
                 <select value={dependentIdx} onChange={e => setDependentIdx(e.target.value)}>
                   <option value="">— Employee (self) —</option>
-                  {deps.map((d, i) => <option key={i} value={i}>{d.code} — {d.title} {d.name} ({d.relation})</option>)}
+                  {deps.map((d, i) => <option key={i} value={i}>{d.code} — {fullPatientName(d.title, d.name)} ({d.relation})</option>)}
                 </select>
               </div>
             )}
@@ -975,6 +976,7 @@ export default function Admission() {
                       type="text"
                       value={form.patientName}
                       onChange={e => set('patientName', e.target.value)}
+                      onBlur={() => setForm(f => moveTitleOutOfName(f, { options: TITLES, titleKey: 'patientTitle', genderFor: genderForTitle }))}
                       placeholder="Full name"
                       className="adm-name-input"
                     />

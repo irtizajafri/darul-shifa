@@ -8,6 +8,7 @@ import SearchableSelect from '../../components/ui/SearchableSelect';
 import './AdmissionAdjustment.scss';
 import './BedStatus.scss';
 import { useShallow } from 'zustand/react/shallow';
+import { fullPatientName } from '../../utils/patientName';
 
 const STATUS_OPTIONS = [
   { value: 'available',   label: 'Available' },
@@ -120,7 +121,7 @@ export default function BedStatus() {
 
               {status === 'occupied' && selectedBed.admission && (
                 <div className="bst-occupant-box">
-                  Currently: <strong>{selectedBed.admission.patientTitle} {selectedBed.admission.patientName}</strong>
+                  Currently: <strong>{fullPatientName(selectedBed.admission.patientTitle, selectedBed.admission.patientName)}</strong>
                   {' '}(Admission # {selectedBed.admission.admissionNo})
                 </div>
               )}

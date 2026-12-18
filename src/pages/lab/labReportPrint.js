@@ -1,3 +1,4 @@
+import { fullPatientName } from '../../utils/patientName';
 // Lab report print (A4) — one page per department, laid out like the old
 // software's report (owner, 2026-12-08; it used to be one page per test).
 // Every done test of the slip sits under its Laboratories category
@@ -130,7 +131,7 @@ const COLS = '<colgroup><col style="width:22mm"/><col style="width:58mm"/><col s
 
 function patientBlock(v, printedBy) {
   const gender = v.gender ? v.gender[0].toUpperCase() + v.gender.slice(1) : '';
-  const name = `${v.patientType || ''} ${v.patientName || ''}`.trim();
+  const name = fullPatientName(v.patientType, v.patientName);
   return `<table class="pt">${COLS}<tbody>
 <tr>${cell('Patient:', name)}${cell('Date:', fmtDateTime(v.createdAt))}${cell('Print By:', printedBy)}</tr>
 <tr>${cell('Lab #:', v.serialNo)}${cell('Age:', ageLong(v.age))}${cell('Sex:', gender)}</tr>

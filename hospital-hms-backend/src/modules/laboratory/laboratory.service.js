@@ -1,4 +1,5 @@
 const prisma = require('../../config/db');
+const { fullPatientName } = require('../../utils/patientName');
 
 // Laboratories module (owner, 2026-11-11). Tests are Clinic's own LABORATORY
 // sub-departments (the list /clinic/laboratory shows); this module only puts
@@ -327,7 +328,7 @@ async function listSlips({ from, to, q, status } = {}) {
       const tests = v.doctors.map((d) => ({ visitDoctorId: d.id, name: d.subDept?.name || '', done: done.has(d.id) }));
       const doneCount = tests.filter((t) => t.done).length;
       return {
-        id: v.id, serialNo: v.serialNo, mrNo: v.mrNo, patientName: `${v.patientType || ''} ${v.patientName || ''}`.trim(),
+        id: v.id, serialNo: v.serialNo, mrNo: v.mrNo, patientName: fullPatientName(v.patientType, v.patientName),
         age: ageText(v), gender: v.gender, admitNo: v.admitNo || null, referredBy: v.referredBy || null, createdAt: v.createdAt,
         tests, doneCount, testCount: tests.length, status: doneCount === tests.length ? 'done' : 'pending',
       };
@@ -547,7 +548,7 @@ async function reportLines({ from, to } = {}) {
     const companyId = companyIdOf(v);
     const base = {
       visitId: v.id, date: pktDay(v.createdAt), serialNo: v.serialNo, mrNo: v.mrNo,
-      patientName: `${v.patientType || ''} ${v.patientName || ''}`.trim(), admitNo: v.admitNo || '',
+      patientName: fullPatientName(v.patientType, v.patientName), admitNo: v.admitNo || '',
       patient: v.admitNo ? 'admission' : 'opd', mode, companyId, company: companyId ? (companyName.get(companyId) || '') : '',
     };
     slips.push({ ...base, discount: Number(v.discount) || 0 });

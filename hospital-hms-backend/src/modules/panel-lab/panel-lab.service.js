@@ -1,6 +1,7 @@
 const prisma = require('../../config/db');
 // Pure text helpers only (no tables): the same H/L rules as Laboratories.
 const { patientGroup, flagFor } = require('../laboratory/laboratory.service');
+const { fullPatientName } = require('../../utils/patientName');
 
 // Lab Billing (Panels), owner 2026-11-12. Lab reports for panel patients, kept
 // fully apart from the Laboratories module: its own test setup
@@ -328,7 +329,7 @@ async function listEntries({ from, to, q, status, source } = {}) {
       number: g.prefix === 'adm' ? p.admissionNo : p.serialNo,
       admitNo: g.prefix === 'slip' ? p.admitNo || null : null,
       mrNo: p.mrNo,
-      patientName: `${p.patientType || ''} ${p.patientName || ''}`.trim(),
+      patientName: fullPatientName(p.patientType, p.patientName),
       age: ageText(p), gender: p.gender,
       panelName: pi.panelName, empCode: pi.empCode,
       sampleDate: g.prefix === 'slip' ? p.createdAt : dayStart(g.day),

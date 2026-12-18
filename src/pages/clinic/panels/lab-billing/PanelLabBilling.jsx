@@ -7,6 +7,7 @@ import { useAuthStore } from '../../../../store/useAuthStore';
 import { openPrintWindow, printHtml } from '../../../../utils/printRelay';
 import { panelLabApi, pktToday, fmtDateTime, flagFor, SOURCE_LABEL } from './panelLabApi';
 import { buildPanelLabReportHtml } from './panelLabReportPrint';
+import { fullPatientName } from '../../../../utils/patientName';
 import '../../../lab/Lab.scss';
 
 // Lab Billing (Panels), owner 2026-11-12: lab reports for panel patients,
@@ -310,7 +311,7 @@ export default function PanelLabBilling() {
               <span className="lab-count">Range: {groupLabel || '—'} (used for the H/L flag)</span>
             </div>
             <div className="lab-slip-head">
-              <div><span>Patient</span><b>{`${v.patientType || ''} ${v.patientName || ''}`.trim()}</b></div>
+              <div><span>Patient</span><b>{fullPatientName(v.patientType, v.patientName)}</b></div>
               <div><span>Age / Gender</span><b>{[v.age, v.gender].filter(Boolean).join(' / ') || '—'}</b></div>
               <div><span>{v.numberLabel}</span><b>{v.serialNo}</b></div>
               <div><span>MR #</span><b>{v.mrNo ?? '—'}</b></div>

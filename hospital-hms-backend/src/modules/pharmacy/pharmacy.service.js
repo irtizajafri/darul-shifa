@@ -1,4 +1,5 @@
 const prisma = require('../../config/db');
+const { fullPatientName } = require('../../utils/patientName');
 
 // Al Shifa Hospital Pharmacy — the 7th module (owner, 2026-11-17).
 // Goods Demand (GD) → Goods Issuance (GIN), the same flow as Inventory's, but
@@ -79,7 +80,7 @@ async function assertPatient({ admissionNumber, opdSlipNo }, verb = 'issued') {
     const a = await prisma.clinicAdmission.findUnique({ where: { admissionNo: adm }, select: { status: true, patientTitle: true, patientName: true } });
     if (!a) throw fail(400, `Admission # ${adm} not found`);
     if (a.status === 'closed' || a.status === 'wipeout') throw fail(400, `Admission # ${adm} file is ${a.status === 'closed' ? 'closed' : 'wiped out'} — no more medicine can be ${verb} on it`);
-    return { admissionNumber: adm, opdSlipNo: null, patientName: `${a.patientTitle || ''} ${a.patientName || ''}`.trim() };
+    return { admissionNumber: adm, opdSlipNo: null, patientName: fullPatientName(a.patientTitle, a.patientName) };
   }
   if (slip) {
     const v = await prisma.clinicOpdVisit.findUnique({ where: { serialNo: slip }, select: { id: true, status: true, paymentType: true, patientType: true, patientName: true } });
@@ -88,7 +89,7 @@ async function assertPatient({ admissionNumber, opdSlipNo }, verb = 'issued') {
     if (v.status !== 'active') throw fail(400, `Slip # ${slip} has been cancelled`);
     const cheque = await prisma.clinicPanelChequeReceiptOpdItem.findUnique({ where: { opdVisitId: v.id }, select: { id: true } });
     if (cheque) throw fail(400, `Slip # ${slip}: the panel cheque has come in (bill final) — no more medicine can be ${verb} on it`);
-    return { admissionNumber: null, opdSlipNo: slip, patientName: `${v.patientType || ''} ${v.patientName || ''}`.trim() };
+    return { admissionNumber: null, opdSlipNo: slip, patientName: fullPatientName(v.patientType, v.patientName) };
   }
   return { admissionNumber: null, opdSlipNo: null, patientName: null };
 }

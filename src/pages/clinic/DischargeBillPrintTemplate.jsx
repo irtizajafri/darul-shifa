@@ -1,5 +1,6 @@
 import { relationParts } from './relationText';
 import { joinBillRows, sortByPrintOrder, dischargeBillRowKey } from './billPrintOrder';
+import { fullPatientName } from '../../utils/patientName';
 
 // Discharge & Refund's print — the legacy "ITEMISED MEDICAL BILL" on A5
 // (owner, 2026-10-26, from a printed Duplicate of admission 174590):
@@ -116,7 +117,7 @@ export function DischargeBillPrintTemplate({ detail, isDuplicate }) {
         <tbody>
           <tr>
             <td className="l">{detail.isOpd ? 'Slip #:' : 'Admission #:'}</td><td className="v b">{admission.admissionNo}</td>
-            <td className="l">Patient:</td><td className="v b" colSpan={2}>{`${admission.patientTitle || ''} ${admission.patientName || ''}`.trim().toUpperCase()}</td>
+            <td className="l">Patient:</td><td className="v b" colSpan={2}>{fullPatientName(admission.patientTitle, admission.patientName).toUpperCase()}</td>
           </tr>
           <tr>
             <td className="l">{rel.label}.</td><td className="v">{(rel.name || '—').toUpperCase()}</td>

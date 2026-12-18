@@ -6,6 +6,7 @@ import ReportToolbar from '../../../components/reports/ReportToolbar';
 import { printElementInPopup } from '../../../utils/printPopup';
 import './DischargeCertificateReport.scss';
 import { API_BASE_URL } from '../../../config';
+import { fullPatientName } from '../../../utils/patientName';
 
 const API = `${API_BASE_URL}/api/clinic`;
 
@@ -77,7 +78,7 @@ export default function DischargeCertificateReport() {
     ];
     rows.forEach((r) => {
       aoa.push([
-        r.admissionNo, `${r.patientTitle} ${r.patientName}`, ageStr(r), r.gender,
+        r.admissionNo, fullPatientName(r.patientTitle, r.patientName), ageStr(r), r.gender,
         r.roomCategory || '', r.bed || '', r.consultant || '',
         REASON_LABELS[r.reasonOfDischarge] || '', r.diagnosis || '',
         ynLabel(r.furtherTreatmentNeeded), ynLabel(r.medicinePrescribed),
@@ -133,7 +134,7 @@ export default function DischargeCertificateReport() {
                 {rows.map((r) => (
                   <tr key={r.id}>
                     <td className="dcgr-l">{r.admissionNo}</td>
-                    <td className="dcgr-l">{r.patientTitle} {r.patientName}</td>
+                    <td className="dcgr-l">{fullPatientName(r.patientTitle, r.patientName)}</td>
                     <td className="dcgr-l dcgr-nowrap">{ageStr(r)} / {r.gender}</td>
                     <td className="dcgr-l">{r.roomCategory || '—'} / {r.bed || '—'}</td>
                     <td className="dcgr-l">{r.consultant || '—'}</td>

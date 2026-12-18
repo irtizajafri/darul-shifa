@@ -9,6 +9,7 @@ import useModalKeys from '../../hooks/useModalKeys';
 import './OtRegister.scss';
 import { useShallow } from 'zustand/react/shallow';
 import { API_BASE_URL } from '../../config';
+import { fullPatientName } from '../../utils/patientName';
 
 const API = `${API_BASE_URL}/api/clinic`;
 
@@ -316,7 +317,7 @@ export default function OtRegister() {
               <Search size={13} />
             </button>
             {admission && (
-              <span className="otr-inline-patient">{admission.patientTitle} {admission.patientName}</span>
+              <span className="otr-inline-patient">{fullPatientName(admission.patientTitle, admission.patientName)}</span>
             )}
           </div>
 

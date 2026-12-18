@@ -20,6 +20,7 @@ import PrintStatus from '../../components/clinic/PrintStatus';
 import { useShallow } from 'zustand/react/shallow';
 import BackDateField from '../../components/clinic/BackDateField';
 import AutoNumberField from '../../components/clinic/AutoNumberField';
+import { moveTitleOutOfName } from '../../utils/patientName';
 
 // Only these two departments (of the many GeneralOPD.jsx serves) also print the
 // A4 Clinical Record Form after the slip — same form Consultant OPD uses.
@@ -538,10 +539,14 @@ export default function GeneralOPD({ departmentName = 'General OPD', layout = 'd
     setShowEmpModal(false);
   }
 
-  function handlePanelSelect({ panelCompanyId, panelEmployeeId, panelDependentId, patientName, panelLabel, dob }) {
+  function handlePanelSelect({ panelCompanyId, panelEmployeeId, panelDependentId, patientName, patientTitle, gender, checkGender, panelLabel, dob }) {
     const dobVal = dob || '';
-    setForm(f => ({ ...f, panelCompanyId, panelEmployeeId, panelDependentId, patientName, panelLabel, dob: dobVal, ...dobToAge(dobVal) }));
+    // The panel title fills Patient Type; the name comes without it.
+    const patientType = ADMISSION_TITLE_MAP[patientTitle];
+    setForm(f => ({ ...f, panelCompanyId, panelEmployeeId, panelDependentId, patientName, panelLabel, dob: dobVal, ...dobToAge(dobVal), ...(patientType ? { patientType } : {}), ...(gender ? { gender } : {}) }));
     setShowPanelModal(false);
+    // "Baby" doesn't say boy or girl, and panel records mostly keep "male".
+    if (checkGender) toast(`Baby — check the Sex (panel record: ${gender === 'female' ? 'Female' : 'Male'})`, { icon: '⚠️', duration: 6000 });
   }
 
   function toggleLeft(rowId) {
@@ -1021,6 +1026,7 @@ export default function GeneralOPD({ departmentName = 'General OPD', layout = 'd
                 data-kf="name"
                 value={form.patientName}
                 onChange={e => set('patientName', e.target.value)}
+                onBlur={() => setForm(f => moveTitleOutOfName(f, { options: PATIENT_TYPES, titleKey: 'patientType', genderFor: genderForPatientType }))}
                 placeholder={
                   form.patientCategory === 'staff' ? 'Select employee to fill…' :
                   form.patientCategory === 'panel' ? 'Select panel to fill…' : ''

@@ -1,5 +1,6 @@
 const prisma = require('../../config/db');
 const clinicSvc = require('./clinic.service');
+const { fullPatientName } = require('../../utils/patientName');
 
 // Clinic → Transactions → Cash Pending / Credit Pending (owner, 2026-11-17).
 //
@@ -59,7 +60,7 @@ async function listCashPending({ q, show } = {}) {
     return {
       admissionId: a.id,
       admissionNo: a.admissionNo,
-      patientName: `${a.patientTitle || ''} ${a.patientName || ''}`.trim(),
+      patientName: fullPatientName(a.patientTitle, a.patientName),
       phoneNo: a.phoneNo || '',
       status: a.status,
       closedAt: closedAt.get(a.id) || null,
@@ -213,7 +214,7 @@ async function listCreditPending({ from, to, q, show, dateAndTerm = false, take 
       settlements: f.settlements,
     };
   };
-  const name = (title, n) => `${title || ''} ${n || ''}`.trim();
+  const name = fullPatientName;
   const rows = [
     // Part already taken through Receive Balance against Slip comes off the
     // slip (a card balance is its own row below).

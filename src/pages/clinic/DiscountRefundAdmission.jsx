@@ -16,6 +16,7 @@ import './DiscountRefundAdmission.scss';
 import { openPrintWindow } from '../../utils/printRelay';
 import { useShallow } from 'zustand/react/shallow';
 import { API_BASE_URL } from '../../config';
+import { fullPatientName } from '../../utils/patientName';
 
 const API = `${API_BASE_URL}/api/clinic`;
 const todayStr = () => new Date().toISOString().slice(0, 10);
@@ -414,7 +415,7 @@ export default function DiscountRefundAdmission() {
             </button>
             {admission && (
               <span className="dra-inline-patient">
-                {admission.patientTitle} {admission.patientName}
+                {fullPatientName(admission.patientTitle, admission.patientName)}
               </span>
             )}
             <label className="dra-check-label dra-check-label--closed">

@@ -7,6 +7,7 @@ import { useClinicStore } from '../../../store/useClinicStore';
 import SearchableSelect from '../../../components/ui/SearchableSelect';
 import './ClinicPanelEmployeeFormPage.scss';
 import { useShallow } from 'zustand/react/shallow';
+import { fullPatientName } from '../../../utils/patientName';
 
 // Same titles as the OPD slips (owner, 2026-11-23), plus DR / PROF kept for
 // employees already saved with them.
@@ -640,7 +641,7 @@ export default function ClinicPanelEmployeeFormPage() {
                   dependents.map((d, idx) => (
                     <tr key={idx} style={{ cursor: 'pointer' }} onClick={() => handleEditDependent(idx)}>
                       <td><strong>{d.code}</strong></td>
-                      <td>{d.title} {d.name}</td>
+                      <td>{fullPatientName(d.title, d.name)}</td>
                       <td>{d.relation}</td>
                       <td>{d.dob ? new Date(d.dob).toLocaleDateString('en-GB') : '—'}</td>
                       <td style={{ textTransform: 'capitalize' }}>{d.gender}</td>

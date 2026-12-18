@@ -14,6 +14,7 @@ import { openPrintWindow } from '../../utils/printRelay';
 import AutoNumberField from '../../components/clinic/AutoNumberField';
 import AntenatalNoField from '../../components/clinic/AntenatalNoField';
 import { useShallow } from 'zustand/react/shallow';
+import { fullPatientName } from '../../utils/patientName';
 
 function fullName(emp) {
   return [emp.firstName, emp.middleName, emp.lastName].filter(Boolean).join(' ');
@@ -175,10 +176,10 @@ function PanelModal({ onSelect, onClose }) {
       panelCompanyId: Number(companyId),
       panelEmployeeId: Number(employeeId),
       panelDependentId: dep?.id || null,
-      patientName: dep ? `${dep.title} ${dep.name}` : `${selEmp.title} ${selEmp.name}`,
+      patientName: dep ? fullPatientName(dep.title, dep.name) : fullPatientName(selEmp.title, selEmp.name),
       panelLabel: `${company?.code} / ${selEmp.empCode}${dep ? ` / ${dep.code}` : ''}`,
       panelCompanyName: company?.name || '',
-      panelEmployeeName: `${selEmp.title} ${selEmp.name}`,
+      panelEmployeeName: fullPatientName(selEmp.title, selEmp.name),
       dob: dep ? formatDob(dep.dob) : formatDob(selEmp.dob),
     });
   }
@@ -210,7 +211,7 @@ function PanelModal({ onSelect, onClose }) {
                 value={employeeId}
                 onChange={v => { setEmployeeId(v); setDependentIdx(''); }}
                 getKey={e => e.id}
-                getLabel={e => `${e.empCode} — ${e.title} ${e.name}`}
+                getLabel={e => `${e.empCode} — ${fullPatientName(e.title, e.name)}`}
                 placeholder="Select Employee"
                 disabled={!companyId}
               />
@@ -220,7 +221,7 @@ function PanelModal({ onSelect, onClose }) {
                 <label>Dependent (optional)</label>
                 <select value={dependentIdx} onChange={e => setDependentIdx(e.target.value)}>
                   <option value="">— Employee (self) —</option>
-                  {deps.map((d, i) => <option key={i} value={i}>{d.code} — {d.title} {d.name} ({d.relation})</option>)}
+                  {deps.map((d, i) => <option key={i} value={i}>{d.code} — {fullPatientName(d.title, d.name)} ({d.relation})</option>)}
                 </select>
               </div>
             )}

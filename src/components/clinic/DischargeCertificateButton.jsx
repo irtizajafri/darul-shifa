@@ -10,6 +10,7 @@ import { printedByCode } from '../../utils/printedBy';
 import { useShallow } from 'zustand/react/shallow';
 import useModalKeys from '../../hooks/useModalKeys';
 import { API_BASE_URL } from '../../config';
+import { fullPatientName } from '../../utils/patientName';
 
 const API = `${API_BASE_URL}/api/clinic`;
 
@@ -69,7 +70,7 @@ export function DischargeCertificateModal({ header, form, onChange, onClose, onS
         </div>
         <div className="dc-modal-body">
           <div className="dc-modal-info">
-            {admission.patientTitle} {admission.patientName} · {roomCategory?.name || '—'} / {bed?.name || '—'} · Consultant: {consultant?.name || '—'}
+            {fullPatientName(admission.patientTitle, admission.patientName)} · {roomCategory?.name || '—'} / {bed?.name || '—'} · Consultant: {consultant?.name || '—'}
           </div>
 
           <div className="dc-modal-row">

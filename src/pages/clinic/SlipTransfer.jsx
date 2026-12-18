@@ -10,6 +10,7 @@ import './AdmissionAdjustment.scss';
 import './SlipTransfer.scss';
 import { useShallow } from 'zustand/react/shallow';
 import { API_BASE_URL } from '../../config';
+import { fullPatientName } from '../../utils/patientName';
 
 const API = `${API_BASE_URL}/api/clinic`;
 
@@ -269,7 +270,7 @@ export default function SlipTransfer() {
               <label className="sadj-label">Date &amp; Time</label>
               <span className="sadj-value">{fmtDateTime(visit.createdAt)}</span>
               <label className="sadj-label sadj-label--inline">Patient Name</label>
-              <span className="sadj-value">{visit.patientType} {visit.patientName}</span>
+              <span className="sadj-value">{fullPatientName(visit.patientType, visit.patientName)}</span>
             </div>
 
             <div className="sadj-separator" />

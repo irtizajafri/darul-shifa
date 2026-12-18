@@ -1,3 +1,4 @@
+import { fullPatientName } from '../../../utils/patientName';
 // Panel Billing → Laboratory popup → Result / Print (owner, 2026-12-08) —
 // its own copy of the department-wise lab report (as labReportPrint.js /
 // panelLabReportPrint.js), so a change to one never moves the others. Same
@@ -115,7 +116,7 @@ const COLS = '<colgroup><col style="width:22mm"/><col style="width:58mm"/><col s
 
 function patientBlock(v, printedBy, serialNo) {
   const gender = v.gender ? v.gender[0].toUpperCase() + v.gender.slice(1) : '';
-  const name = `${v.patientType || ''} ${v.patientName || ''}`.trim();
+  const name = fullPatientName(v.patientType, v.patientName);
   const emp = [v.empCode, v.employeeName ? `(${v.employeeName})` : ''].filter(Boolean).join(' ');
   return `<table class="pt">${COLS}<tbody>
 <tr>${cell('Patient:', name)}${cell('Date:', fmtDate(v.createdAt))}${cell('Print By:', printedBy)}</tr>

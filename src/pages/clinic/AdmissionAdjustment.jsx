@@ -15,6 +15,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useAuthStore } from '../../store/useAuthStore';
 import { isSuperAdminUser } from '../../components/clinic/BackDateField';
 import { canAdmin } from '../../utils/permissions';
+import { fullPatientName, moveTitleOutOfName } from '../../utils/patientName';
 
 function fullName(emp) {
   return [emp.firstName, emp.middleName, emp.lastName].filter(Boolean).join(' ');
@@ -219,7 +220,7 @@ function PanelModal({ onSelect, onClose }) {
                 value={employeeId}
                 onChange={val => { setEmployeeId(val); setDependentIdx(''); }}
                 placeholder={companyId ? '— Select Employee —' : '— Select Company First —'}
-                getLabel={e => `${e.empCode} — ${e.title} ${e.name}`}
+                getLabel={e => `${e.empCode} — ${fullPatientName(e.title, e.name)}`}
                 getKey={e => e.id}
                 disabled={!companyId}
               />
@@ -229,7 +230,7 @@ function PanelModal({ onSelect, onClose }) {
                 <label>Dependent (optional)</label>
                 <select value={dependentIdx} onChange={e => setDependentIdx(e.target.value)}>
                   <option value="">— Employee (self) —</option>
-                  {deps.map((d, i) => <option key={i} value={i}>{d.code} — {d.title} {d.name} ({d.relation})</option>)}
+                  {deps.map((d, i) => <option key={i} value={i}>{d.code} — {fullPatientName(d.title, d.name)} ({d.relation})</option>)}
                 </select>
               </div>
             )}
@@ -678,6 +679,7 @@ export default function AdmissionAdjustment() {
                         type="text"
                         value={form.patientName}
                         onChange={e => set('patientName', e.target.value)}
+                        onBlur={() => setForm(f => moveTitleOutOfName(f, { options: TITLES, titleKey: 'patientTitle', genderFor: genderForTitle }))}
                         placeholder="Full name"
                         className="adm-name-input"
                       />

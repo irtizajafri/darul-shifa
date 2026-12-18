@@ -1,5 +1,6 @@
 const prisma = require('../../config/db');
 const numbering = require('./numbering.service');
+const { fullPatientName } = require('../../utils/patientName');
 
 // ─── Department name resolution ───────────────────────────────────────────────
 // A department reaches us spelled many ways. The new system writes the value a
@@ -1614,7 +1615,7 @@ async function attachPanelNames(visit) {
   return {
     ...visit,
     panelCompanyName: company?.name || null,
-    panelEmployeeName: employee ? `${employee.title} ${employee.name}`.trim() : null,
+    panelEmployeeName: employee ? fullPatientName(employee.title, employee.name) : null,
   };
 }
 
@@ -2549,7 +2550,7 @@ async function searchAdmissionsForReceiving(q, { surgeryOnly = false, page = nul
   const out = rows.map((a) => ({
     id: a.id,
     admissionNo: a.admissionNo,
-    patientName: `${a.patientTitle || ''} ${a.patientName}`.trim(),
+    patientName: fullPatientName(a.patientTitle, a.patientName),
     createdAt: a.createdAt,
     paidSoFar: (Number(a.advancePayment) || 0) + (paidById.get(a.id) || 0),
     status: a.status,
@@ -2771,7 +2772,7 @@ async function getPanelDummyDischargeCert(admissionNo) {
   const ymdPkt = (d) => (d ? new Date(new Date(d).getTime() + 5 * 3600 * 1000).toISOString().slice(0, 10) : '');
   const defaults = {
     status: admission.status,
-    patientName: `${admission.patientTitle || ''} ${admission.patientName || ''}`.trim(),
+    patientName: fullPatientName(admission.patientTitle, admission.patientName),
     relationType: admission.relationType || '',
     relationName: admission.relationName || '',
     ageYears: admission.ageYears || 0,
@@ -2972,7 +2973,7 @@ async function getPanelAdmissionBilling(admissionNo, { report = false } = {}) {
   // Billing header — its own editable Admit Date/Discharge Date/Patient Name/
   // Consultant/Diagnosis/Sno, seeded once from the real admission/
   // certificate, same snapshot principle as the rows.
-  const livePatientName = `${admission.patientTitle || ''} ${admission.patientName}`.trim();
+  const livePatientName = fullPatientName(admission.patientTitle, admission.patientName);
   let header = await prisma.clinicPanelBillingHeader.findUnique({ where: { admissionId: admission.id } });
   if (!header) {
     header = await prisma.clinicPanelBillingHeader.create({
@@ -4442,7 +4443,7 @@ async function addAdmissionDiscountRefund(admissionId, {
     previousDiscount,
     admission: {
       admissionNo: admission.admissionNo,
-      patientName: `${admission.patientTitle || ''} ${admission.patientName}`.trim(),
+      patientName: fullPatientName(admission.patientTitle, admission.patientName),
       patientCategory: admission.patientCategory,
     },
   };
@@ -4681,7 +4682,7 @@ async function getAppointmentForSlip(slipNo) {
   return {
     visit: {
       serialNo: visit.serialNo,
-      patientName: `${visit.patientType || ''} ${visit.patientName || ''}`.trim(),
+      patientName: fullPatientName(visit.patientType, visit.patientName),
       antenatalNo: visit.antenatalNo,
       phoneNo: visit.phoneNo,
       consultantName: opdVisitConsultantNames(visit),
@@ -4703,7 +4704,7 @@ async function saveAppointment(payload) {
   const data = {
     slipNo: visit.serialNo,
     opdVisitId: visit.id,
-    patientName: `${visit.patientType || ''} ${visit.patientName || ''}`.trim(),
+    patientName: fullPatientName(visit.patientType, visit.patientName),
     antenatalNo: visit.antenatalNo || null,
     consultantName: opdVisitConsultantNames(visit) || null,
     nextAppointmentDate: payload.nextAppointmentDate ? new Date(payload.nextAppointmentDate) : null,
@@ -4923,7 +4924,7 @@ async function saveOtRegister(admissionId, payload) {
 
   const data = {
     admissionNo: admission.admissionNo,
-    patientName: `${admission.patientTitle || ''} ${admission.patientName || ''}`.trim(),
+    patientName: fullPatientName(admission.patientTitle, admission.patientName),
     patientCategory: admission.patientCategory || 'private',
     surgeryDateTime: new Date(payload.surgeryDateTime),
     anaesthesiologistId,
@@ -5097,7 +5098,7 @@ async function getOtRegisterReport({ fromDate, toDate, patientType, anaesthesiol
       id: `si_${r.id}`,
       source: 'surgery-info',
       admissionNo: r.admission.admissionNo,
-      patientName: `${r.admission.patientTitle || ''} ${r.admission.patientName}`.trim(),
+      patientName: fullPatientName(r.admission.patientTitle, r.admission.patientName),
       patientCategory: r.admission.patientCategory,
       description: r.surgeryTypeId ? (stById[r.surgeryTypeId]?.name || '') : '',
       surgeryDate: r.operationDateTime,
@@ -5202,7 +5203,7 @@ async function importOtRegister(rows) {
       data: {
         admissionId: admission?.id || null,
         admissionNo,
-        patientName: admission ? `${admission.patientTitle || ''} ${admission.patientName || ''}`.trim() : (r.patName?.trim() || ''),
+        patientName: admission ? fullPatientName(admission.patientTitle, admission.patientName) : (r.patName?.trim() || ''),
         patientCategory: admission?.patientCategory || 'private',
         surgeryDateTime,
         surgeryTypeId,
@@ -5358,7 +5359,7 @@ async function searchAdmissionsForAdjustment(q, entityType, includeDischarged = 
   return rows.map((a) => ({
     id: a.id,
     admissionNo: a.admissionNo,
-    patientName: `${a.patientTitle || ''} ${a.patientName}`.trim(),
+    patientName: fullPatientName(a.patientTitle, a.patientName),
     createdAt: a.createdAt,
     status: a.status,
     // Clinic General Payment lists both books' files and tags each (Cash /
@@ -5384,7 +5385,7 @@ async function searchAdmissionsForProvisionalBill(q) {
   return rows.map((a) => ({
     id: a.id,
     admissionNo: a.admissionNo,
-    patientName: `${a.patientTitle || ''} ${a.patientName}`.trim(),
+    patientName: fullPatientName(a.patientTitle, a.patientName),
     createdAt: a.createdAt,
     status: a.status,
   }));
@@ -5417,7 +5418,7 @@ async function searchActiveAdmissionsForProvisionalBill(q, panelOnly, category, 
   return rows.map((a) => ({
     id: a.id,
     admissionNo: a.admissionNo,
-    patientName: `${a.patientTitle || ''} ${a.patientName}`.trim(),
+    patientName: fullPatientName(a.patientTitle, a.patientName),
     createdAt: a.createdAt,
     status: a.status,
   }));
@@ -5450,7 +5451,7 @@ async function searchPanelAdmissions(q) {
   return rows.map((a) => ({
     id: a.id,
     admissionNo: a.admissionNo,
-    patientName: `${a.patientTitle || ''} ${a.patientName}`.trim(),
+    patientName: fullPatientName(a.patientTitle, a.patientName),
     createdAt: a.createdAt,
     status: a.status,
   }));
@@ -5471,7 +5472,7 @@ async function listPanelReprintAdmissions({ q, fromDate, toDate }) {
   return rows.map((a) => ({
     id: a.id,
     admissionNo: a.admissionNo,
-    patientName: `${a.patientTitle || ''} ${a.patientName}`.trim(),
+    patientName: fullPatientName(a.patientTitle, a.patientName),
     companyName: compName.get(a.panelCompanyId) || '',
     createdAt: a.createdAt,
     status: a.status,
@@ -5744,7 +5745,7 @@ async function getPanelChequesReport({ status, from, to, panelCompanyId }) {
     compEntry.months.get(mKey).patients.push({
       admissionId: a.id,
       admissionNo: a.admissionNo,
-      patientName: a.panelBillingHeader?.patientName || `${a.patientTitle || ''} ${a.patientName}`.trim(),
+      patientName: a.panelBillingHeader?.patientName || fullPatientName(a.patientTitle, a.patientName),
       billType: 'Admission',
       date: d,
       amount: ipdAmt,
@@ -5837,7 +5838,7 @@ async function getUnpaidPanelAdmissions({ panelCompanyId, month, year }) {
       opdVisitId: null,
       billType: 'Admission',
       number: a.admissionNo,
-      patName: a.panelBillingHeader?.patientName || `${a.patientTitle || ''} ${a.patientName}`.trim(),
+      patName: a.panelBillingHeader?.patientName || fullPatientName(a.patientTitle, a.patientName),
       amount: amountByAdmission[a.id] || 0,
     }));
 
@@ -6038,7 +6039,7 @@ async function getPanelChequePostingReport({ from, to, basis }) {
       g.lines.push({
         type: 'Admission',
         refNo: a?.admissionNo || '',
-        patientName: a?.panelBillingHeader?.patientName || `${a?.patientTitle || ''} ${a?.patientName || ''}`.trim(),
+        patientName: a?.panelBillingHeader?.patientName || fullPatientName(a?.patientTitle, a?.patientName),
         ...common,
       });
     });
@@ -6781,9 +6782,7 @@ async function loadLiveAdmissionMedicines({ category, scopeMode, admissionNo, da
         id: `live-${a.id}`,
         admissionNo: a.admissionNo,
         // Skip the title when the name already carries one ("MS. MESHA").
-        patientName: /^(mr|mrs|ms|miss|master|baby|dr|b\/o)\b/i.test(String(a.patientName || '').trim())
-          ? a.patientName
-          : [a.patientTitle, a.patientName].filter(Boolean).join(' '),
+        patientName: fullPatientName(a.patientTitle, a.patientName),
         panelCompanyId: a.panelCompanyId,
         admitDate: a.createdAt,
         dischargeDate,
@@ -7644,7 +7643,7 @@ async function updateAdmissionStatus(id, { status, reason, changedBy, changedAt 
     data: {
       admissionId: admission.id,
       admissionNo: admission.admissionNo,
-      patientName: `${admission.patientTitle || ''} ${admission.patientName}`.trim(),
+      patientName: fullPatientName(admission.patientTitle, admission.patientName),
       fromStatus: admission.status,
       toStatus: status,
       reason: reason.trim(),
@@ -7797,7 +7796,7 @@ function mapAdmissionForDocSearch(a) {
     admissionNo: a.admissionNo,
     mrNo: a.mrNo,
     phoneNo: a.phoneNo,
-    patientName: `${a.patientTitle || ''} ${a.patientName}`.trim(),
+    patientName: fullPatientName(a.patientTitle, a.patientName),
     createdAt: a.createdAt,
   };
 }
@@ -9193,7 +9192,7 @@ async function searchAdmissionsForDischargeRefund(q, category) {
   return rows.map((a) => ({
     id: a.id,
     admissionNo: a.admissionNo,
-    patientName: `${a.patientTitle || ''} ${a.patientName}`.trim(),
+    patientName: fullPatientName(a.patientTitle, a.patientName),
     createdAt: a.createdAt,
   }));
 }
@@ -9913,7 +9912,7 @@ async function getPendingFiles() {
       ...file,
       id: a.id,
       admissionNo: a.admissionNo,
-      patientName: `${a.patientTitle || ''} ${a.patientName}`.trim(),
+      patientName: fullPatientName(a.patientTitle, a.patientName),
       status: a.status,
       admittedAt: a.createdAt,
     })),
@@ -11259,7 +11258,7 @@ async function getPatientVisits({ fromDate, toDate, fromTime, toTime, paymentTyp
     mrNo:          v.mrNo || null,
     visitDate:     v.createdAt,
     visitTime:     toHHMM(v.createdAt),
-    patientName:   `${v.patientTitle || ''} ${v.patientName}`.trim(),
+    patientName:   fullPatientName(v.patientTitle, v.patientName),
     department:    'Admission',
     subDepartment: null,
     doctor:        v.consultantId ? (consultantMap[v.consultantId] || null) : null,
@@ -11303,7 +11302,7 @@ async function getPatientVisits({ fromDate, toDate, fromTime, toTime, paymentTyp
     admitNo:       p.admission?.admissionNo || null,
     visitDate:     p.receivedAt,
     visitTime:     toHHMM(p.receivedAt),
-    patientName:   `${p.admission?.patientTitle || ''} ${p.admission?.patientName || ''}`.trim(),
+    patientName:   fullPatientName(p.admission?.patientTitle, p.admission?.patientName),
     department:    'Admission',
     subDepartment: null,
     doctor:        null,
@@ -14776,8 +14775,8 @@ async function searchSlipsForFullEdit(q) {
   const rows = [
     ...opd.map((r) => ({ source: 'opd', id: r.id, serialNo: r.serialNo, patientName: r.patientName, department: r.department, receive: Number(r.receive) || 0, createdAt: r.createdAt })),
     ...pv.map((r) => ({ source: 'pv', id: r.id, serialNo: r.serialNo == null ? '' : String(r.serialNo), patientName: r.patientName, department: [r.department, r.subDepartment].filter(Boolean).join(' · '), receive: Number(r.received) || 0, createdAt: r.visitDate })),
-    ...admissions.filter((a) => !excelAdmissionIds.has(a.id)).map((a) => ({ source: 'admission', id: a.id, serialNo: a.serialNo || '', patientName: `${a.patientTitle || ''} ${a.patientName}`.trim(), department: `Admission # ${a.admissionNo}`, receive: Number(a.advancePayment) || 0, createdAt: a.createdAt })),
-    ...payments.map((p) => ({ source: 'admission-payment', id: p.id, serialNo: p.serialNo, patientName: `${p.admission?.patientTitle || ''} ${p.admission?.patientName || ''}`.trim(), department: `Admission # ${p.admission?.admissionNo || ''}`, receive: Number(p.amount) || 0, createdAt: p.receivedAt })),
+    ...admissions.filter((a) => !excelAdmissionIds.has(a.id)).map((a) => ({ source: 'admission', id: a.id, serialNo: a.serialNo || '', patientName: fullPatientName(a.patientTitle, a.patientName), department: `Admission # ${a.admissionNo}`, receive: Number(a.advancePayment) || 0, createdAt: a.createdAt })),
+    ...payments.map((p) => ({ source: 'admission-payment', id: p.id, serialNo: p.serialNo, patientName: fullPatientName(p.admission?.patientTitle, p.admission?.patientName), department: `Admission # ${p.admission?.admissionNo || ''}`, receive: Number(p.amount) || 0, createdAt: p.receivedAt })),
     ...antenatal.map((a) => ({ source: 'antenatal', id: a.id, serialNo: a.serialNo || '', patientName: a.patientName, department: 'Antenatal', receive: Number(a.amount) || 0, createdAt: a.createdAt })),
   ];
   // The exact Slip # first, then newest first.
@@ -14810,7 +14809,7 @@ function otherSlipFields(source, r) {
 function otherSlipMeta(source, r) {
   if (source === 'pv') return { type: 'Excel (Patients List)', department: r.department || '', date: r.visitDate, time: r.visitTime || '', admissionNo: r.admitNo ?? null, adjustedAt: r.adjustedAt };
   if (source === 'admission') return { type: 'Admission Advance', department: 'Admission', date: r.createdAt, admissionNo: r.admissionNo, patientCategory: r.patientCategory };
-  if (source === 'admission-payment') return { type: 'Receiving against Admission', department: 'Admission', date: r.receivedAt, admissionNo: r.admission?.admissionNo, patientName: `${r.admission?.patientTitle || ''} ${r.admission?.patientName || ''}`.trim() };
+  if (source === 'admission-payment') return { type: 'Receiving against Admission', department: 'Admission', date: r.receivedAt, admissionNo: r.admission?.admissionNo, patientName: fullPatientName(r.admission?.patientTitle, r.admission?.patientName) };
   return { type: 'Antenatal', department: 'Antenatal', date: r.createdAt, paymentType: r.paymentType };
 }
 
@@ -15489,7 +15488,7 @@ async function getPanelBillingDetails({ from, to, panelCompanyId, panelEmployeeI
     const row = {
       id: a.id,
       admitNo: a.admissionNo,
-      patientName: a.panelBillingHeader?.patientName || `${a.patientTitle || ''} ${a.patientName}`.trim(),
+      patientName: a.panelBillingHeader?.patientName || fullPatientName(a.patientTitle, a.patientName),
       consCode: consName,
       companyName: companyById.get(a.panelCompanyId)?.name || legacy?.companyName || null,
       companyCode: companyById.get(a.panelCompanyId)?.code || companyById.get(legacy?.panelCompanyId)?.code || null,
@@ -15821,7 +15820,7 @@ async function getBillComparisonLive({ mode, from, to, panelCompanyId, billed })
     }
     recs = admissions.map((a) => ({
       refNo: a.admissionNo, date: a.createdAt,
-      patientName: a.panelBillingHeader?.patientName || `${a.patientTitle || ''} ${a.patientName}`.trim(),
+      patientName: a.panelBillingHeader?.patientName || fullPatientName(a.patientTitle, a.patientName),
       panelCompanyId: a.panelCompanyId, panelEmployeeId: a.panelEmployeeId, panelDependentId: a.panelDependentId,
       hospitalAmount: prov.get(a.id) || 0,
       billAmount: amt.get(a.id) || 0,

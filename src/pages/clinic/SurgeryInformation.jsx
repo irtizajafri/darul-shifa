@@ -9,6 +9,7 @@ import { useInventoryStore } from '../../store/useInventoryStore';
 import './SurgeryInformation.scss';
 import { useShallow } from 'zustand/react/shallow';
 import { API_BASE_URL } from '../../config';
+import { fullPatientName } from '../../utils/patientName';
 
 const API = `${API_BASE_URL}/api/clinic`;
 
@@ -105,7 +106,7 @@ function AdmissionLookupModal({ onSelect, onClose }) {
                   {filtered.map(r => (
                     <tr key={r.id} onClick={() => onSelect(r)}>
                       <td>{r.admissionNo}</td>
-                      <td>{r.patientTitle} {r.patientName}</td>
+                      <td>{fullPatientName(r.patientTitle, r.patientName)}</td>
                       <td>{r.gender || '—'}</td>
                       <td>{fmtDate(r.createdAt)}</td>
                     </tr>
@@ -128,7 +129,7 @@ function PatientInfoBar({ admission }) {
   return (
     <div className="si-patient-bar">
       <div className="si-pi"><span className="si-pi-lbl">Patient</span>
-        <span className="si-pi-val si-pi-name">{admission.patientTitle} {admission.patientName}</span></div>
+        <span className="si-pi-val si-pi-name">{fullPatientName(admission.patientTitle, admission.patientName)}</span></div>
       <div className="si-pi"><span className="si-pi-lbl">Gender</span>
         <span className="si-pi-val">{admission.gender || '—'}</span></div>
       <div className="si-pi"><span className="si-pi-lbl">Age</span>

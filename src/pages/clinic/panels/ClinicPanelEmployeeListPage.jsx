@@ -12,6 +12,7 @@ import { useShallow } from 'zustand/react/shallow';
 import usePagedList from '../../../hooks/usePagedList';
 import ShowMoreFooter from '../../../components/reports/ShowMoreFooter';
 import SearchableSelect from '../../../components/ui/SearchableSelect';
+import { fullPatientName } from '../../../utils/patientName';
 
 export default function ClinicPanelEmployeeListPage() {
   const { panelEmployees, loading, fetchPanelEmployees, deletePanelEmployee, panelCompanies, fetchPanelCompanies } = useClinicStore(useShallow((s) => ({ panelEmployees: s.panelEmployees, loading: s.loading, fetchPanelEmployees: s.fetchPanelEmployees, deletePanelEmployee: s.deletePanelEmployee, panelCompanies: s.panelCompanies, fetchPanelCompanies: s.fetchPanelCompanies })));
@@ -118,7 +119,7 @@ export default function ClinicPanelEmployeeListPage() {
                   <tr key={emp.id}>
                     <td className="cpp-num">{i + 1}</td>
                     <td><strong>{emp.empCode}</strong></td>
-                    <td>{emp.title} {emp.name}</td>
+                    <td>{fullPatientName(emp.title, emp.name)}</td>
                     <td>{emp.company?.code} — {emp.company?.name}</td>
                     <td style={{ textTransform: 'capitalize' }}>{emp.gender}</td>
                     <td style={{ textTransform: 'capitalize' }}>{emp.entitlement}</td>

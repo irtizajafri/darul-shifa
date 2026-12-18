@@ -1,5 +1,6 @@
 import { RECEIPT_LOGO_DATA_URI } from './receiptLogo';
 import { invoiceLabel } from './receiptUtils';
+import { fullPatientName } from '../../utils/patientName';
 import './ECGReportForm.scss';
 
 // Exact replica of the hospital's paper "E C G Report" (Department of
@@ -31,7 +32,7 @@ export default function ECGReportForm({ visit, barcodeDataUrl, printedBy }) {
         <div className="ecg-rpt-info-cols">
           <div className="ecg-rpt-info-col">
             <div>Serial #: <span className="copd-crf-dln">{visit.serialNo}</span></div>
-            <div>Patient: <span className="copd-crf-dln">{visit.patientType} {visit.patientName}</span></div>
+            <div>Patient: <span className="copd-crf-dln">{fullPatientName(visit.patientType, visit.patientName)}</span></div>
             <div>Ref. By: <span className="copd-crf-dln">{visit.referredBy || '—'}</span></div>
             {visit.admitNo ? <div>Admission No: <span className="copd-crf-dln">{visit.admitNo}</span></div> : null}
             <div className="ecg-rpt-rec-code">REC/FM/001-A-02-00</div>

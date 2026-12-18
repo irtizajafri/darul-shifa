@@ -3,6 +3,7 @@ const prisma = require('../../config/db');
 // (rather than re-deriving it) so "Income" for the Non-Corporate entity always
 // matches what the Clinic Revenue Dashboard itself shows for patient revenue.
 const clinicSvc = require('../clinic/clinic.service');
+const { fullPatientName } = require('../../utils/patientName');
 
 // ── Main GL ───────────────────────────────────────────────────────────────────
 
@@ -851,7 +852,7 @@ async function getPendingConsultantFees(doctorId, fromDate, toDate, entityType, 
     id: `dbi-${r.id}`,
     admissionId: r.admission?.id,
     admissionNo: r.admission?.admissionNo || '',
-    patientName: r.admission ? `${r.admission.patientTitle || ''} ${r.admission.patientName}`.trim() : '',
+    patientName: r.admission ? fullPatientName(r.admission.patientTitle, r.admission.patientName) : '',
     date: r.createdAt,
     // Only set once the Discharge Certificate is actually issued — a row can
     // be pending before that happens, so this legitimately shows blank for
@@ -2993,7 +2994,7 @@ async function getConsultantPaymentHistory({
       unpaidRows = items.map((i) => ({
         doctorId: i.doctorId,
         admitNo: i.admission?.admissionNo || '',
-        patName: `${i.admission?.patientTitle || ''} ${i.admission?.patientName || ''}`.trim(),
+        patName: fullPatientName(i.admission?.patientTitle, i.admission?.patientName),
         opDate: i.admission?.createdAt || null,
         amount: ipdConsultantFeeOf(i),
         voucherNo: '',
@@ -3013,7 +3014,7 @@ async function getConsultantPaymentHistory({
       paidRows = links.map((l) => ({
         doctorId: l.dischargeBillItem.doctorId,
         admitNo: l.dischargeBillItem.admission?.admissionNo || '',
-        patName: `${l.dischargeBillItem.admission?.patientTitle || ''} ${l.dischargeBillItem.admission?.patientName || ''}`.trim(),
+        patName: fullPatientName(l.dischargeBillItem.admission?.patientTitle, l.dischargeBillItem.admission?.patientName),
         opDate: l.voucherExpenseEntry.voucher.voucherDate,
         amount: Number(l.amount || 0),
         voucherNo: l.voucherExpenseEntry.voucher.voucherNo,

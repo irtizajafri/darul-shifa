@@ -13,6 +13,7 @@ import useModalKeys from '../../../hooks/useModalKeys';
 import './ClinicParameterPage.scss';
 import './ClinicBedPage.scss';
 import { useShallow } from 'zustand/react/shallow';
+import { fullPatientName } from '../../../utils/patientName';
 
 
 export default function ClinicBedPage() {
@@ -127,7 +128,7 @@ export default function ClinicBedPage() {
         {occupied ? (
           <div className="bed-card__info">
             <span className="bed-card__mr">MR# {bed.admission?.mrNo || '—'}</span>
-            <span className="bed-card__patient">{bed.admission?.patientTitle} {bed.admission?.patientName || '—'}</span>
+            <span className="bed-card__patient">{fullPatientName(bed.admission?.patientTitle, bed.admission?.patientName) || '—'}</span>
             <span className="bed-card__adm">Adm# {bed.admission?.admissionNo || '—'}</span>
           </div>
         ) : notWorking ? (
@@ -249,7 +250,7 @@ export default function ClinicBedPage() {
               {selectedBed.status === 'occupied' ? (
                 <table className="bed-detail-table">
                   <tbody>
-                    <tr><td>Patient Name</td><td>{selectedBed.admission?.patientTitle} {selectedBed.admission?.patientName || '—'}</td></tr>
+                    <tr><td>Patient Name</td><td>{fullPatientName(selectedBed.admission?.patientTitle, selectedBed.admission?.patientName) || '—'}</td></tr>
                     <tr><td>Admission No</td><td>{selectedBed.admission?.admissionNo || '—'}</td></tr>
                     <tr><td>MR Number</td><td>{selectedBed.admission?.mrNo || '—'}</td></tr>
                     <tr><td>Admission Date</td><td>{selectedBed.admission?.createdAt ? new Date(selectedBed.admission.createdAt).toLocaleDateString() : '—'}</td></tr>

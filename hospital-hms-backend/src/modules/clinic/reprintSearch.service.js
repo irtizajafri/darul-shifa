@@ -1,4 +1,5 @@
 const prisma = require('../../config/db');
+const { fullPatientName } = require('../../utils/patientName');
 
 // Clinic → Reports → Reprint: the list to pick a record from (owner,
 // 2026-11-21). kind 'slip' (OPD slips + Excel Patients List rows + admission
@@ -34,7 +35,7 @@ async function searchForReprint({ kind, q, from, to } = {}) {
     return {
       kind,
       rows: rows.map((a) => ({
-        no: a.admissionNo, date: a.createdAt, patientName: `${a.patientTitle || ''} ${a.patientName || ''}`.trim(),
+        no: a.admissionNo, date: a.createdAt, patientName: fullPatientName(a.patientTitle, a.patientName),
         detail: [a.patientCategory, a.status].filter(Boolean).join(' · '), amount: null,
       })),
     };
@@ -115,11 +116,11 @@ async function searchForReprint({ kind, q, from, to } = {}) {
       detail: `${[v.department, v.subDepartment].filter(Boolean).join(' · ')} (Excel)`, amount: Number(v.received) || 0,
     })),
     ...deposits.map((a) => ({
-      no: a.serialNo, date: a.createdAt, patientName: `${a.patientTitle || ''} ${a.patientName || ''}`.trim(),
+      no: a.serialNo, date: a.createdAt, patientName: fullPatientName(a.patientTitle, a.patientName),
       detail: `Admission Deposit · file ${a.admissionNo}`, amount: Number(a.advancePayment) || 0,
     })),
     ...receivings.map((p) => ({
-      no: p.serialNo, date: p.receivedAt, patientName: `${p.admission?.patientTitle || ''} ${p.admission?.patientName || ''}`.trim(),
+      no: p.serialNo, date: p.receivedAt, patientName: fullPatientName(p.admission?.patientTitle, p.admission?.patientName),
       detail: `Admission Receiving · file ${p.admission?.admissionNo || ''}`, amount: Number(p.amount) || 0,
     })),
     ...balances.map((b) => ({

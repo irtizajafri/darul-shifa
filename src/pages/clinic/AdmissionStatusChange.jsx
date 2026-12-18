@@ -10,6 +10,7 @@ import './Admission.scss';
 import './AdmissionAdjustment.scss';
 import './AdmissionStatusChange.scss';
 import { useShallow } from 'zustand/react/shallow';
+import { fullPatientName } from '../../utils/patientName';
 
 function fmtDateTime(d) {
   if (!d) return '';
@@ -241,7 +242,7 @@ export default function AdmissionStatusChange() {
 
               <div className="asc-section-title">Patient &amp; Admission Details</div>
               <div className="asc-row">
-                <Field label="Patient Name" value={`${admission.patientTitle} ${admission.patientName}`} />
+                <Field label="Patient Name" value={fullPatientName(admission.patientTitle, admission.patientName)} />
                 <Field label="Category" value={admission.patientCategory} />
                 <Field label="Age" value={`${admission.ageYears}y ${admission.ageMonths}m ${admission.ageDays}d`} />
                 <Field label="Gender" value={admission.gender} />

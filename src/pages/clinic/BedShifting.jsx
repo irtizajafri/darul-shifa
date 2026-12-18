@@ -11,6 +11,7 @@ import './Admission.scss';
 import './AdmissionAdjustment.scss';
 import './BedShifting.scss';
 import { useShallow } from 'zustand/react/shallow';
+import { fullPatientName } from '../../utils/patientName';
 
 function fmtDateTime(d) {
   if (!d) return '';
@@ -239,7 +240,7 @@ export default function BedShifting() {
           <div className="bsh-body">
             <div className="bsh-card">
               <div className="bsh-patient-row">
-                <span className="bsh-patient-name">{admission.patientTitle} {admission.patientName}</span>
+                <span className="bsh-patient-name">{fullPatientName(admission.patientTitle, admission.patientName)}</span>
                 <span className="bsh-adm-no">Admission # {admission.admissionNo}</span>
               </div>
 

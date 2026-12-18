@@ -1,3 +1,4 @@
+import { fullPatientName } from '../../../../utils/patientName';
 // Lab Billing (Panels) report print — a separate copy of the Laboratories
 // report (src/pages/lab/labReportPrint.js), so a change to one never moves the
 // other (owner, 2026-11-12). Same layout (owner, 2026-12-08): one page per
@@ -122,7 +123,7 @@ const COLS = '<colgroup><col style="width:22mm"/><col style="width:58mm"/><col s
 
 function patientBlock(v, printedBy) {
   const gender = v.gender ? v.gender[0].toUpperCase() + v.gender.slice(1) : '';
-  const name = `${v.patientType || ''} ${v.patientName || ''}`.trim();
+  const name = fullPatientName(v.patientType, v.patientName);
   const emp = [v.empCode, v.employeeName ? `(${v.employeeName})` : ''].filter(Boolean).join(' ');
   // A slip has its own time; a bill's report is per day (sampleDate = 00:00).
   const date = v.source === 'slip' ? fmtDateTime(v.createdAt) : fmtDate(v.createdAt);

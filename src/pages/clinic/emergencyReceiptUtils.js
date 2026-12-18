@@ -1,6 +1,7 @@
 import { numberToWords, invoiceLabel } from './receiptUtils';
 import { RECEIPT_LOGO_DATA_URI } from './receiptLogo';
 import { BETA_WATERMARK_HTML } from './betaWatermark';
+import { titleFor } from '../../utils/patientName';
 
 export function buildEmergencyReceiptHtml({ visit, isDuplicate, printedBy }) {
   const doc   = visit;
@@ -245,7 +246,7 @@ ${BETA_WATERMARK_HTML}
     <tr class="info-sep"><td colspan="6" style="height:3px"></td></tr>
     <tr>
       <td><span class="lbl">Patient:</span></td>
-      <td colspan="3">${doc.patientType || ''} &nbsp; <strong>${doc.patientName || ''}</strong></td>
+      <td colspan="3">${titleFor(doc.patientType, doc.patientName)} &nbsp; <strong>${doc.patientName || ''}</strong></td>
       <td><span class="lbl">Age:</span></td>
       <td>${ageStr}</td>
     </tr>

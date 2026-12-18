@@ -15,6 +15,7 @@ import './DischargeRefund.scss';
 import { openPrintWindow } from '../../utils/printRelay';
 import { useShallow } from 'zustand/react/shallow';
 import useModalKeys from '../../hooks/useModalKeys';
+import { fullPatientName } from '../../utils/patientName';
 
 function localToday() {
   const d = new Date();
@@ -575,12 +576,12 @@ export default function DischargeRefund({ panel = false, opd = false }) {
                 <button className="dr-lookup-btn" onClick={() => setShowLookup(true)} title={opd ? 'Search OPD Bills' : 'Search admissions'}>
                   <Search size={13} />
                 </button>
-                <span className="dr-inline-patient">{detail.admission.patientTitle} {detail.admission.patientName}</span>
+                <span className="dr-inline-patient">{fullPatientName(detail.admission.patientTitle, detail.admission.patientName)}</span>
                 <span className="dr-status-badge">{opd ? 'OPD Bill Closed' : 'Discharged'}</span>
               </div>
 
               <div className="dr-info-row">
-                <div><label>Name</label><span>{detail.admission.patientTitle} {detail.admission.patientName}</span></div>
+                <div><label>Name</label><span>{fullPatientName(detail.admission.patientTitle, detail.admission.patientName)}</span></div>
                 <div><label>Relation</label><span>{`${relationParts(detail.admission).label} ${relationParts(detail.admission).name || '—'}`}</span></div>
                 {opd
                   ? <div><label>OPD Bill Closed</label><span>{fmtDateTime(detail.dischargeDate)}</span></div>

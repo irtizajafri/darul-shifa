@@ -1,5 +1,6 @@
 import { RECEIPT_LOGO_DATA_URI } from './receiptLogo';
 import { relationParts } from './relationText';
+import { fullPatientName } from '../../utils/patientName';
 
 function numToWords(n) {
   if (n === 0) return 'zero';
@@ -88,7 +89,7 @@ export function AdmissionPrintTemplate({ form, doctors, roomCategories, availabl
           </tr>
           <tr>
             <td className="apf-lbl">Patient Name:</td>
-            <td className="apf-val">{form.patientTitle} {form.patientName}</td>
+            <td className="apf-val">{fullPatientName(form.patientTitle, form.patientName)}</td>
             <td className="apf-lbl">{rel.label}.:</td>
             <td className="apf-val">{rel.name}</td>
           </tr>

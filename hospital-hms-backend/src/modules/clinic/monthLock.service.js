@@ -1,4 +1,5 @@
 const prisma = require('../../config/db');
+const { fullPatientName } = require('../../utils/patientName');
 
 // ── File & Month Status (owner, 2026-12-16; migration 105) ─────────────────
 // A file's month is its admission's business month (08:00 → 08:00 PKT, the
@@ -192,7 +193,7 @@ async function overview(actor) {
     const m = moduleOfCategory(a.patientCategory);
     const fileMonth = bizMonthOf(a.createdAt);
     if (fileMonth !== st.modules[m].openMonth && !openIds.has(a.id)) {
-      stopped[m].push({ admissionNo: a.admissionNo, patientName: `${a.patientTitle || ''} ${a.patientName || ''}`.trim(), status: a.status, admittedAt: a.createdAt, fileMonth, fileMonthLabel: monthLabel(fileMonth) });
+      stopped[m].push({ admissionNo: a.admissionNo, patientName: fullPatientName(a.patientTitle, a.patientName), status: a.status, admittedAt: a.createdAt, fileMonth, fileMonthLabel: monthLabel(fileMonth) });
     }
   }
   return {
@@ -200,7 +201,7 @@ async function overview(actor) {
     stopped,
     opens: opens.map((o) => ({
       id: o.id, module: o.module, fileMonth: o.fileMonth, fileMonthLabel: monthLabel(o.fileMonth), note: o.note, openedByName: o.openedByName, openedAt: o.openedAt,
-      admissionNo: o.admission?.admissionNo, patientName: `${o.admission?.patientTitle || ''} ${o.admission?.patientName || ''}`.trim(), status: o.admission?.status,
+      admissionNo: o.admission?.admissionNo, patientName: fullPatientName(o.admission?.patientTitle, o.admission?.patientName), status: o.admission?.status,
     })),
     log: log.map((l) => ({ ...l, moduleLabel: MODULE_LABEL[l.module] || l.module, fromMonthLabel: monthLabel(l.fromMonth), toMonthLabel: monthLabel(l.toMonth) })),
   };

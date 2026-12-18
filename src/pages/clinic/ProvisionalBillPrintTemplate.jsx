@@ -1,6 +1,7 @@
 import { RECEIPT_LOGO_DATA_URI } from './receiptLogo';
 import { numToWords } from '../../utils/numToWords';
 import { joinBillRows, sortByPrintOrder, medicalBillRowKey } from './billPrintOrder';
+import { fullPatientName } from '../../utils/patientName';
 
 function fmtDateTime(d) {
   if (!d) return '';
@@ -105,7 +106,7 @@ export function ProvisionalBillPrintTemplate({ detail, isDuplicate, printedBy })
         <tbody>
           <tr>
             <td className="l">Patient:</td>
-            <td className="v">{admission.patientTitle} {admission.patientName}</td>
+            <td className="v">{fullPatientName(admission.patientTitle, admission.patientName)}</td>
             <td className="l">{isOpd ? 'Slip #:' : 'Admission #:'}</td>
             <td className="v">{admission.admissionNo}</td>
             <td className="l">Date:</td>

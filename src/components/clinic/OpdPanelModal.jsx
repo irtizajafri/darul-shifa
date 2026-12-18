@@ -5,6 +5,8 @@ import { useClinicStore } from '../../store/useClinicStore';
 import SearchableSelect from '../ui/SearchableSelect';
 import '../../pages/clinic/GeneralOPD.scss';
 import { useShallow } from 'zustand/react/shallow';
+import { fullPatientName } from '../../utils/patientName';
+import { panelPatient } from '../../pages/clinic/panelPatientName';
 
 function formatDob(val) {
   if (!val) return '';
@@ -50,14 +52,18 @@ export default function OpdPanelModal({ onSelect, onClose }) {
     if (!employeeId) return toast.error('Select an employee');
     const emp = selectedEmployee;
     const dep = dependentIdx !== '' ? dependents[Number(dependentIdx)] : null;
-    const patientName = dep
-      ? `${dep.title} ${dep.name}`
-      : `${emp.title} ${emp.name}`;
+    // The record's title goes to the Patient Type list and the name carries
+    // none (panelPatientName.js, as on the Admission form) — prints read
+    // "MR ALI", never "MAST MR ALI" (owner, 2026-12-18).
+    const pick = panelPatient(dep || emp);
     onSelect({
       panelCompanyId: Number(companyId),
       panelEmployeeId: Number(employeeId),
       panelDependentId: dep?.id || null,
-      patientName,
+      patientName: pick.patientName,
+      patientTitle: pick.patientTitle,
+      gender: pick.gender,
+      checkGender: pick.checkGender,
       panelLabel: `${panelCompanies.find(c => c.id === Number(companyId))?.code} / ${emp.empCode}${dep ? ` / ${dep.code}` : ''}`,
       dob: dep ? formatDob(dep.dob) : formatDob(emp.dob),
     });
@@ -96,7 +102,7 @@ export default function OpdPanelModal({ onSelect, onClose }) {
                 value={employeeId}
                 onChange={handleEmployeeChange}
                 getKey={e => e.id}
-                getLabel={e => `${e.empCode} — ${e.title} ${e.name}`}
+                getLabel={e => `${e.empCode} — ${fullPatientName(e.title, e.name)}`}
                 placeholder="Select Employee"
                 disabled={!companyId}
               />
@@ -116,7 +122,7 @@ export default function OpdPanelModal({ onSelect, onClose }) {
                 >
                   <option value="">— Employee (self) —</option>
                   {dependents.map((d, i) => (
-                    <option key={i} value={i}>{d.code} — {d.title} {d.name} ({d.relation})</option>
+                    <option key={i} value={i}>{d.code} — {fullPatientName(d.title, d.name)} ({d.relation})</option>
                   ))}
                 </select>
               </div>

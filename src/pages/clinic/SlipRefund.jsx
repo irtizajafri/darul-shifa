@@ -7,6 +7,7 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { canBackDate } from '../../utils/permissions';
 import './SlipRefund.scss';
 import { API_BASE_URL } from '../../config';
+import { fullPatientName } from '../../utils/patientName';
 
 const API = `${API_BASE_URL}/api/clinic`;
 const todayStr = () => new Date().toISOString().slice(0, 10);
@@ -235,7 +236,7 @@ export default function SlipRefund() {
               <label className="sref-label">Date &amp; Time</label>
               <span className="sref-value">{fmtDateTime(visit.createdAt)}</span>
               <label className="sref-label sref-label--inline">Patient Name</label>
-              <span className="sref-value">{visit.patientType} {visit.patientName}</span>
+              <span className="sref-value">{fullPatientName(visit.patientType, visit.patientName)}</span>
             </div>
 
             {visit.source === 'opd' && (

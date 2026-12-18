@@ -6,6 +6,7 @@ import ClinicMenuBar from '../../components/clinic/ClinicMenuBar';
 import { genderForPatientType } from './opdValidation';
 import './SlipAdjustment.scss';
 import { API_BASE_URL } from '../../config';
+import { fullPatientName, moveTitleOutOfName } from '../../utils/patientName';
 
 const API = `${API_BASE_URL}/api/clinic`;
 
@@ -318,7 +319,7 @@ export default function SlipAdjustment() {
                   <label className="sadj-label">Date &amp; Time</label>
                   <span className="sadj-value">{fmtDateTime(visit.createdAt)}</span>
                   <label className="sadj-label sadj-label--inline">Patient Name</label>
-                  <span className="sadj-value">{visit.patientType} {visit.patientName}</span>
+                  <span className="sadj-value">{fullPatientName(visit.patientType, visit.patientName)}</span>
                 </div>
 
                 {visit.source === 'opd' && (
@@ -356,7 +357,7 @@ export default function SlipAdjustment() {
                         {PATIENT_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
                       </select>
                     )}
-                    <input className="sadj-edit-input" value={form.patientName} onChange={e => setForm(f => ({ ...f, patientName: e.target.value }))} />
+                    <input className="sadj-edit-input" value={form.patientName} onChange={e => setForm(f => ({ ...f, patientName: e.target.value }))} onBlur={() => setForm(f => moveTitleOutOfName(f, { options: PATIENT_TYPES, titleKey: 'patientType', genderFor: genderForPatientType }))} />
                   </div>
                 </div>
 

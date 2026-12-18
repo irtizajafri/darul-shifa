@@ -11,6 +11,7 @@ import { buildBirthCertificatePrintHtml } from './birthCertificatePrintUtils';
 import './BirthCertificate.scss';
 import { openPrintWindow } from '../../utils/printRelay';
 import { API_BASE_URL } from '../../config';
+import { fullPatientName } from '../../utils/patientName';
 
 const API = `${API_BASE_URL}/api/clinic`;
 const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'];
@@ -157,7 +158,7 @@ export default function BirthCertificate() {
         // Address -> Address.
         setForm({
           ...EMPTY_BC,
-          motherName: `${adm.patientTitle || ''} ${adm.patientName || ''}`.trim(),
+          motherName: fullPatientName(adm.patientTitle, adm.patientName),
           fatherName: adm.relationType === 'W/o' ? (adm.relationName || '') : '',
           address: adm.address || '',
           remarks: json.data.surgeryType?.name || '',
@@ -247,7 +248,7 @@ export default function BirthCertificate() {
               <Search size={13} />
             </button>
             {admission && (
-              <span className="bc-inline-patient">{admission.patientTitle} {admission.patientName}</span>
+              <span className="bc-inline-patient">{fullPatientName(admission.patientTitle, admission.patientName)}</span>
             )}
           </div>
 

@@ -15,6 +15,7 @@ import './ReceivingAgainstAdmission.scss';
 import { openPrintWindow } from '../../utils/printRelay';
 import { RECEIVING_MODES } from './receivingModes';
 import { API_BASE_URL } from '../../config';
+import { fullPatientName } from '../../utils/patientName';
 
 const API = `${API_BASE_URL}/api/clinic`;
 
@@ -218,7 +219,7 @@ export default function ReceivingAgainstAdmission() {
             </button>
             {admission && (
               <span className="raa-inline-patient">
-                {admission.patientTitle} {admission.patientName}
+                {fullPatientName(admission.patientTitle, admission.patientName)}
               </span>
             )}
             {!admission && loadingAdmission && (
@@ -241,7 +242,7 @@ export default function ReceivingAgainstAdmission() {
 
               <div className="raa-form-row">
                 <label className="raa-label">Patient Name</label>
-                <span className="raa-value">{admission.patientTitle} {admission.patientName}</span>
+                <span className="raa-value">{fullPatientName(admission.patientTitle, admission.patientName)}</span>
               </div>
 
               <div className="raa-form-row">

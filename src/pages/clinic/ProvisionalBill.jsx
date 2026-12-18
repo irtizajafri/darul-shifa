@@ -17,6 +17,7 @@ import { relationParts } from './relationText';
 import './ProvisionalBill.scss';
 import { openPrintWindow } from '../../utils/printRelay';
 import { useShallow } from 'zustand/react/shallow';
+import { fullPatientName } from '../../utils/patientName';
 
 function fmtDateTime(d) {
   if (!d) return '';
@@ -1128,7 +1129,7 @@ export default function ProvisionalBill({ panel = false, opd = false }) {
                 <button className="pb-lookup-btn" onClick={() => setShowLookup(true)} title={opd ? 'Search slips' : 'Search admissions'}>
                   <Search size={13} />
                 </button>
-                <span className="pb-inline-patient">{detail.admission.patientTitle} {detail.admission.patientName}</span>
+                <span className="pb-inline-patient">{fullPatientName(detail.admission.patientTitle, detail.admission.patientName)}</span>
                 <div className="pb-hdr-date">{fmtDate(detail.admission.createdAt)}</div>
               </div>
 

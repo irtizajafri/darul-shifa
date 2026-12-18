@@ -10,6 +10,7 @@ import AutoNumberField from '../../components/clinic/AutoNumberField';
 import { useAuthStore } from '../../store/useAuthStore';
 import { openPrintWindow } from '../../utils/printRelay';
 import { buildBalanceReceiptHtml } from './balanceReceiptSlip';
+import { fullPatientName } from '../../utils/patientName';
 
 const API = `${API_BASE_URL}/api/clinic`;
 
@@ -83,7 +84,7 @@ function BalanceLookupModal({ onSelect, onClose }) {
                 {filtered.map(s => (
                   <tr key={s.id} onClick={() => onSelect(s)}>
                     <td>{s.serialNo}</td>
-                    <td>{s.patientType} {s.patientName}</td>
+                    <td>{fullPatientName(s.patientType, s.patientName)}</td>
                     <td className="rbs-td-r">{fmt2(s.totalAmount)}</td>
                     <td className="rbs-td-r">{fmt2(s.receive)}</td>
                     <td className="rbs-td-r rbs-td-red">{fmt2(s.balance)}</td>
@@ -228,7 +229,7 @@ export default function ReceiveBalanceSlip() {
               <Search size={13} />
             </button>
             {slip && (
-              <span className="rbs-inline-patient">{slip.patientType} {slip.patientName}</span>
+              <span className="rbs-inline-patient">{fullPatientName(slip.patientType, slip.patientName)}</span>
             )}
           </div>
 
@@ -238,7 +239,7 @@ export default function ReceiveBalanceSlip() {
 
               <div className="rbs-form-row">
                 <label className="rbs-label">Patient Name</label>
-                <span className="rbs-value">{slip.patientType} {slip.patientName}</span>
+                <span className="rbs-value">{fullPatientName(slip.patientType, slip.patientName)}</span>
               </div>
 
               <div className="rbs-form-row">
