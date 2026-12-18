@@ -827,3 +827,9 @@
   .pnb-labrep-who { margin-left: 0; }
   .pnb-labrep-field input, .pnb-labrep-field select { min-width: 0; width: 100%; }
 }
+
+// File & Month Status on Panel Billing (2026-12-18) — same look as Discharge and Refund.
+.pnb-month-lock, .pnb-month-open { display: flex; align-items: flex-start; gap: 8px; margin: 8px 12px; padding: 9px 12px; border-radius: 6px; font-size: 0.82rem; font-weight: 600; line-height: 1.4;
+  svg { flex-shrink: 0; margin-top: 1px; } }
+.pnb-month-lock { color: #912018; background: #fef3f2; border: 1px solid #fda29b; }
+.pnb-month-open { color: #166534; background: #f0fdf4; border: 1px solid #bbf7d0; }

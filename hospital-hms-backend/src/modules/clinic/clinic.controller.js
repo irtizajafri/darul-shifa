@@ -1271,6 +1271,9 @@ async function getPanelAdmissionBilling(req, res, next) {
     const data = req.query.report === '1'
       ? await service.getPanelAdmissionBillingForReport(req.params.admissionNo)
       : await service.getPanelAdmissionBilling(req.params.admissionNo);
+    // File & Month Status (owner, 2026-12-18): the screen shows the file's
+    // month state and goes read-only when its month is locked.
+    if (data?.admission?.id) data.monthLock = await monthLock.lockStateOfId(data.admission.id);
     success(res, data);
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
@@ -1300,6 +1303,7 @@ async function savePanelDummyDischargeCert(req, res, next) {
 async function updatePanelBillingItem(req, res, next) {
   try {
     const { qty, rate, date, remarks, dosage } = req.body;
+    await monthLock.assertOpen({ panelItemId: req.params.itemId });
     const data = await service.updatePanelBillingItem(req.params.itemId, { qty, rate, date, remarks, dosage });
     success(res, data, 'Row updated');
   } catch (err) {
@@ -1311,6 +1315,7 @@ async function updatePanelBillingItem(req, res, next) {
 async function setPanelBillingParty(req, res, next) {
   try {
     const { panelCompanyId, panelEmployeeId } = req.body;
+    if (req.params.sourceType !== 'opd') await monthLock.assertOpen({ admissionId: req.params.id });
     success(res, await service.setPanelBillingParty(req.params.sourceType, req.params.id, { panelCompanyId, panelEmployeeId }), 'Updated');
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
@@ -1321,6 +1326,7 @@ async function setPanelBillingParty(req, res, next) {
 async function updatePanelBillingHeader(req, res, next) {
   try {
     const { admitDate, dischargeDate, patientName, consultantName, diagnosis, snoSeq, entitledFor, billDate } = req.body;
+    await monthLock.assertOpen({ admissionId: req.params.admissionId });
     const data = await service.updatePanelBillingHeader(req.params.admissionId, { admitDate, dischargeDate, patientName, consultantName, diagnosis, snoSeq, entitledFor, billDate });
     success(res, data, 'Header updated');
   } catch (err) {
@@ -1332,6 +1338,7 @@ async function updatePanelBillingHeader(req, res, next) {
 async function addPanelBillingItem(req, res, next) {
   try {
     const { description, qty, rate, date, remarks, mergeInto, dosage } = req.body;
+    await monthLock.assertOpen({ admissionId: req.params.admissionId });
     const data = await service.addPanelBillingItem(req.params.admissionId, { description, qty, rate, date, remarks, mergeInto, dosage });
     success(res, data, 'Row added');
   } catch (err) {
@@ -1343,6 +1350,7 @@ async function addPanelBillingItem(req, res, next) {
 async function overrideLiveDetailItem(req, res, next) {
   try {
     const { liveId, mergeInto, description, qty, rate, date, dosage, originalAmount } = req.body;
+    await monthLock.assertOpen({ admissionId: req.params.admissionId });
     const data = await service.overrideLiveDetailItem(req.params.admissionId, liveId, { mergeInto, description, qty, rate, date, dosage, originalAmount });
     success(res, data, 'Row updated');
   } catch (err) {
@@ -1354,6 +1362,7 @@ async function overrideLiveDetailItem(req, res, next) {
 async function excludeLiveDetailItem(req, res, next) {
   try {
     const { liveId, mergeInto, originalAmount } = req.body;
+    await monthLock.assertOpen({ admissionId: req.params.admissionId });
     const data = await service.excludeLiveDetailItem(req.params.admissionId, liveId, { mergeInto, originalAmount });
     success(res, data, 'Row deleted');
   } catch (err) {
@@ -1364,6 +1373,7 @@ async function excludeLiveDetailItem(req, res, next) {
 
 async function deletePanelBillingItem(req, res, next) {
   try {
+    await monthLock.assertOpen({ panelItemId: req.params.itemId });
     const data = await service.deletePanelBillingItem(req.params.itemId);
     success(res, data, 'Row deleted');
   } catch (err) {
@@ -1374,6 +1384,7 @@ async function deletePanelBillingItem(req, res, next) {
 
 async function addPanelBillingItemsBulk(req, res, next) {
   try {
+    await monthLock.assertOpen({ admissionId: req.params.admissionId });
     const data = await service.addPanelBillingItemsBulk(req.params.admissionId, req.body.items);
     success(res, data, 'Rows added');
   } catch (err) {

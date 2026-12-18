@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
-import { Search, X, Plus, Printer } from 'lucide-react';
+import { Search, X, Plus, Printer, Lock, Unlock } from 'lucide-react';
 import ClinicMenuBar from '../../../components/clinic/ClinicMenuBar';
 import SearchableSelect from '../../../components/ui/SearchableSelect';
 import { confirmDialog } from '../../../components/ui/ConfirmDialog';
@@ -456,7 +456,14 @@ export default function PanelBilling() {
   // Once the real Admission File is closed — or a Slip day-bill is saved
   // (see handleConfirmCloseFile below) — this Billing snapshot goes
   // read-only: data stays visible/printable, nothing can be changed.
-  const readOnly = data?.admission.status === 'closed';
+  const fileClosed = data?.admission.status === 'closed';
+  // File & Month Status (owner, 2026-12-18): an Admission file of a locked
+  // month (Panel module's open month vs its admit month, unless the Super
+  // Admin allowed it) is read-only here too, like Distribution. Slip bills
+  // are not files and are not locked.
+  const monthLock = !isOpd ? data?.monthLock : null;
+  const monthLocked = !fileClosed && !!monthLock?.locked;
+  const readOnly = fileClosed || monthLocked;
   // Medicine / Lab / Radiology / Ultrasound are added from their own row's
   // detail popup (see HeadAddRow) — the top bar keeps Panel Head (and
   // packages) only. Same for Slip bills (Admission replica, 2026-10-26).
@@ -1197,6 +1204,13 @@ export default function PanelBilling() {
             <span className="pnb-title-right">{isOpd ? 'Panel OPD Billing' : 'Panel Admission Billing'}</span>
           </div>
 
+          {monthLocked && (
+            <div className="pnb-month-lock" role="alert"><Lock size={15} /> <span>{monthLock.message} Billing is view / print only.</span></div>
+          )}
+          {!fileClosed && monthLock?.exception && (
+            <div className="pnb-month-open"><Unlock size={14} /> <span>This file is from {monthLock.fileMonthLabel} — allowed by the Super Admin ({monthLock.exception.openedByName}).</span></div>
+          )}
+
           {/* ── Header ── */}
           <div className="pnb-header">
             <div className="pnb-hg">
@@ -1303,7 +1317,7 @@ export default function PanelBilling() {
                 <input className="pnb-date-input" value={data.admission.patientName || ''}
                   onChange={(e) => handleHeaderTextInput('patientName', e.target.value)}
                   onBlur={(e) => handleHeaderTextBlur('patientName', e.target.value)}
-                  placeholder="Patient naam" disabled={readOnly} />
+                  placeholder="Patient name" disabled={readOnly} />
               ) : <div className="pnb-val">—</div>}
             </div>
             <div className="pnb-hg">
@@ -1505,7 +1519,7 @@ export default function PanelBilling() {
                         <td className="r">{fmt(r.amount)}</td>
                         <EditableCell row={r} field="remarks" type="text" editCell={editCell} savingCell={savingCell}
                           onStart={startEdit} onChange={(v) => setEditCell((s) => ({ ...s, value: v }))}
-                          onSave={handleSaveCell} onCancel={() => setEditCell(null)} display={r.remarks || <span className="pnb-hint">add remarks</span>} />
+                          onSave={handleSaveCell} onCancel={() => setEditCell(null)} display={r.remarks || (!readOnly && <span className="pnb-hint">add remarks</span>)} />
                         <td>{r.kind === 'custom' && !readOnly && <button className="pnb-del" onClick={() => handleDeleteCustom(r)} title="Delete">✕</button>}</td>
                       </tr>
                   );
@@ -1526,7 +1540,9 @@ export default function PanelBilling() {
                 Discharge Certificate
               </button>
             )}
-            {readOnly ? (
+            {monthLocked ? (
+              <span className="pnb-closed-badge" title={monthLock.message}>Month Locked</span>
+            ) : readOnly ? (
               <span className="pnb-closed-badge" title={isOpd ? 'This bill is saved (locked) — it is now for viewing/printing only' : 'This admission\'s file is closed — Billing is now for viewing/printing only'}>{isOpd ? 'Bill Saved' : 'File Closed'}</span>
             ) : (
               <button className="pnb-btn pnb-btn--save" onClick={handleSaveClick} disabled={!data}>Save</button>

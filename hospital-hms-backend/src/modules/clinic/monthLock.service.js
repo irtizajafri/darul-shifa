@@ -73,19 +73,33 @@ async function lockStateOf(admission) {
   };
 }
 
-// Throws 403 when a Discharge Bill write touches a locked file.
-async function assertOpen({ admissionId, itemId } = {}) {
+// Lock state by admission id (Panel Billing's response carries its own
+// admission shape). null when the admission is not found.
+async function lockStateOfId(admissionId) {
+  const id = Number(admissionId);
+  if (!Number.isInteger(id)) return null;
+  const admission = await prisma.clinicAdmission.findUnique({ where: { id }, select: { id: true, patientCategory: true, createdAt: true } });
+  return admission ? lockStateOf(admission) : null;
+}
+
+// Throws 403 when a write touches a locked file: a Discharge Bill item
+// (itemId), a Panel Billing row (panelItemId, owner 2026-12-18: Panels →
+// Billing follows File & Month Status too) or the admission itself.
+async function assertOpen({ admissionId, itemId, panelItemId } = {}) {
   let id = admissionId != null ? Number(admissionId) : null;
   if (id == null && itemId != null) {
     const item = await prisma.clinicDischargeBillItem.findUnique({ where: { id: Number(itemId) }, select: { admissionId: true } });
     if (!item) return; // the route itself answers "not found"
     id = item.admissionId;
   }
+  if (id == null && panelItemId != null) {
+    const item = await prisma.clinicPanelBillingItem.findUnique({ where: { id: Number(panelItemId) }, select: { admissionId: true } });
+    if (!item) return;
+    id = item.admissionId;
+  }
   if (!Number.isInteger(id)) return;
-  const admission = await prisma.clinicAdmission.findUnique({ where: { id }, select: { id: true, patientCategory: true, createdAt: true } });
-  if (!admission) return;
-  const st = await lockStateOf(admission);
-  if (st.locked) throw fail(403, st.message);
+  const st = await lockStateOfId(id);
+  if (st?.locked) throw fail(403, st.message);
 }
 
 const byOf = (actor) => actor?.name || actor?.email || 'Super Admin';
@@ -190,4 +204,4 @@ async function overview(actor) {
   };
 }
 
-module.exports = { bizMonthOf, monthLabel, status, lockStateOf, assertOpen, setMonth, findFile, openFile, removeOpen, overview };
+module.exports = { bizMonthOf, monthLabel, status, lockStateOf, lockStateOfId, assertOpen, setMonth, findFile, openFile, removeOpen, overview };
