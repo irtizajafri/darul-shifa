@@ -577,7 +577,7 @@ export default function Admission() {
     if (!reprintReady) return;
     const t = setTimeout(() => {
       const w = openPrintWindow('width=900,height=1000');
-      const html = buildAdmissionFormPrintHtml({ form, doctors, roomCategories, availableBeds, isDuplicate: true, barcodeDataUrl, record: reprintRecord || {} });
+      const html = buildAdmissionFormPrintHtml({ form, doctors, roomCategories, availableBeds, isDuplicate: true, barcodeDataUrl, record: reprintRecord || {}, printedBy });
       w.document.write(html);
       w.document.close();
     }, 300);
@@ -796,13 +796,21 @@ export default function Admission() {
       const slipHtml = buildAdmissionDepositSlipHtml({ created, form: savedForm, consultant, printedBy });
       // Just saved — the user printing IS the one who generated it; the only
       // payment so far is the advance, under its own Slip #.
-      const advAmt = parseFloat(form.advancePayment || 0);
-      const record = {
+      const advAmt = parseFloat(form.advancePayment || 0) || 0;
+      let record = {
         admittedAt: created.createdAt || new Date(),
         admittedBy: created.createdByName || printedBy,
-        payments: advAmt > 0 ? [{ date: created.createdAt || new Date(), amount: advAmt, slipNo: created.serialNo || form.serialNo || '' }] : [],
+        // The admission's own line, even at 0, as the old form (owner, 2026-12-21).
+        payments: [{ date: created.createdAt || new Date(), amount: advAmt, slipNo: created.serialNo || form.serialNo || '' }],
       };
-      const admissionHtml = buildAdmissionFormPrintHtml({ form: savedForm, doctors, roomCategories, availableBeds, isDuplicate: false, barcodeDataUrl: savedBarcode, record });
+      // The saved file's print data, same as a reprint: a panel file's company
+      // (Referred By) and employee code (Responsible Party). If it can't be read,
+      // the form prints from what was just saved.
+      try {
+        const pr = await fetch(`${API}/admission/form-print/by-number/${encodeURIComponent(savedForm.admissionNo)}`);
+        if (pr.ok) record = { ...record, ...((await pr.json()).data || {}) };
+      } catch { /* prints from the local record */ }
+      const admissionHtml = buildAdmissionFormPrintHtml({ form: savedForm, doctors, roomCategories, availableBeds, isDuplicate: false, barcodeDataUrl: savedBarcode, record, printedBy });
       setPrintViewer({
         title: `Admission # ${savedForm.admissionNo || ''} — ${savedForm.patientName || ''}`,
         docs: [

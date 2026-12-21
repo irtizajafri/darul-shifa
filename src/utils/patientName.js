@@ -17,6 +17,11 @@ export function titleFor(title, name) {
   return nameHasTitle(name) ? '' : String(title ?? '').trim();
 }
 
+/** "MR SYED ALI" → "SYED ALI": the name with its own leading title taken off. */
+export function nameWithoutTitle(name) {
+  return String(name ?? '').trim().replace(NAME_TITLE_RE, '').trim();
+}
+
 /** "Mr" + "ALI" → "Mr ALI"; "Mr" + "MR ALI" → "MR ALI". */
 export function fullPatientName(title, name) {
   const n = String(name ?? '').trim();

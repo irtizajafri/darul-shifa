@@ -78,9 +78,57 @@ body { font-size: 11pt; }
 .adm-print-history { table-layout: fixed; }
 .adm-print-history td { overflow: hidden; }
 .adm-print-history .dln { width: 55%; max-width: 100%; }
+/* The old software's look (owner, 2026-12-21: "bilkul same"): no boxes —
+   each value sits on its own underline, thin rules between the blocks. */
+.adm-print-duplicate { border: none; padding: 0; font-size: 13pt; top: auto; bottom: 6px; }
+.adm-print-status-bar { border: none; border-bottom: 1px solid #000; padding: 8px 4px; }
+.adm-print-form-title { text-decoration: underline; }
+.adm-print-fields { border: none; border-collapse: separate; border-spacing: 10px 0; margin: 4px -10px 0; width: calc(100% + 20px); }
+.adm-print-fields td { border: none; padding: 7px 2px 3px; vertical-align: bottom; }
+.apf-lbl { background: none; font-weight: 400; }
+.adm-print-fields td.apf-val { border-bottom: 1px solid #000; }
+.adm-print-recv-line { border: none; border-bottom: 1px solid #000; font-weight: 700; padding: 10px 4px 8px; }
+.adm-print-section-hdr { border: none; background: none; padding: 6px 0 2px; }
+.adm-print-section-hdr span { border-top: 1px solid #000; padding: 2px 40px 0; }
+.adm-print-history, .adm-print-history td { border: none; }
+.adm-print-history { border-bottom: 1px solid #000; }
+.adm-print-history td { padding: 8px 4px; }
+.adm-print-oath { border: none; }
+.adm-print-diag { border: none; border-top: 1px solid #000; border-bottom: 1px solid #000; }
+.adm-print-diag td { border: none; border-bottom: 1px solid #000; }
+.apd-lbl { background: none; font-weight: 400; }
+.adm-print-diag td.apd-lbl-sm { border-left: 1px solid #000; }
+/* Long files stay on one A4 sheet (owner, 2026-12-21): the template adds
+   adm-compact-1/2/3 as the Payment / Room History lines grow. */
+.adm-compact-1 .adm-print-history td { padding: 4px 4px; }
+.adm-compact-1 .adm-print-fields td { padding: 5px 2px 2px; }
+.adm-compact-1 .adm-print-oath-text { line-height: 1.6; }
+.adm-compact-1 .adm-print-sig-row { padding: 7px 10px; }
+.adm-compact-1 .adm-print-diag { height: 22mm; }
+.adm-compact-2 .adm-print-logo { height: 50px; }
+.adm-compact-2 .adm-print-status-bar { padding: 4px 4px; }
+.adm-compact-2 .adm-print-fields td { padding: 3px 2px 1px; font-size: 9.5pt; }
+.adm-compact-2 .adm-print-recv-line { padding: 5px 4px 4px; }
+.adm-compact-2 .adm-print-history td { padding: 2px 4px; font-size: 9pt; }
+.adm-compact-2 .adm-print-oath-text { font-size: 9.5pt; line-height: 1.45; }
+.adm-compact-2 .adm-print-sig-row { padding: 5px 10px; }
+.adm-compact-2 .adm-print-diag { height: 18mm; }
+.adm-compact-2 .adm-print-diag td { padding: 3px 8px; }
+.adm-compact-3 .adm-print-logo { height: 44px; }
+.adm-compact-3 .adm-print-status-bar { padding: 3px 4px; font-size: 9pt; }
+.adm-compact-3 .adm-print-form-title { font-size: 13pt; }
+.adm-compact-3 .adm-print-fields td { padding: 2px 2px 1px; font-size: 9pt; }
+.adm-compact-3 .adm-print-recv-line { padding: 3px 4px; font-size: 9pt; }
+.adm-compact-3 .adm-print-section-hdr { padding: 2px 0 0; font-size: 9pt; }
+.adm-compact-3 .adm-print-history td { padding: 1px 4px; font-size: 8.5pt; }
+.adm-compact-3 .adm-print-oath-title { font-size: 11pt; margin-bottom: 1px; }
+.adm-compact-3 .adm-print-oath-text { font-size: 9pt; line-height: 1.35; }
+.adm-compact-3 .adm-print-sig-row { padding: 4px 10px; font-size: 9pt; }
+.adm-compact-3 .adm-print-diag { height: 14mm; }
+.adm-compact-3 .adm-print-diag td { padding: 2px 8px; font-size: 9pt; }
 `;
 
-export function buildAdmissionFormPrintHtml({ form, doctors, roomCategories, availableBeds, isDuplicate, barcodeDataUrl, record }) {
+export function buildAdmissionFormPrintHtml({ form, doctors, roomCategories, availableBeds, isDuplicate, barcodeDataUrl, record, printedBy = '' }) {
   const body = renderToStaticMarkup(
     <AdmissionPrintTemplate
       form={form}
@@ -90,6 +138,7 @@ export function buildAdmissionFormPrintHtml({ form, doctors, roomCategories, ava
       isDuplicate={isDuplicate}
       barcodeDataUrl={barcodeDataUrl}
       record={record}
+      printedBy={printedBy}
     />
   );
   return `<!DOCTYPE html>

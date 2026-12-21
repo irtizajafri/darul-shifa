@@ -2609,10 +2609,9 @@ async function getAdmissionFormPrintData(admissionNo) {
     : null;
   const currentBed = bedById.get(admission.bedId);
 
-  const payments = [];
-  if (Number(admission.advancePayment) > 0) {
-    payments.push({ date: admission.createdAt, amount: Number(admission.advancePayment), slipNo: admission.serialNo || '' });
-  }
+  // The admission's own line comes first even when its advance is 0, under
+  // its Slip #, as on the old software's form (owner, 2026-12-21).
+  const payments = [{ date: admission.createdAt, amount: Number(admission.advancePayment) || 0, slipNo: admission.serialNo || '' }];
   admission.payments.forEach((p) => payments.push({ date: p.receivedAt || p.createdAt, amount: Number(p.amount) || 0, slipNo: p.serialNo }));
 
   return {
@@ -2634,7 +2633,19 @@ async function getAdmissionFormPrintData(admissionNo) {
     }),
     payments,
     dischargeDate: certificate?.dischargeDate || dischargeLog?.changedAt || null,
+    // Panel file, as the old form printed it: Referred By = the company's
+    // name, Responsible Party = the employee's code (owner, 2026-12-21).
+    ...(await admissionPanelParty(admission)),
   };
+}
+
+async function admissionPanelParty(admission) {
+  if (String(admission.patientCategory || '').toLowerCase() !== 'panel') return {};
+  const [company, employee] = await Promise.all([
+    admission.panelCompanyId ? prisma.clinicPanelCompany.findUnique({ where: { id: Number(admission.panelCompanyId) }, select: { name: true } }) : null,
+    admission.panelEmployeeId ? prisma.clinicPanelEmployee.findUnique({ where: { id: Number(admission.panelEmployeeId) }, select: { empCode: true } }) : null,
+  ]);
+  return { panelCompanyName: company?.name || null, panelEmployeeCode: employee?.empCode || null };
 }
 
 async function getAdmissionForReceiving(admissionNo) {

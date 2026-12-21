@@ -54,7 +54,7 @@ async function findAdmissionId(no) {
 }
 
 // ── Admission Form (Admission.jsx `reprintNo` effect) ──────────────────────
-async function admission(no) {
+async function admission(no, printedBy = '') {
   const rec = await getData(`/admission/by-number/${encodeURIComponent(no)}`, 'Admission not found');
   // Exactly the fields Admission.jsx loads into its form for a reprint.
   const form = {
@@ -110,7 +110,7 @@ async function admission(no) {
   return {
     html: buildAdmissionFormPrintHtml({
       form, doctors: doctors || [], roomCategories: roomCategories || [], availableBeds: availableBeds || [],
-      isDuplicate: true, barcodeDataUrl, record: record || {},
+      isDuplicate: true, barcodeDataUrl, record: record || {}, printedBy,
     }),
   };
 }
