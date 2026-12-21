@@ -1778,6 +1778,9 @@ async function flashDraftsToVouchers(date, entityType = 'non-corporate') {
 
     // Record on each posted line what it marked paid (see markEntriesPaid /
     // paidRefs) so deleting this voucher later can put those items back.
+    // (entries[i] is the draft behind voucher.entries[i], refund lines aside.)
+    const draftGrnIds = new Set((await prisma.accVoucherExpenseDraftGrn.findMany({ where: { draftId: { in: entries.map((d) => d.id) } }, select: { draftId: true } })).map((g) => g.draftId));
+    const draftHasGrn = entries.map((d) => draftGrnIds.has(d.id));
     for (let i = 0; i < entries.length; i++) {
       const e = entries[i];
       const v = splitVisitIds(e.visitIds);
@@ -1785,6 +1788,8 @@ async function flashDraftsToVouchers(date, entityType = 'non-corporate') {
         ? { empCode: String(e.salaryEmpCode), month: String(e.salaryMonth), year: String(e.salaryYear) } : null;
       // Admin charges held by this draft are paid by its posted line (109).
       await markAdminExpensePaid(v.adm, voucher.entries[i].id);
+      // The paid-link rows Consultant Payment History reads (2026-12-21).
+      if (v.opd.length) await linkOpdDoctorFees(voucher.entries[i].id, v.opd, { scaleTo: onlyOpdFees(e, v) && !draftHasGrn[i] ? voucher.entries[i].amount : null });
       if (v.old.length || v.opd.length || v.ant.length || v.adm.length || salary) {
         await prisma.accVoucherExpenseEntry.update({
           where: { id: voucher.entries[i].id },
@@ -1858,6 +1863,15 @@ async function generateVoucherNo(entityType, voucherDate) {
 // Visit ids: plain number = PatientVisit (legacy), "opd-<id>" =
 // ClinicOpdVisitDoctor, "ant-<id>" = ClinicAntenatal registration,
 // "adm-<id>" = the Administrative Expense of ClinicOpdVisit <id> (109).
+// A voucher line that paid nothing but OPD doctor fee lines ("opd-" ids) —
+// its own amount is then exactly what those lines were paid.
+const onlyOpdFees = (e, v) => v.opd.length > 0 && !v.old.length && !v.ant.length && !v.adm.length
+  && !(Array.isArray(e.consultantFeeItemIds) && e.consultantFeeItemIds.length)
+  && !(Array.isArray(e.grnIds) && e.grnIds.length)
+  && !(Array.isArray(e.utilityBillIds) && e.utilityBillIds.length)
+  && !(Array.isArray(e.maintenanceIds) && e.maintenanceIds.length)
+  && !(e.salaryEmpCode && e.salaryMonth && e.salaryYear);
+
 const splitVisitIds = (ids) => {
   const arr = Array.isArray(ids) ? ids : [];
   const tagged = (prefix) => arr.filter((id) => String(id).startsWith(prefix)).map((id) => Number(String(id).slice(prefix.length))).filter(Boolean);
@@ -2132,6 +2146,8 @@ async function markEntriesPaid(entries, createdEntries, voucherNo) {
     if (maintIds.length) await prisma.inventoryMaintenance.updateMany({ where: { id: { in: maintIds } }, data: { isPaid: true, paidVoucherEntryId: createdEntries[i].id } });
     if (v.old.length) await prisma.patientVisit.updateMany({ where: { id: { in: v.old } }, data: { isPaid: true } });
     if (v.opd.length) await prisma.clinicOpdVisitDoctor.updateMany({ where: { id: { in: v.opd } }, data: { isPaid: true } });
+    // The paid-link rows Consultant Payment History reads (2026-12-21).
+    if (v.opd.length) await linkOpdDoctorFees(createdEntries[i].id, v.opd, { scaleTo: onlyOpdFees(e, v) ? createdEntries[i].amount : null });
     if (v.ant.length) await prisma.clinicAntenatal.updateMany({ where: { id: { in: v.ant } }, data: { isPaid: true } });
     await markAdminExpensePaid(v.adm, createdEntries[i].id);
     if (utilIds.length) await prisma.utilityActualBill.updateMany({ where: { id: { in: utilIds } }, data: { isPaid: true, paidVoucherEntryId: createdEntries[i].id } });
@@ -2320,47 +2336,94 @@ async function linkConsultantFeeItems(entries, createdEntries) {
     }
 
     if (opdIds.length) {
-      const rows = await prisma.clinicOpdVisitDoctor.findMany({ where: { id: { in: opdIds } } });
-      const links = await prisma.clinicDoctorSubDept.findMany({
-        where: { OR: rows.map((r) => ({ doctorId: r.doctorId, subDeptId: r.subDeptId })) },
-      });
-      const linkByKey = new Map(links.map((l) => [`${l.doctorId}-${l.subDeptId}`, l]));
-
-      // r.amount is each test's gross listed rate — discount applies at the
-      // whole-visit level, not per test, so a discounted slip's doctor fee
-      // was always being computed on money that was never actually
-      // collected. Give each row its proportional share of what the visit
-      // really received: (this row's gross ÷ visit's total gross) × receive
-      // — same share for every row on a single-test slip (receive itself),
-      // split proportionally across tests on a multi-test slip.
-      const visitIds = [...new Set(rows.map((r) => r.visitId))];
-      const [visits, allVisitDoctorRows] = await Promise.all([
-        prisma.clinicOpdVisit.findMany({ where: { id: { in: visitIds } }, select: { id: true, receive: true } }),
-        prisma.clinicOpdVisitDoctor.findMany({ where: { visitId: { in: visitIds } }, select: { visitId: true, amount: true } }),
-      ]);
-      const receiveByVisitId = new Map(visits.map((v) => [v.id, Number(v.receive) || 0]));
-      const grossTotalByVisitId = new Map();
-      for (const dr of allVisitDoctorRows) {
-        grossTotalByVisitId.set(dr.visitId, (grossTotalByVisitId.get(dr.visitId) || 0) + (Number(dr.amount) || 0));
-      }
-
-      await prisma.accVoucherExpenseEntryOpdDoctorFee.createMany({
-        data: rows.map((r) => {
-          const link = linkByKey.get(`${r.doctorId}-${r.subDeptId}`);
-          const grossTotal = grossTotalByVisitId.get(r.visitId) || 0;
-          const receive = receiveByVisitId.get(r.visitId) || 0;
-          const receivedShare = grossTotal > 0 ? (Number(r.amount) || 0) / grossTotal * receive : 0;
-          const split = link ? clinicSvc.calcFeeSplit(receivedShare, link.paymentType, link.normalFees) : { doctorFee: 0 };
-          return {
-            voucherExpenseEntryId: createdEntries[i].id,
-            opdVisitDoctorId: r.id,
-            amount: split.doctorFee,
-          };
-        }),
-      });
+      await linkOpdDoctorFees(createdEntries[i].id, opdIds, { rule: 'received-share' });
       await prisma.clinicOpdVisitDoctor.updateMany({ where: { id: { in: opdIds } }, data: { isPaid: true } });
     }
   }
+}
+
+// OPD doctor fees one voucher line paid, as the link rows Consultant Payment
+// History reads for its OPD "Paid" group (server finding, 2026-12-21: the
+// Doctor payee popup's "opd-<id>" path marked the lines paid but never wrote
+// these rows, so OPD Paid was always 0.00). Ids already linked to this line
+// are skipped, so a second call adds nothing.
+//   rule 'payable'        — "opd-" ids (Doctor payee popup): the amount the
+//                           popup showed and the voucher paid
+//                           (opdDoctorLinePayable).
+//   rule 'received-share' — "opdv-" ids (IPD Consultant Fee popup): each row's
+//                           share of what the visit received, then the
+//                           doctor/sub-dept fee split — this path's rule, kept.
+//   scaleTo — the voucher line's own amount when it paid nothing but these
+//   lines: the rows are scaled to add up to exactly that (an amount edited by
+//   hand, or rates changed since).
+async function linkOpdDoctorFees(entryId, opdVisitDoctorIds, { rule = 'payable', scaleTo = null } = {}) {
+  const ids = [...new Set((opdVisitDoctorIds || []).map(Number).filter(Boolean))];
+  if (!entryId || !ids.length) return;
+  const already = await prisma.accVoucherExpenseEntryOpdDoctorFee.findMany({
+    where: { voucherExpenseEntryId: Number(entryId), opdVisitDoctorId: { in: ids } }, select: { opdVisitDoctorId: true },
+  });
+  const linked = new Set(already.map((l) => l.opdVisitDoctorId));
+  const rows = await prisma.clinicOpdVisitDoctor.findMany({
+    where: { id: { in: ids.filter((id) => !linked.has(id)) } },
+    include: {
+      doctor: { select: { name: true } },
+      subDept: { select: { name: true } },
+      visit: { select: { receive: true, discount: true, doctors: { select: { amount: true } } } },
+    },
+  });
+  if (!rows.length) return;
+
+  let amounts;
+  if (rule === 'received-share') {
+    // r.amount is each test's gross listed rate — discount applies at the
+    // whole-visit level, not per test. Each row gets its proportional share
+    // of what the visit really received: (row gross ÷ visit gross) × receive.
+    const links = await prisma.clinicDoctorSubDept.findMany({
+      where: { OR: rows.map((r) => ({ doctorId: r.doctorId, subDeptId: r.subDeptId })) },
+    });
+    const linkByKey = new Map(links.map((l) => [`${l.doctorId}-${l.subDeptId}`, l]));
+    amounts = rows.map((r) => {
+      const link = linkByKey.get(`${r.doctorId}-${r.subDeptId}`);
+      const grossTotal = r.visit.doctors.reduce((t, x) => t + (Number(x.amount) || 0), 0);
+      const receive = Number(r.visit.receive) || 0;
+      const receivedShare = grossTotal > 0 ? (Number(r.amount) || 0) / grossTotal * receive : 0;
+      return link ? clinicSvc.calcFeeSplit(receivedShare, link.paymentType, link.normalFees).doctorFee : 0;
+    });
+  } else {
+    const rateRows = await clinicSvc.getDoctorSubDeptRates();
+    const lookups = new Map();
+    amounts = rows.map((r) => {
+      const name = r.doctor?.name || '';
+      if (!lookups.has(name)) lookups.set(name, doctorRateLookup(rateRows, name).rateFor);
+      const feeTotal = r.visit.doctors.reduce((t, x) => t + (Number(x.amount) || 0), 0);
+      return opdDoctorLinePayable(
+        { amount: r.amount, feeTotal, discount: r.visit.discount, panelPercent: r.panelPercent, subDeptName: r.subDept?.name || '' },
+        lookups.get(name),
+      ).payableAmount;
+    });
+  }
+
+  const target = scaleTo == null ? null : Math.round(Number(scaleTo) * 100) / 100;
+  if (target != null && target > 0 && already.length === 0) amounts = scaleAmountsTo(amounts, target);
+
+  await prisma.accVoucherExpenseEntryOpdDoctorFee.createMany({
+    data: rows.map((r, k) => ({ voucherExpenseEntryId: Number(entryId), opdVisitDoctorId: r.id, amount: amounts[k] })),
+  });
+}
+
+// Amounts scaled to add up to exactly `target` (2 decimals): in proportion to
+// themselves, or equally when they are all 0; the rounding left-over goes on
+// the largest row.
+function scaleAmountsTo(amounts, target) {
+  const sum = amounts.reduce((t, a) => t + (Number(a) || 0), 0);
+  if (Math.abs(sum - target) < 0.005) return amounts;
+  const scaled = amounts.map((a) => Math.round((sum > 0 ? (Number(a) || 0) / sum : 1 / amounts.length) * target * 100) / 100);
+  const diff = Math.round((target - scaled.reduce((t, a) => t + a, 0)) * 100) / 100;
+  if (diff) {
+    const k = scaled.indexOf(Math.max(...scaled));
+    scaled[k] = Math.round((scaled[k] + diff) * 100) / 100;
+  }
+  return scaled;
 }
 
 // Supplier/GRN payment picker — same idea as linkConsultantFeeItems above,
@@ -2543,6 +2606,40 @@ function normDoctorRateName(s) {
   return String(s || '').toLowerCase().replace(/[-._]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
+// One doctor's fee-share rates by sub-department name (Clinic → Doctors →
+// Sub-Department Rates), as the Doctor payee popup reads them: the sub-dept's
+// own row, else the doctor's first row.
+function doctorRateLookup(rateRows, doctorName) {
+  const dk = normDoctorRateName(doctorName);
+  const bySubDept = {};
+  let firstRate = null;
+  for (const r of rateRows) {
+    if (normDoctorRateName(r.doctorName) !== dk) continue;
+    const sk = normDoctorRateName(r.subDeptName);
+    if (!bySubDept[sk]) bySubDept[sk] = r;
+    if (!firstRate) firstRate = r;
+  }
+  return { bySubDept, firstRate, rateFor: (subDeptName) => bySubDept[normDoctorRateName(subDeptName)] || firstRate };
+}
+
+// What one OPD doctor line pays the doctor — the amount the Doctor payee
+// popup shows and the voucher pays. The line's gross less its share of the
+// slip's discount (opdDoctorFeeReceived); a panel line saved with the
+// doctor's Panel % (migration 108) is paid by it, any other line by the Sub
+// Dept Normal Fees rule. Shared with the paid-link rows (linkOpdDoctorFees)
+// so Consultant Payment History shows what was really paid (2026-12-21).
+function opdDoctorLinePayable({ amount, feeTotal, discount, panelPercent, subDeptName }, rateFor) {
+  const received = clinicSvc.opdDoctorFeeReceived(amount, feeTotal, discount);
+  const rate = panelPercent != null && Number(panelPercent) > 0
+    ? { paymentType: 'percent', normalFees: Number(panelPercent) }
+    : rateFor(subDeptName);
+  const hasRate = !!(rate && rate.normalFees);
+  const payableAmount = Math.round(hasRate
+    ? (rate.paymentType === 'percent' ? received * rate.normalFees / 100 : rate.normalFees)
+    : received);
+  return { received, rate, hasRate, payableAmount };
+}
+
 // Administrative Expense (owner, 2026-12-17; migration 109). The doctor-master
 // payee "ADMINSTRATIVE EXP" (ClinicDoctor.adminExpensePayee) is not a real
 // doctor: its popup lists every slip's unpaid admin charge, all doctors
@@ -2685,15 +2782,7 @@ async function getConsultantVisits(doctorName, dateFrom, dateTo, entityType) {
     clinicSvc.getDoctorSubDeptRates(),
   ]);
 
-  const dk = normDoctorRateName(doctorName);
-  const bySubDept = {};
-  let firstRate = null;
-  for (const r of rateRows) {
-    if (normDoctorRateName(r.doctorName) !== dk) continue;
-    const sk = normDoctorRateName(r.subDeptName);
-    if (!bySubDept[sk]) bySubDept[sk] = r;
-    if (!firstRate) firstRate = r;
-  }
+  const { bySubDept, firstRate, rateFor } = doctorRateLookup(rateRows, doctorName);
 
   const oldRows = visits.map((v) => {
     const received = Number(v.received || 0);
@@ -2711,17 +2800,10 @@ async function getConsultantVisits(doctorName, dateFrom, dateTo, entityType) {
     // with several fee rows shares it in rate ratio, as the Patients List does.
     // Same helper the Consultant Statement uses (clinic.service.js).
     const feeTotal = d.visit.doctors.reduce((s, x) => s + Number(x.amount || 0), 0);
-    const received = clinicSvc.opdDoctorFeeReceived(d.amount, feeTotal, d.visit.discount);
     const subDept = d.subDept?.name || '';
-    // A panel slip line saved with the doctor's Panel % (migration 108) is
-    // paid by it; any other line by the Sub Dept Normal Fees rule.
-    const rate = d.panelPercent != null && Number(d.panelPercent) > 0
-      ? { paymentType: 'percent', normalFees: Number(d.panelPercent) }
-      : bySubDept[normDoctorRateName(subDept)] || firstRate;
-    const hasRate = !!(rate && rate.normalFees);
-    const payableAmount = Math.round(hasRate
-      ? (rate.paymentType === 'percent' ? received * rate.normalFees / 100 : rate.normalFees)
-      : received);
+    // Panel % line / Sub Dept Normal Fees rule — opdDoctorLinePayable.
+    const { received, rate, hasRate, payableAmount } = opdDoctorLinePayable(
+      { amount: d.amount, feeTotal, discount: d.visit.discount, panelPercent: d.panelPercent, subDeptName: subDept }, rateFor);
     // PKT clock read off the shifted time with getUTC*, sent as a plain day
     // ("2026-11-19") like the legacy rows — a UTC-tagged Date got +5h again
     // in the browser, so slips after 7 PM showed the next day (server fix,
