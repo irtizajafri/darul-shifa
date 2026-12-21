@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { ArrowLeft, FileSpreadsheet, Printer, RefreshCw } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import toast from 'react-hot-toast';
 import { openPrintWindow } from '../../../utils/printRelay';
 import { API, fmtDay, getJson, money, moneyOrBlank, pktToday, useAllBanks } from './bankReconUtils';
+import { useTabBack } from '../../../utils/tabHistory';
 import './bankRecon.scss';
 
 // Accounts → Reports → Bank Balance Statement (owner, 2026-11-21), laid out
@@ -38,7 +39,7 @@ const cellStyle = (cat) => {
 
 export default function BankBalanceStatement() {
   const { entityType } = useParams();
-  const navigate = useNavigate();
+  const { goBack } = useTabBack();
   const banks = useAllBanks();
   const today = pktToday();
   const [bankId, setBankId] = useState('');
@@ -134,7 +135,7 @@ export default function BankBalanceStatement() {
   return (
     <div className="brc">
       <div className="brc__bar">
-        <button type="button" className="brc__back" onClick={() => navigate(`/accounts/${entityType}/reports`)}><ArrowLeft size={14} /> Reports</button>
+        <button type="button" className="brc__back" onClick={() => goBack(`/accounts/${entityType}/reports`)}><ArrowLeft size={14} /> Reports</button>
         <div className="brc__heading">
           <h1>Bank Balance Statement</h1>
           <span>{bankName || 'Pick the bank'}</span>

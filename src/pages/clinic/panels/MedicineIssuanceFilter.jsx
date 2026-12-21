@@ -11,6 +11,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { buildStoreOptions } from './medicineStoreOptions';
 
 import useFilterState from '../../../hooks/useFilterState';
+import { useTabBack } from '../../../utils/tabHistory';
 // Radio + caption in the dark-red label column (wider than .cwf-lbl's 80px).
 const RADIO_LBL = { width: 120, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 4, cursor: 'pointer' };
 
@@ -24,6 +25,7 @@ const todayIso = () => new Date().toISOString().slice(0, 10);
 // /view?scopeMode&admissionNo&dateType&fromDate&toDate&storeFilter&viewMode.
 export default function MedicineIssuanceFilter() {
   const navigate = useNavigate();
+  const { closeReport } = useTabBack();
   const { pharmacyStores, fetchPharmacyStores } = useClinicStore(useShallow((s) => ({ pharmacyStores: s.pharmacyStores, fetchPharmacyStores: s.fetchPharmacyStores })));
 
   const [scopeMode, setScopeMode] = useFilterState('scopeMode', 'date'); // 'admission' | 'date'
@@ -145,7 +147,7 @@ export default function MedicineIssuanceFilter() {
             <div className="cwf-actions">
               <button className="cwf-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }} onClick={() => setShowImport(true)}><Upload size={13} /> Upload Excel</button>
               <button className="cwf-btn cwf-btn--ok" onClick={handleView}>OK</button>
-              <button className="cwf-btn" onClick={() => navigate(-1)}>Close</button>
+              <button className="cwf-btn" onClick={() => closeReport('/clinic-module')}>Close</button>
             </div>
           </div>
         </div>

@@ -6,6 +6,7 @@ import { useAccountsStore } from '../../../store/useAccountsStore';
 import { confirmDialog } from '../../../components/ui/ConfirmDialog';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { hasAccounts } from '../../../utils/permissions';
+import { useTabBack } from '../../../utils/tabHistory';
 import './AccountsParameters.scss';
 
 const ITEMS = [
@@ -25,6 +26,7 @@ export default function AccountsParameters() {
   // Only the parameters this book's permission allows (owner, 2026-11-23).
   const items = ITEMS.filter((item) => user?.isSuperAdmin || hasAccounts(user, entityType, 'parameters', item.key));
   const navigate = useNavigate();
+  const { goBack } = useTabBack();
   const { copyChartToCorporate } = useAccountsStore();
 
   const label = entityType === 'corporate' ? 'Corporate' : 'Cash GL';
@@ -62,7 +64,7 @@ export default function AccountsParameters() {
   return (
     <div className="acc-parameters">
       <div className="acc-parameters__header">
-        <button className="acc-parameters__back" onClick={() => navigate(`/accounts-module`)}>
+        <button className="acc-parameters__back" onClick={() => goBack(`/accounts-module?book=${entityType}`)}>
           <ArrowLeft className="w-4 h-4" /> Back
         </button>
         <div>

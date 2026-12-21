@@ -8,6 +8,7 @@ import './DoctorScheduleFilter.scss';
 import { API_BASE_URL } from '../../../config';
 
 import useFilterState from '../../../hooks/useFilterState';
+import { useTabBack } from '../../../utils/tabHistory';
 const API = `${API_BASE_URL}/api/clinic`;
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 // The From / To ranges run by code, so the lists are in code order and show
@@ -18,6 +19,7 @@ const codeLabel = (x) => (x.code ? `${x.code} - ${x.name}` : x.name);
 
 export default function DoctorScheduleFilter() {
   const navigate = useNavigate();
+  const { closeReport } = useTabBack();
 
   const [doctors, setDoctors] = useState([]);
   const [departments, setDepartments] = useState([]);
@@ -138,7 +140,7 @@ export default function DoctorScheduleFilter() {
 
             <div className="cwf-actions">
               <button className="cwf-btn cwf-btn--ok" onClick={handlePreview}>OK</button>
-              <button className="cwf-btn" onClick={() => navigate(-1)}>Close</button>
+              <button className="cwf-btn" onClick={() => closeReport('/clinic-module')}>Close</button>
             </div>
           </div>
         </div>

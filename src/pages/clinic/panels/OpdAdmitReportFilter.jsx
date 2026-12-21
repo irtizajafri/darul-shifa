@@ -10,6 +10,7 @@ import './OpdAdmitReport.scss';
 import { useShallow } from 'zustand/react/shallow';
 
 import useFilterState from '../../../hooks/useFilterState';
+import { useTabBack } from '../../../utils/tabHistory';
 const todayIso = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -24,6 +25,7 @@ const todayIso = () => {
 // OpdAdmitReport at /view.
 export default function OpdAdmitReportFilter() {
   const navigate = useNavigate();
+  const { closeReport } = useTabBack();
   const { panelCompanies, fetchPanelCompanies } = useClinicStore(useShallow((s) => ({ panelCompanies: s.panelCompanies, fetchPanelCompanies: s.fetchPanelCompanies })));
 
   const [scopeType, setScopeType] = useFilterState('scopeType', 'admission'); // admission | opd
@@ -119,7 +121,7 @@ export default function OpdAdmitReportFilter() {
             <div className="cwf-actions">
               <button type="button" className="cwf-btn oar-btn-icon" onClick={() => setShowImport(true)}><Upload size={13} /> Upload Excel</button>
               <button type="button" className="cwf-btn cwf-btn--ok" onClick={handlePreview}>OK</button>
-              <button type="button" className="cwf-btn" onClick={() => navigate(-1)}>Close</button>
+              <button type="button" className="cwf-btn" onClick={() => closeReport('/clinic-module')}>Close</button>
             </div>
           </div>
         </div>

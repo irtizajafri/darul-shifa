@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import toast from 'react-hot-toast';
 import ReportToolbar from '../../../components/reports/ReportToolbar';
 import { openPrintWindow } from '../../../utils/printRelay';
 import { useReportPreviewStore, refreshReportPreview } from './reportPreview';
+import { useTabBack } from '../../../utils/tabHistory';
 import './AccountsReportView.scss';
 
 // Preview of an Accounts report (see reportPreview.js): the report's own
@@ -13,7 +14,7 @@ import './AccountsReportView.scss';
 export default function AccountsReportView() {
   const { entityType } = useParams();
   const [params] = useSearchParams();
-  const navigate = useNavigate();
+  const { goBack } = useTabBack();
   const pid = params.get('pid');
   const preview = useReportPreviewStore((s) => s.previews[pid]);
   const frameRef = useRef(null);
@@ -24,7 +25,7 @@ export default function AccountsReportView() {
   if (!preview?.html) {
     return (
       <div className="arv-page">
-        <ReportToolbar menuBar={null} onBack={() => navigate(`/accounts/${entityType}/reports`)} />
+        <ReportToolbar menuBar={null} onBack={() => goBack(`/accounts/${entityType}/reports`)} />
         <div className="arv-empty">This report is no longer available — run it again from the filter screen.</div>
       </div>
     );

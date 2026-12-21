@@ -12,6 +12,7 @@ import './ConsultantWiseFilter.scss';
 import './DepartmentDoctorPerformanceFilter.scss';
 
 import useFilterState from '../../../hooks/useFilterState';
+import { useTabBack } from '../../../utils/tabHistory';
 // Clinic → Reports → Handover Report (owner, 2026-12-10): every handover in
 // the period, each shown as History's Print gives it. Dates are hospital
 // business days (08:00 → 08:00); User = who handed over; Shift = the shift
@@ -22,6 +23,7 @@ const API_USERS = `${API_BASE_URL}/api/users`;
 
 export default function HandoverReportFilter() {
   const navigate = useNavigate();
+  const { closeReport } = useTabBack();
   const { shifts, fetchShifts } = useClinicStore(useShallow((s) => ({ shifts: s.shifts, fetchShifts: s.fetchShifts })));
   const [users, setUsers] = useState([]);
   const [from, setFrom] = useFilterState('from', todayStr());
@@ -94,7 +96,7 @@ export default function HandoverReportFilter() {
 
             <div className="cwf-actions">
               <button className="cwf-btn cwf-btn--ok" onClick={handleOk}>OK</button>
-              <button className="cwf-btn" onClick={() => navigate(-1)}>Close</button>
+              <button className="cwf-btn" onClick={() => closeReport('/clinic-module')}>Close</button>
             </div>
           </div>
         </div>

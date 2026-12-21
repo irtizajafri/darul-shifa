@@ -3,6 +3,7 @@ import ClinicMenuBar from '../../../components/clinic/ClinicMenuBar';
 import './ConsultantWiseFilter.scss';
 
 import useFilterState from '../../../hooks/useFilterState';
+import { useTabBack } from '../../../utils/tabHistory';
 const todayStr = () => new Date().toISOString().split('T')[0];
 
 const DATE_TYPES = [
@@ -13,6 +14,7 @@ const DATE_TYPES = [
 
 export default function AppointmentFilter() {
   const navigate = useNavigate();
+  const { closeReport } = useTabBack();
   const [dateType, setDateType] = useFilterState('dateType', 'lastVisit');
   const [date, setDate] = useFilterState('date', todayStr());
 
@@ -46,7 +48,7 @@ export default function AppointmentFilter() {
 
             <div className="cwf-actions">
               <button className="cwf-btn cwf-btn--ok" onClick={handleOk}>OK</button>
-              <button className="cwf-btn" onClick={() => navigate(-1)}>Close</button>
+              <button className="cwf-btn" onClick={() => closeReport('/clinic-module')}>Close</button>
             </div>
           </div>
         </div>

@@ -10,6 +10,7 @@ import './PanelChequesReport.scss';
 import { useShallow } from 'zustand/react/shallow';
 
 import useFilterState from '../../../hooks/useFilterState';
+import { useTabBack } from '../../../utils/tabHistory';
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
 // Panels > Reports > Panel Cheques Report — filter step (owner's report
@@ -18,6 +19,7 @@ const todayIso = () => new Date().toISOString().slice(0, 10);
 // now shown as the page itself. OK opens PanelChequesReport at /view.
 export default function PanelChequesFilter() {
   const navigate = useNavigate();
+  const { closeReport } = useTabBack();
   const { panelCompanies, fetchPanelCompanies } = useClinicStore(useShallow((s) => ({ panelCompanies: s.panelCompanies, fetchPanelCompanies: s.fetchPanelCompanies })));
 
   const [status, setStatus] = useFilterState('status', 'both'); // due | received | both
@@ -109,7 +111,7 @@ export default function PanelChequesFilter() {
             <div className="cwf-actions">
               <button type="button" className="cwf-btn pcqr-btn-icon" onClick={() => setShowImport(true)}><Upload size={13} /> Upload Excel</button>
               <button type="button" className="cwf-btn cwf-btn--ok" onClick={handlePreview}>OK</button>
-              <button type="button" className="cwf-btn" onClick={() => navigate(-1)}>Close</button>
+              <button type="button" className="cwf-btn" onClick={() => closeReport('/clinic-module')}>Close</button>
             </div>
           </div>
         </div>

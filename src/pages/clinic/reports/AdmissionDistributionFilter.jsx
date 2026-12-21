@@ -8,6 +8,7 @@ import './AdmissionDistributionFilter.scss';
 import { API_BASE_URL } from '../../../config';
 
 import useFilterState from '../../../hooks/useFilterState';
+import { useTabBack } from '../../../utils/tabHistory';
 const API = `${API_BASE_URL}/api/clinic`;
 
 const todayStr = () => new Date().toISOString().split('T')[0];
@@ -22,6 +23,7 @@ const STYLES = [
 
 export default function AdmissionDistributionFilter() {
   const navigate = useNavigate();
+  const { closeReport } = useTabBack();
 
   const [billHeads, setBillHeads] = useState([]);
 
@@ -121,7 +123,7 @@ export default function AdmissionDistributionFilter() {
 
             <div className="cwf-actions">
               <button className="cwf-btn cwf-btn--ok" onClick={handlePreview}>OK</button>
-              <button className="cwf-btn" onClick={() => navigate(-1)}>Close</button>
+              <button className="cwf-btn" onClick={() => closeReport('/clinic-module')}>Close</button>
             </div>
           </div>
         </div>

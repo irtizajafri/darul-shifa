@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { ArrowLeft, FileSpreadsheet, Printer, RefreshCw, Save } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import toast from 'react-hot-toast';
 import { API_BASE_URL } from '../../../config';
 import { openPrintWindow } from '../../../utils/printRelay';
+import { useTabBack } from '../../../utils/tabHistory';
 import './IncomeExpenseSummary.scss';
 
 // Accounts → Reports → Income & Expense Summary (owner, 2026-11-21), laid out
@@ -32,7 +33,7 @@ async function call(url, opts) {
 
 export default function IncomeExpenseSummary() {
   const { entityType } = useParams();
-  const navigate = useNavigate();
+  const { goBack } = useTabBack();
   const book = entityType === 'corporate' ? 'Panel (Corporate)' : 'Cash GL';
   const today = pktToday();
   const [year, setYear] = useState(Number(today.slice(0, 4)));
@@ -158,7 +159,7 @@ export default function IncomeExpenseSummary() {
   return (
     <div className="ies">
       <div className="ies__bar">
-        <button type="button" className="ies__back" onClick={() => navigate(`/accounts/${entityType}/reports`)}><ArrowLeft size={14} /> Reports</button>
+        <button type="button" className="ies__back" onClick={() => goBack(`/accounts/${entityType}/reports`)}><ArrowLeft size={14} /> Reports</button>
         <div className="ies__heading">
           <h1>Income &amp; Expense Summary</h1>
           <span>{book}</span>

@@ -1,11 +1,12 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { ArrowLeft, Printer, FileSpreadsheet, RefreshCw } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import toast from 'react-hot-toast';
 import { API_BASE_URL } from '../../../config';
 import { openPrintWindow } from '../../../utils/printRelay';
 import { REPORT_PRINT_BW_CSS } from '../../../components/reports/reportFont';
+import { useTabBack } from '../../../utils/tabHistory';
 import './CashFlowStatement.scss';
 
 // Accounts → Reports → Cash Flow Statement (owner, 2026-11-17), laid out like
@@ -33,7 +34,7 @@ const PAID_COLS = [['cash', 'Total Paid Cash'], ['online', 'Total Paid Online'],
 
 export default function CashFlowStatement() {
   const { entityType } = useParams();
-  const navigate = useNavigate();
+  const { goBack } = useTabBack();
   const book = entityType === 'corporate' ? 'Panel (Corporate)' : 'Cash GL';
   const today = pktToday();
   const [year, setYear] = useState(Number(today.slice(0, 4)));
@@ -132,7 +133,7 @@ export default function CashFlowStatement() {
   return (
     <div className="cfs">
       <div className="cfs__bar">
-        <button type="button" className="cfs__back" onClick={() => navigate(`/accounts/${entityType}/reports`)}><ArrowLeft size={14} /> Reports</button>
+        <button type="button" className="cfs__back" onClick={() => goBack(`/accounts/${entityType}/reports`)}><ArrowLeft size={14} /> Reports</button>
         <div className="cfs__heading">
           <h1>Cash Flow Statement</h1>
           <span>{book}</span>

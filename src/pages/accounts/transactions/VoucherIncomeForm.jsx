@@ -7,6 +7,7 @@ import { handleEnterAsTab } from '../../../utils/keyboardNav';
 import SearchableSelect from '../../../components/ui/SearchableSelect';
 import './VoucherExpenseForm.scss';
 import { API_BASE_URL } from '../../../config';
+import { useTabBack } from '../../../utils/tabHistory';
 
 const API = `${API_BASE_URL}/api/accounts`;
 
@@ -24,6 +25,7 @@ export default function VoucherIncomeForm() {
   const { entityType } = useParams();
   const { state }      = useLocation();
   const navigate       = useNavigate();
+  const { goBack } = useTabBack();
   const { incomeCategories, fetchIncomeCategories } = useAccountsStore();
 
   const editingVoucher = state?.editVoucher || null;
@@ -196,7 +198,7 @@ export default function VoucherIncomeForm() {
         {savedVoucherNo ? (
           <div className="ve-form__saved-strip">
             <span className="ve-form__saved-no">✓ Voucher <strong>{savedVoucherNo}</strong> saved</span>
-            <button className="ve-form__submit-btn" onClick={() => navigate(`/accounts/${entityType}/transactions`)}>
+            <button className="ve-form__submit-btn" onClick={() => goBack(`/accounts/${entityType}/transactions`)}>
               Done
             </button>
             <button className="ve-form__add-btn" onClick={() => { setSavedVoucherNo(null); setEntries([]); setEntry(emptyEntry()); }}>

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+
 import toast from 'react-hot-toast';
 import { useShallow } from 'zustand/react/shallow';
 import ClinicMenuBar from '../../../components/clinic/ClinicMenuBar';
@@ -13,6 +13,7 @@ import { fetchPanelDummyDischargeCert, printPanelDummyDischargeCert } from './pa
 import '../reports/ReprintFilter.scss';
 import './PanelReprint.scss';
 import { API_BASE_URL } from '../../../config';
+import { useTabBack } from '../../../utils/tabHistory';
 
 const API = `${API_BASE_URL}/api/clinic`;
 
@@ -35,7 +36,7 @@ const DOC_TYPES = [
 ];
 
 export default function PanelReprint() {
-  const navigate = useNavigate();
+  const { closeReport } = useTabBack();
   const { user } = useAuthStore();
   const { fetchPanelAdmissionBilling } = useClinicStore(useShallow((s) => ({ fetchPanelAdmissionBilling: s.fetchPanelAdmissionBilling })));
 
@@ -136,7 +137,7 @@ export default function PanelReprint() {
             <button className="rpf-btn rpf-btn--view" onClick={handleView} disabled={busy}>
               {busy ? 'Loading…' : 'View'}
             </button>
-            <button className="rpf-btn rpf-btn--close" onClick={() => navigate(-1)}>Close</button>
+            <button className="rpf-btn rpf-btn--close" onClick={() => closeReport('/clinic-module')}>Close</button>
           </div>
         </div>
       </div>

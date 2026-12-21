@@ -12,6 +12,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { todayStr, firstOfMonthStr } from './reportDates';
 
 import useFilterState from '../../../hooks/useFilterState';
+import { useTabBack } from '../../../utils/tabHistory';
 // ── Doctor Lookup Modal — search by name/code, select fills the code field ──
 function DoctorLookupModal({ doctors, onSelect, onClose }) {
   const [q, setQ] = useState('');
@@ -50,6 +51,7 @@ function DoctorLookupModal({ doctors, onSelect, onClose }) {
 
 export default function DepartmentDoctorPerformanceFilter({ title = 'Departmental Performance' }) {
   const navigate = useNavigate();
+  const { closeReport } = useTabBack();
   const { doctors, fetchDoctors } = useClinicStore(useShallow((s) => ({ doctors: s.doctors, fetchDoctors: s.fetchDoctors })));
 
   const [fromDate, setFromDate] = useFilterState('fromDate', firstOfMonthStr());
@@ -139,7 +141,7 @@ export default function DepartmentDoctorPerformanceFilter({ title = 'Departmenta
 
             <div className="cwf-actions">
               <button className="cwf-btn cwf-btn--ok" onClick={handleOk}>OK</button>
-              <button className="cwf-btn" onClick={() => navigate(-1)}>Close</button>
+              <button className="cwf-btn" onClick={() => closeReport('/clinic-module')}>Close</button>
             </div>
           </div>
         </div>

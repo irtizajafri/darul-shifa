@@ -8,6 +8,7 @@ import './StatementOfSurgeryFilter.scss';
 import { API_BASE_URL } from '../../../config';
 
 import useFilterState from '../../../hooks/useFilterState';
+import { useTabBack } from '../../../utils/tabHistory';
 const API = `${API_BASE_URL}/api/clinic`;
 
 const todayStr = () => new Date().toISOString().split('T')[0];
@@ -15,6 +16,7 @@ const firstOfMonthStr = () => { const d = new Date(); d.setDate(1); return d.toI
 
 export default function StatementOfSurgeryFilter() {
   const navigate = useNavigate();
+  const { closeReport } = useTabBack();
 
   const [doctors, setDoctors] = useState([]);
   const [activeOnly, setActiveOnly] = useFilterState('activeOnly', false);
@@ -138,7 +140,7 @@ export default function StatementOfSurgeryFilter() {
 
             <div className="cwf-actions">
               <button className="cwf-btn cwf-btn--ok" onClick={handleOk}>OK</button>
-              <button className="cwf-btn" onClick={() => navigate(-1)}>Close</button>
+              <button className="cwf-btn" onClick={() => closeReport('/clinic-module')}>Close</button>
             </div>
           </div>
         </div>

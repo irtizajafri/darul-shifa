@@ -7,6 +7,7 @@ import {
 } from '../../utils/browserHistory';
 import ProtectedRoutes from '../../routes/ProtectedRoutes';
 import { TabIdContext } from '../../hooks/useFilterState';
+import { seedTabHistory, recordTabLocation, forgetTabHistory } from '../../utils/tabHistory';
 import { resolveTabLabel } from '../../utils/tabLabels';
 
 // Registers this tab's own navigate() into the tab store (see useTabStore's
@@ -29,7 +30,7 @@ import { resolveTabLabel } from '../../utils/tabLabels';
 // Back knows how far this tab can go back (see usePopStateSync).
 const tabIndex = new Map();
 
-function TabRouteSync({ tabId, initialIndex = 0 }) {
+function TabRouteSync({ tabId, initialIndex = 0, initialEntries = null }) {
   const navigate = useNavigate();
   const location = useLocation();
   const navType = useNavigationType();
@@ -54,7 +55,7 @@ function TabRouteSync({ tabId, initialIndex = 0 }) {
     return () => unregisterTabNavigate(tabId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tabId, navigate]);
-  useEffect(() => () => { tabIndex.delete(tabId); }, [tabId]);
+  useEffect(() => () => { tabIndex.delete(tabId); forgetTabHistory(tabId); }, [tabId]);
 
   useEffect(() => {
     const path = location.pathname + location.search;
@@ -65,11 +66,17 @@ function TabRouteSync({ tabId, initialIndex = 0 }) {
     // This tab's place in its own history: PUSH one step on, REPLACE the
     // same step, POP (navigate(-n), Close, Back) wherever that key was.
     const keys = keyIndexRef.current;
-    if (!hasSyncedHistoryRef.current) indexRef.current = initialIndex;
+    if (!hasSyncedHistoryRef.current) {
+      indexRef.current = initialIndex;
+      // The pages this tab mounted with (a woken report: its filter + view).
+      seedTabHistory(tabId, initialEntries || [path], initialIndex);
+    }
     else if (navType === 'PUSH') indexRef.current += 1;
     else if (navType === 'POP') indexRef.current = keys.has(location.key) ? keys.get(location.key) : Math.max(0, indexRef.current - 1);
     keys.set(location.key, indexRef.current);
     tabIndex.set(tabId, indexRef.current);
+    // Which page sits where in this tab — for Back / Close (utils/tabHistory).
+    recordTabLocation(tabId, indexRef.current, path, hasSyncedHistoryRef.current ? navType : 'REPLACE');
 
     // The address bar shows the visible tab's page — never a new browser
     // history step (owner, 2026-12-14): the tab's own history is the only
@@ -152,7 +159,7 @@ const TabInstance = memo(function TabInstance({ tabId, initialPath, isActive }) 
       {!sleeping && (
         <MemoryRouter key={mount.key} initialEntries={mount.entries} initialIndex={mount.index}>
           <TabIdContext.Provider value={tabId}>
-            <TabRouteSync tabId={tabId} initialIndex={mount.index} />
+            <TabRouteSync tabId={tabId} initialIndex={mount.index} initialEntries={mount.entries} />
             <ProtectedRoutes />
           </TabIdContext.Provider>
         </MemoryRouter>

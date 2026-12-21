@@ -10,6 +10,7 @@ import './DoctorWiseStatement.scss';
 import { useShallow } from 'zustand/react/shallow';
 
 import useFilterState from '../../../hooks/useFilterState';
+import { useTabBack } from '../../../utils/tabHistory';
 const todayIso = () => new Date().toISOString().slice(0, 10);
 // The hospital's own operating day runs 08:00:00 AM to 07:59:59 AM (next
 // day) — matches the backend's own daily "Day close" boundary, not
@@ -27,6 +28,7 @@ const DEFAULT_TO_TIME = '07:59:59';
 // only uses the dates. OK opens DoctorWiseStatement at /view.
 export default function DoctorWiseStatementFilter() {
   const navigate = useNavigate();
+  const { closeReport } = useTabBack();
   const { doctors, fetchDoctors } = useClinicStore(useShallow((s) => ({ doctors: s.doctors, fetchDoctors: s.fetchDoctors })));
 
   const [activeConsultantsOnly, setActiveConsultantsOnly] = useFilterState('activeConsultantsOnly', false);
@@ -125,7 +127,7 @@ export default function DoctorWiseStatementFilter() {
               <button type="button" className="cwf-btn cwf-btn--ok" onClick={handlePreview} disabled={!selectedDoctor} title={!selectedDoctor ? 'Select a doctor' : ''}>
                 OK
               </button>
-              <button type="button" className="cwf-btn" onClick={() => navigate(-1)}>Close</button>
+              <button type="button" className="cwf-btn" onClick={() => closeReport('/clinic-module')}>Close</button>
             </div>
           </div>
         </div>

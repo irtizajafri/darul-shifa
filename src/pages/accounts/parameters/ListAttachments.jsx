@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { ArrowLeft, Plus, ChevronDown, ChevronUp, Pencil, Trash2, Link2, CheckCircle2, X } from 'lucide-react';
 import { useAccountsStore } from '../../../store/useAccountsStore';
@@ -12,6 +12,7 @@ import useModalKeys from '../../../hooks/useModalKeys';
 import './ListAttachments.scss';
 import { useShallow } from 'zustand/react/shallow';
 import { API_BASE_URL } from '../../../config';
+import { useTabBack } from '../../../utils/tabHistory';
 
 const API = `${API_BASE_URL}/api/accounts`;
 const UTIL_API = `${API_BASE_URL}/api/utilities`;
@@ -61,7 +62,7 @@ const emptyLink = () => ({ mainGlId: '', subGlId: '', mainAccountId: '', subAcco
 
 export default function ListAttachments() {
   const { entityType } = useParams();
-  const navigate = useNavigate();
+  const { goBack } = useTabBack();
   const {
     payeeHeads, payeeEntries, linkedEmployees, linkedSuppliers, linkedDoctors, inventorySubcategories, mainGLs,
     fetchPayeeHeads, fetchPayeeEntries, fetchLinkedEmployees, fetchLinkedSuppliers, fetchLinkedDoctors, fetchInventorySubcategories, fetchMainGLs,
@@ -936,7 +937,7 @@ export default function ListAttachments() {
     <div className="list-attach">
       <div className="list-attach__header">
         <div className="list-attach__header-left">
-          <button className="acc-param-page__back" onClick={() => navigate(`/accounts/${entityType}/parameters`)}>
+          <button className="acc-param-page__back" onClick={() => goBack(`/accounts/${entityType}/parameters`)}>
             <ArrowLeft className="w-4 h-4" /> Back
           </button>
           <div>

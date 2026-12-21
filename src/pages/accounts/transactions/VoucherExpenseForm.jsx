@@ -14,6 +14,7 @@ import { fetchExpenseVoucher } from '../../../components/accounts/voucherSearchA
 import './VoucherExpenseForm.scss';
 import { API_BASE_URL } from '../../../config';
 import { canPanelPayment, canAdmin } from '../../../utils/permissions';
+import { useTabBack } from '../../../utils/tabHistory';
 
 
 // IPD / Surgery file picker — oldest file at the top, today's at the bottom
@@ -351,6 +352,7 @@ function VoucherExpenseFormInner() {
   const { state } = useLocation();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const { goBack } = useTabBack();
   const { mainGLs, fetchMainGLs, createMainGL, createSubGL, createMainAccount, createSubAccount } = useAccountsStore();
   const { user } = useAuthStore();
   // Panel Payment button: Super Admin, Accounts — Corporate, or the
@@ -2151,7 +2153,7 @@ function VoucherExpenseFormInner() {
         {savedVoucherNo ? (
           <div className="ve-form__saved-strip">
             <span className="ve-form__saved-no">✓ Voucher <strong>{savedVoucherNo}</strong> saved</span>
-            <button className="ve-form__submit-btn" onClick={() => navigate(`/accounts/${entityType}/transactions`)}>
+            <button className="ve-form__submit-btn" onClick={() => goBack(`/accounts/${entityType}/transactions`)}>
               Done
             </button>
             <button className="ve-form__add-btn" onClick={() => { setSavedVoucherNo(null); setEntries([]); setEntry(emptyEntry()); if (!skipGrnQueue) fetchPendingQueue(); }}>

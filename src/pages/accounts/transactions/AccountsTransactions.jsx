@@ -3,6 +3,7 @@ import { ArrowLeft, TrendingUp, TrendingDown, Printer, Landmark, Upload, Sliders
 import './AccountsTransactions.scss';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { hasAccounts, accountsPermissionFor } from '../../../utils/permissions';
+import { useTabBack } from '../../../utils/tabHistory';
 
 const ITEMS = [
   {
@@ -85,13 +86,14 @@ export default function AccountsTransactions() {
     return hasAccounts(user, entityType, subModule, tab);
   });
   const navigate = useNavigate();
+  const { goBack } = useTabBack();
 
   const label = entityType === 'corporate' ? 'Corporate' : 'Cash GL';
 
   return (
     <div className="acc-transactions">
       <div className="acc-transactions__header">
-        <button className="acc-transactions__back" onClick={() => navigate('/accounts-module')}>
+        <button className="acc-transactions__back" onClick={() => goBack(`/accounts-module?book=${entityType}`)}>
           <ArrowLeft className="w-4 h-4" /> Back
         </button>
         <div>

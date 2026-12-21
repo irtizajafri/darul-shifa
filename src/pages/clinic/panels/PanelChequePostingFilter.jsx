@@ -4,6 +4,7 @@ import ClinicMenuBar from '../../../components/clinic/ClinicMenuBar';
 import '../reports/ConsultantWiseFilter.scss';
 
 import useFilterState from '../../../hooks/useFilterState';
+import { useTabBack } from '../../../utils/tabHistory';
 const todayIso = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -15,6 +16,7 @@ const todayIso = () => {
 // (today) + Posting / Posted Date. OK opens PanelChequePostingReport at /view.
 export default function PanelChequePostingFilter() {
   const navigate = useNavigate();
+  const { closeReport } = useTabBack();
 
   const [fromDate, setFromDate] = useFilterState('fromDate', todayIso());
   const [toDate, setToDate] = useFilterState('toDate', todayIso(), { follows: fromDate });
@@ -59,7 +61,7 @@ export default function PanelChequePostingFilter() {
 
             <div className="cwf-actions">
               <button type="button" className="cwf-btn cwf-btn--ok" onClick={handlePreview}>OK</button>
-              <button type="button" className="cwf-btn" onClick={() => navigate(-1)}>Close</button>
+              <button type="button" className="cwf-btn" onClick={() => closeReport('/clinic-module')}>Close</button>
             </div>
           </div>
         </div>

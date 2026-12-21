@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+
 import toast from 'react-hot-toast';
 import { Binoculars, X } from 'lucide-react';
 import JsBarcode from 'jsbarcode';
@@ -13,6 +13,7 @@ import './ReprintFilter.scss';
 import './FormReprint.scss';
 
 import useFilterState from '../../../hooks/useFilterState';
+import { useTabBack } from '../../../utils/tabHistory';
 // Reports → Form Reprint (owner, 2026-12-02). Reprints only a slip's A4 form —
 // never the slip — the same form the OPD screen printed with it:
 //   Consultant OPD → "CONSULTANT OPD FORM", Emergency → "EMERGENCY FORM",
@@ -73,7 +74,7 @@ function barcodeOf(serialNo) {
 }
 
 export default function FormReprint() {
-  const navigate = useNavigate();
+  const { closeReport } = useTabBack();
   const { user } = useAuthStore();
 
   const [slipNo, setSlipNo] = useState('');
@@ -275,7 +276,7 @@ export default function FormReprint() {
             <button className="rpf-btn rpf-btn--view" onClick={rec ? handlePrint : () => load()} disabled={busy || loading}>
               {busy ? 'Printing…' : loading ? 'Loading…' : rec ? 'Print Form' : 'Open'}
             </button>
-            <button className="rpf-btn rpf-btn--close" onClick={() => navigate(-1)}>Close</button>
+            <button className="rpf-btn rpf-btn--close" onClick={() => closeReport('/clinic-module')}>Close</button>
           </div>
         </div>
       </div>

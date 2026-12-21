@@ -1,10 +1,11 @@
 import { useEffect, useState, useRef } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { ArrowLeft, ChevronRight, SlidersHorizontal, Search } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAccountsStore } from '../../../store/useAccountsStore';
 import './BankDepositAdj.scss';
 import { API_BASE_URL } from '../../../config';
+import { useTabBack } from '../../../utils/tabHistory';
 
 const API = `${API_BASE_URL}/api/accounts`;
 const todayStr = () => new Date().toISOString().slice(0, 10);
@@ -77,7 +78,7 @@ function EmpSearch({ value, employees, onChange }) {
 
 export default function BankDepositAdj() {
   const { entityType } = useParams();
-  const navigate = useNavigate();
+  const { goBack } = useTabBack();
   const { bankAccounts, fetchBankAccounts, linkedEmployees, fetchLinkedEmployees } = useAccountsStore();
 
   const [form, setForm]     = useState(emptyForm());
@@ -161,7 +162,7 @@ export default function BankDepositAdj() {
 
       {/* Breadcrumb */}
       <div className="bda-breadcrumb">
-        <button className="bda-back" onClick={() => navigate(`/accounts/${entityType}/transactions`)}>
+        <button className="bda-back" onClick={() => goBack(`/accounts/${entityType}/transactions`)}>
           <ArrowLeft size={14} /> Back
         </button>
         <ChevronRight size={13} className="bda-bc-sep" />

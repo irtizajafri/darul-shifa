@@ -8,6 +8,7 @@ import '../reports/ConsultantWiseFilter.scss';
 import './PatientSearch.scss';
 
 import useFilterState from '../../../hooks/useFilterState';
+import { useTabBack } from '../../../utils/tabHistory';
 // Clinic → Inquiries → Patient Search (owner, 2026-11-17), laid out like the
 // old system's screen: Patient Name, Visit Date, Phone #, Sex, Department,
 // Sub Dep. and Patient Type. OK opens the result as a report.
@@ -26,6 +27,7 @@ const blank = () => ({
 
 export default function PatientSearchFilter() {
   const navigate = useNavigate();
+  const { closeReport } = useTabBack();
   const [f, setF] = useFilterState('f', blank);
   const [departments, setDepartments] = useState([]);
   const [subDepartments, setSubDepartments] = useState([]);
@@ -146,7 +148,7 @@ export default function PatientSearchFilter() {
             <div className="cwf-actions">
               <button type="button" className="cwf-btn cwf-btn--ok" onClick={preview}>OK</button>
               <button type="button" className="cwf-btn" onClick={() => setF(blank())}>Clear</button>
-              <button type="button" className="cwf-btn" onClick={() => navigate(-1)}>Close</button>
+              <button type="button" className="cwf-btn" onClick={() => closeReport('/clinic-module')}>Close</button>
             </div>
           </div>
         </div>

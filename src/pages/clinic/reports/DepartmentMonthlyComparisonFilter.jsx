@@ -8,6 +8,7 @@ import './ConsultantWiseFilter.scss';
 import './DepartmentMonthlyComparisonFilter.scss';
 
 import useFilterState from '../../../hooks/useFilterState';
+import { useTabBack } from '../../../utils/tabHistory';
 // Same department list as Department wise Patients (owner, 2026-10-29); the
 // report counts every spelling of a department under that one name.
 const DEPT_OPTIONS = DEPARTMENTS.map((name) => ({ id: name, name }));
@@ -20,6 +21,7 @@ const monthLabel = (ym) => {
 
 export default function DepartmentMonthlyComparisonFilter() {
   const navigate = useNavigate();
+  const { closeReport } = useTabBack();
 
   // Whole list by default — first to last.
   const [deptFrom, setDeptFrom] = useFilterState('deptFrom', DEPARTMENTS[0]);
@@ -100,7 +102,7 @@ export default function DepartmentMonthlyComparisonFilter() {
 
             <div className="cwf-actions">
               <button className="cwf-btn cwf-btn--ok" onClick={handlePreview}>OK</button>
-              <button className="cwf-btn" onClick={() => navigate(-1)}>Close</button>
+              <button className="cwf-btn" onClick={() => closeReport('/clinic-module')}>Close</button>
             </div>
           </div>
         </div>

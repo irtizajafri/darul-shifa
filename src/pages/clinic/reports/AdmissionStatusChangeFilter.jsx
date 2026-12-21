@@ -3,11 +3,13 @@ import ClinicMenuBar from '../../../components/clinic/ClinicMenuBar';
 import './ConsultantWiseFilter.scss';
 
 import useFilterState from '../../../hooks/useFilterState';
+import { useTabBack } from '../../../utils/tabHistory';
 // Filter screen for Admission Status Change Report (wiped-out admissions).
 // The backend endpoint takes no params, so these filter the fetched rows on
 // the View page: Wiped Out date range (blank = all) + text search.
 export default function AdmissionStatusChangeFilter() {
   const navigate = useNavigate();
+  const { closeReport } = useTabBack();
 
   const [fromDate, setFromDate] = useFilterState('fromDate', '');
   const [toDate, setToDate] = useFilterState('toDate', '', { follows: fromDate });
@@ -58,7 +60,7 @@ export default function AdmissionStatusChangeFilter() {
 
             <div className="cwf-actions">
               <button className="cwf-btn cwf-btn--ok" onClick={handlePreview}>OK</button>
-              <button className="cwf-btn" onClick={() => navigate(-1)}>Close</button>
+              <button className="cwf-btn" onClick={() => closeReport('/clinic-module')}>Close</button>
             </div>
           </div>
         </div>

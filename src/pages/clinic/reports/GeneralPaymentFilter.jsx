@@ -7,6 +7,7 @@ import './ConsultantWiseFilter.scss';
 import { API_BASE_URL } from '../../../config';
 
 import useFilterState from '../../../hooks/useFilterState';
+import { useTabBack } from '../../../utils/tabHistory';
 const API = `${API_BASE_URL}/api/clinic`;
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
@@ -14,6 +15,7 @@ const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0
 // (real time, before Day Close). Filters: Date range + Consultant.
 export default function GeneralPaymentFilter() {
   const navigate = useNavigate();
+  const { closeReport } = useTabBack();
   const [fromDate, setFromDate] = useFilterState('fromDate', () => ymd(new Date()));
   const [toDate, setToDate] = useFilterState('toDate', () => ymd(new Date()), { follows: fromDate });
   const [doctorId, setDoctorId] = useFilterState('doctorId', '');
@@ -74,7 +76,7 @@ export default function GeneralPaymentFilter() {
 
             <div className="cwf-actions">
               <button className="cwf-btn cwf-btn--ok" onClick={handleOk}>OK</button>
-              <button className="cwf-btn" onClick={() => navigate(-1)}>Close</button>
+              <button className="cwf-btn" onClick={() => closeReport('/clinic-module')}>Close</button>
             </div>
           </div>
         </div>

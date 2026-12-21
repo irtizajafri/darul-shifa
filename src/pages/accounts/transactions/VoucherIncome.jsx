@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Banknote, CreditCard, Landmark, ArrowRight, Building2 } from 'lucide-react';
 import { useAccountsStore } from '../../../store/useAccountsStore';
+import { useTabBack } from '../../../utils/tabHistory';
 import './VoucherExpense.scss';
 
 const METHODS = [
@@ -13,6 +14,7 @@ const METHODS = [
 export default function VoucherIncome() {
   const { entityType } = useParams();
   const navigate = useNavigate();
+  const { goBack } = useTabBack();
   const { bankAccounts, fetchBankAccounts } = useAccountsStore();
 
   const [mode,   setMode]   = useState(null);
@@ -32,7 +34,7 @@ export default function VoucherIncome() {
 
   return (
     <div className="vex">
-      <button className="vex__back" onClick={() => navigate(`/accounts/${entityType}/transactions`)}>
+      <button className="vex__back" onClick={() => goBack(`/accounts/${entityType}/transactions`)}>
         <ArrowLeft size={15} /> Back
       </button>
 

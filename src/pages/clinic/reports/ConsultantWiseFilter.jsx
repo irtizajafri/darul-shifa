@@ -7,6 +7,7 @@ import './ConsultantWiseFilter.scss';
 import { API_BASE_URL } from '../../../config';
 
 import useFilterState from '../../../hooks/useFilterState';
+import { useTabBack } from '../../../utils/tabHistory';
 const API = `${API_BASE_URL}/api/clinic`;
 
 // Local (PKT) calendar date — toISOString gave the UTC date, a day behind
@@ -19,6 +20,7 @@ const PATIENT_TYPES = ['Staff', 'Panel', 'Complem.', 'Cash', 'CC', 'JazzCash'];
 
 export default function ConsultantWiseFilter() {
   const navigate = useNavigate();
+  const { closeReport } = useTabBack();
 
   const [consultants,      setConsultants]      = useState([]);
   const [fromConsultant, setFromConsultant]   = useFilterState('fromConsultant', '');
@@ -182,7 +184,7 @@ export default function ConsultantWiseFilter() {
             {/* Actions */}
             <div className="cwf-actions">
               <button className="cwf-btn cwf-btn--ok" onClick={handleOk}>OK</button>
-              <button className="cwf-btn" onClick={() => navigate(-1)}>Close</button>
+              <button className="cwf-btn" onClick={() => closeReport('/clinic-module')}>Close</button>
             </div>
           </div>
         </div>

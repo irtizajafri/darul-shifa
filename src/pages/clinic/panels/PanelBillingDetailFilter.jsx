@@ -10,6 +10,7 @@ import './PanelBillingDetailReport.scss';
 import { API_BASE_URL } from '../../../config';
 
 import useFilterState from '../../../hooks/useFilterState';
+import { useTabBack } from '../../../utils/tabHistory';
 const API = `${API_BASE_URL}/api/clinic`;
 
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -23,6 +24,7 @@ const monthEndIso = () => { const d = new Date(); const last = new Date(d.getFul
 // /view. Upload Excel is offered here too, as before.
 export default function PanelBillingDetailFilter() {
   const navigate = useNavigate();
+  const { closeReport } = useTabBack();
   const fileRef = useRef(null);
 
   const [companies, setCompanies] = useState([]);
@@ -148,7 +150,7 @@ export default function PanelBillingDetailFilter() {
                 <Upload size={13} /> {uploading ? 'Uploading…' : 'Upload Excel'}
               </button>
               <button type="button" className="cwf-btn cwf-btn--ok" onClick={handleShow}>OK</button>
-              <button type="button" className="cwf-btn" onClick={() => navigate(-1)}>Close</button>
+              <button type="button" className="cwf-btn" onClick={() => closeReport('/clinic-module')}>Close</button>
             </div>
           </div>
         </div>

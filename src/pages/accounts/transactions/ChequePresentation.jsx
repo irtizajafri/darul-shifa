@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { ArrowLeft, ChevronRight, RefreshCw, Search, CheckSquare } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Modal from '../../../components/ui/Modal';
 import { confirmDialog } from '../../../components/ui/ConfirmDialog';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { API_BASE_URL } from '../../../config';
+import { useTabBack } from '../../../utils/tabHistory';
 import './DraftExpenses.scss';
 import './ChequePresentation.scss';
 
@@ -62,7 +63,7 @@ const bankOnly = (r) => r.presented && r.clearedBy === 'bank';
 
 export default function ChequePresentation() {
   const { entityType } = useParams();
-  const navigate = useNavigate();
+  const { goBack } = useTabBack();
   const { user } = useAuthStore();
   const userName = user?.name || user?.username || user?.email || '';
   const book = entityType === 'corporate' ? 'Panel (Corporate)' : 'Cash GL';
@@ -139,7 +140,7 @@ export default function ChequePresentation() {
   return (
     <div className="drafts cheques">
       <div className="drafts__breadcrumb">
-        <button type="button" className="drafts__back" onClick={() => navigate(`/accounts/${entityType}/transactions`)}>
+        <button type="button" className="drafts__back" onClick={() => goBack(`/accounts/${entityType}/transactions`)}>
           <ArrowLeft size={14} /> Back
         </button>
         <ChevronRight size={13} className="drafts__bc-sep" />

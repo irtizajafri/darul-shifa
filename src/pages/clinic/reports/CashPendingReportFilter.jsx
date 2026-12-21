@@ -5,6 +5,7 @@ import './ConsultantWiseFilter.scss';
 import './PendingReports.scss';
 
 import useFilterState from '../../../hooks/useFilterState';
+import { useTabBack } from '../../../utils/tabHistory';
 // Clinic → Reports → Cash Pending Report (owner, 2026-11-18): the files closed
 // with "Goes to Cash Pending", with the Provisional Bill's Bill Amount /
 // Discount / Received / Balance — same figures as Transactions → Cash
@@ -18,6 +19,7 @@ const blank = () => ({ allDates: true, from: `${pktToday().slice(0, 8)}01`, to: 
 
 export default function CashPendingReportFilter() {
   const navigate = useNavigate();
+  const { closeReport } = useTabBack();
   const [f, setF] = useFilterState('f', blank);
   // The To date takes the From date whenever From is picked (owner,
   // 2026-12-14); it can still be changed after.
@@ -82,7 +84,7 @@ export default function CashPendingReportFilter() {
             <div className="cwf-actions">
               <button type="button" className="cwf-btn cwf-btn--ok" onClick={preview}>OK</button>
               <button type="button" className="cwf-btn" onClick={() => setF(blank())}>Clear</button>
-              <button type="button" className="cwf-btn" onClick={() => navigate(-1)}>Close</button>
+              <button type="button" className="cwf-btn" onClick={() => closeReport('/clinic-module')}>Close</button>
             </div>
           </div>
         </div>

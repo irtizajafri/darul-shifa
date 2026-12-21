@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { ArrowLeft, Plus } from 'lucide-react';
 import { useAccountsStore } from '../../../store/useAccountsStore';
@@ -8,13 +8,14 @@ import { guardAllocationChange } from './allocationGuard';
 import useModalKeys from '../../../hooks/useModalKeys';
 import './accParam.scss';
 import { API_BASE_URL } from '../../../config';
+import { useTabBack } from '../../../utils/tabHistory';
 
 const API = `${API_BASE_URL}/api/accounts`;
 const codeNameLabel = (x) => `${x.code} — ${x.name}`;
 
 export default function SubAccount() {
   const { entityType } = useParams();
-  const navigate = useNavigate();
+  const { goBack } = useTabBack();
   const { mainGLs, subAccounts, fetchMainGLs, fetchSubAccounts, createSubAccount, updateSubAccount, deleteSubAccount } = useAccountsStore();
 
   const [loading, setLoading] = useState(true);
@@ -107,7 +108,7 @@ export default function SubAccount() {
     <div className="acc-param-page">
       <div className="acc-param-page__header">
         <div className="acc-param-page__header-left">
-          <button className="acc-param-page__back" onClick={() => navigate(`/accounts/${entityType}/parameters`)}>
+          <button className="acc-param-page__back" onClick={() => goBack(`/accounts/${entityType}/parameters`)}>
             <ArrowLeft className="w-4 h-4" /> Back
           </button>
           <div>

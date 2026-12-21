@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { ArrowLeft, FileSpreadsheet, Printer, RefreshCw } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import toast from 'react-hot-toast';
 import SearchableSelect from '../../../components/ui/SearchableSelect';
 import { API, bankLabel, fmtDay, getJson, itemTypeLabel, money, moneyOrBlank, monthStart, pktToday, printA4, useBanks } from './bankReconUtils';
+import { useTabBack } from '../../../utils/tabHistory';
 import './bankRecon.scss';
 
 // Accounts → Transactions → Bank Book (owner, 2026-11-18): one bank account's
@@ -15,7 +16,7 @@ import './bankRecon.scss';
 
 export default function BankBook() {
   const { entityType } = useParams();
-  const navigate = useNavigate();
+  const { goBack } = useTabBack();
   const book = entityType === 'corporate' ? 'Panel (Corporate)' : 'Cash GL';
   const banks = useBanks(entityType);
   const today = pktToday();
@@ -69,7 +70,7 @@ export default function BankBook() {
   return (
     <div className="brc">
       <div className="brc__bar">
-        <button type="button" className="brc__back" onClick={() => navigate(`/accounts/${entityType}/transactions`)}><ArrowLeft size={14} /> Transactions</button>
+        <button type="button" className="brc__back" onClick={() => goBack(`/accounts/${entityType}/transactions`)}><ArrowLeft size={14} /> Transactions</button>
         <div className="brc__heading">
           <h1>Bank Book</h1>
           <span>{book} · running balance of one bank account</span>

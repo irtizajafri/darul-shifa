@@ -8,11 +8,13 @@ import { todayStr, tomorrowStr } from './reportDates';
 import { API_BASE_URL } from '../../../config';
 
 import useFilterState from '../../../hooks/useFilterState';
+import { useTabBack } from '../../../utils/tabHistory';
 const API = `${API_BASE_URL}/api/clinic`;
 
 
 export default function ConsultantStatementFilter() {
   const navigate = useNavigate();
+  const { closeReport } = useTabBack();
 
   const [doctors,    setDoctors]    = useState([]);
   const [consultant, setConsultant] = useFilterState('consultant', '');
@@ -115,7 +117,7 @@ export default function ConsultantStatementFilter() {
             {/* Actions */}
             <div className="csf-actions">
               <button className="csf-btn csf-btn--ok" onClick={handleOk}>OK</button>
-              <button className="csf-btn" onClick={() => navigate(-1)}>Close</button>
+              <button className="csf-btn" onClick={() => closeReport('/clinic-module')}>Close</button>
             </div>
 
           </div>

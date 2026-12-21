@@ -3,6 +3,7 @@ import ClinicMenuBar from '../../../components/clinic/ClinicMenuBar';
 import './ConsultantWiseFilter.scss';
 
 import useFilterState from '../../../hooks/useFilterState';
+import { useTabBack } from '../../../utils/tabHistory';
 const STATUSES = [
   ['all', 'All'],
   ['active', 'Admit'],
@@ -15,6 +16,7 @@ const STATUSES = [
 // date range (blank = all), the status it was changed TO, and text search.
 export default function AdmissionStatusChangeHistoryFilter() {
   const navigate = useNavigate();
+  const { closeReport } = useTabBack();
 
   const [toStatus, setToStatus] = useFilterState('toStatus', 'all');
   const [fromDate, setFromDate] = useFilterState('fromDate', '');
@@ -78,7 +80,7 @@ export default function AdmissionStatusChangeHistoryFilter() {
 
             <div className="cwf-actions">
               <button className="cwf-btn cwf-btn--ok" onClick={handlePreview}>OK</button>
-              <button className="cwf-btn" onClick={() => navigate(-1)}>Close</button>
+              <button className="cwf-btn" onClick={() => closeReport('/clinic-module')}>Close</button>
             </div>
           </div>
         </div>

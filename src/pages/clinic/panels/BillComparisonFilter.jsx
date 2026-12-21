@@ -8,6 +8,7 @@ import '../reports/ConsultantWiseFilter.scss';
 import { useShallow } from 'zustand/react/shallow';
 
 import useFilterState from '../../../hooks/useFilterState';
+import { useTabBack } from '../../../utils/tabHistory';
 const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 // Panels > Reports > Bill Comparison Report — filter step, laid out like the
@@ -15,6 +16,7 @@ const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2,
 // Company, ALL/Billed/Unbilled. Preview opens BillComparisonReport at /view.
 export default function BillComparisonFilter() {
   const navigate = useNavigate();
+  const { closeReport } = useTabBack();
   const { panelCompanies, fetchPanelCompanies } = useClinicStore(useShallow((s) => ({ panelCompanies: s.panelCompanies, fetchPanelCompanies: s.fetchPanelCompanies })));
 
   const today = new Date();
@@ -90,7 +92,7 @@ export default function BillComparisonFilter() {
 
             <div className="cwf-actions">
               <button type="button" className="cwf-btn cwf-btn--ok" onClick={handlePreview}>Preview</button>
-              <button type="button" className="cwf-btn" onClick={() => navigate(-1)}>Close</button>
+              <button type="button" className="cwf-btn" onClick={() => closeReport('/clinic-module')}>Close</button>
             </div>
           </div>
         </div>

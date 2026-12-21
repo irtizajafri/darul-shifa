@@ -1,18 +1,19 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { ArrowLeft, Plus } from 'lucide-react';
 import { useAccountsStore } from '../../../store/useAccountsStore';
 import SearchableSelect from '../../../components/ui/SearchableSelect';
 import { guardAllocationChange } from './allocationGuard';
 import useModalKeys from '../../../hooks/useModalKeys';
+import { useTabBack } from '../../../utils/tabHistory';
 import './accParam.scss';
 
 const glLabel = (g) => `${g.code} — ${g.name}`;
 
 export default function SubGL() {
   const { entityType } = useParams();
-  const navigate = useNavigate();
+  const { goBack } = useTabBack();
   const { mainGLs, subGLs, fetchMainGLs, fetchSubGLs, createSubGL, updateSubGL, deleteSubGL } = useAccountsStore();
 
   const [loading, setLoading] = useState(true);
@@ -67,7 +68,7 @@ export default function SubGL() {
     <div className="acc-param-page">
       <div className="acc-param-page__header">
         <div className="acc-param-page__header-left">
-          <button className="acc-param-page__back" onClick={() => navigate(`/accounts/${entityType}/parameters`)}>
+          <button className="acc-param-page__back" onClick={() => goBack(`/accounts/${entityType}/parameters`)}>
             <ArrowLeft className="w-4 h-4" /> Back
           </button>
           <div>

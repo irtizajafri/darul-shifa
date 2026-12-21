@@ -9,6 +9,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { DEPARTMENTS, canonicalDept } from './departmentNames';
 
 import useFilterState from '../../../hooks/useFilterState';
+import { useTabBack } from '../../../utils/tabHistory';
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const todayStr = () => ymd(new Date());
 const tomorrowStr = () => { const d = new Date(); d.setDate(d.getDate() + 1); return ymd(d); };
@@ -48,6 +49,7 @@ function LookupModal({ title, options, onSelect, onClose }) {
 
 export default function DepartmentPatientsFilter() {
   const navigate = useNavigate();
+  const { closeReport } = useTabBack();
   const { subDepartments, fetchSubDepartments } = useClinicStore(useShallow((s) => ({ subDepartments: s.subDepartments, fetchSubDepartments: s.fetchSubDepartments })));
 
   const [fromDate, setFromDate] = useFilterState('fromDate', firstOfMonthStr());
@@ -202,7 +204,7 @@ export default function DepartmentPatientsFilter() {
 
             <div className="cwf-actions">
               <button className="cwf-btn cwf-btn--ok" onClick={handleOk}>OK</button>
-              <button className="cwf-btn" onClick={() => navigate(-1)}>Close</button>
+              <button className="cwf-btn" onClick={() => closeReport('/clinic-module')}>Close</button>
             </div>
           </div>
         </div>

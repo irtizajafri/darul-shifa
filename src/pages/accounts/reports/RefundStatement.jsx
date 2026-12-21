@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { ArrowLeft, FileSpreadsheet, Printer, RefreshCw, Search } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import toast from 'react-hot-toast';
@@ -7,6 +7,7 @@ import { API, fmtDay, getJson, money, pktToday, printA4 } from '../bankRecon/ban
 import '../bankRecon/bankRecon.scss';
 
 import useFilterState from '../../../hooks/useFilterState';
+import { useTabBack } from '../../../utils/tabHistory';
 // Accounts → Reports → Slip & Admission Refund Statement (owner, 2026-11-21):
 // every refund the Clinic gave — slip refunds and admission refunds — with
 // the voucher it went out on (or "Pending" until Day Close posts it).
@@ -18,7 +19,7 @@ const VOUCHER = { posted: 'Voucher bana', pending: 'Pending (Day Close)', none: 
 
 export default function RefundStatement() {
   const { entityType } = useParams();
-  const navigate = useNavigate();
+  const { goBack } = useTabBack();
   const book = entityType === 'corporate' ? 'Panel (Corporate)' : 'Cash GL';
   const today = pktToday();
   const [from, setFrom] = useFilterState('from', `${today.slice(0, 8)}01`);
@@ -86,7 +87,7 @@ export default function RefundStatement() {
   return (
     <div className="brc">
       <div className="brc__bar">
-        <button type="button" className="brc__back" onClick={() => navigate(`/accounts/${entityType}/reports`)}><ArrowLeft size={14} /> Reports</button>
+        <button type="button" className="brc__back" onClick={() => goBack(`/accounts/${entityType}/reports`)}><ArrowLeft size={14} /> Reports</button>
         <div className="brc__heading">
           <h1>{title}</h1>
           <span>{book}</span>

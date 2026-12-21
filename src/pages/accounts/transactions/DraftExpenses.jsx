@@ -1,11 +1,12 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { ArrowLeft, ChevronRight, Trash2, RefreshCw, Clock, FileText, Zap, ArrowRightLeft } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { confirmDialog } from '../../../components/ui/ConfirmDialog';
 import PendingIncomeDrafts from './PendingIncomeDrafts';
 import './DraftExpenses.scss';
 import { API_BASE_URL } from '../../../config';
+import { useTabBack } from '../../../utils/tabHistory';
 
 const API = `${API_BASE_URL}/api/accounts`;
 
@@ -20,7 +21,7 @@ const fmtDate = (d) =>
 
 export default function DraftExpenses() {
   const { entityType } = useParams();
-  const navigate       = useNavigate();
+  const { goBack } = useTabBack();
 
   const [drafts,   setDrafts]   = useState([]);
   const [loading,  setLoading]  = useState(true);
@@ -144,7 +145,7 @@ export default function DraftExpenses() {
     <div className="drafts">
       {/* ── Breadcrumb ── */}
       <div className="drafts__breadcrumb">
-        <button className="drafts__back" onClick={() => navigate(`/accounts/${entityType}/transactions`)}>
+        <button className="drafts__back" onClick={() => goBack(`/accounts/${entityType}/transactions`)}>
           <ArrowLeft size={14} /> Back
         </button>
         <ChevronRight size={13} className="drafts__bc-sep" />

@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { ArrowLeft, Link2, Lock, Plus, RefreshCw, Unlink, Wand2, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import SearchableSelect from '../../../components/ui/SearchableSelect';
@@ -7,6 +7,7 @@ import { confirmDialog } from '../../../components/ui/ConfirmDialog';
 import { useAuthStore } from '../../../store/useAuthStore';
 import useModalKeys from '../../../hooks/useModalKeys';
 import { API, bankLabel, fmtDay, getJson, itemTypeLabel, money, moneyOrBlank, postJson, useBanks } from './bankReconUtils';
+import { useTabBack } from '../../../utils/tabHistory';
 import './bankRecon.scss';
 
 // Accounts → Transactions → Bank Reconciliation (owner, 2026-11-18). Left: what
@@ -22,7 +23,7 @@ const amountOfLine = (l) => (l.debit > 0 ? l.debit : l.credit);
 
 export default function BankReconciliation() {
   const { entityType } = useParams();
-  const navigate = useNavigate();
+  const { goBack } = useTabBack();
   const { user } = useAuthStore();
   const userName = user?.name || user?.username || user?.email || '';
   const book = entityType === 'corporate' ? 'Panel (Corporate)' : 'Cash GL';
@@ -131,7 +132,7 @@ export default function BankReconciliation() {
   return (
     <div className="brc">
       <div className="brc__bar">
-        <button type="button" className="brc__back" onClick={() => navigate(`/accounts/${entityType}/transactions`)}><ArrowLeft size={14} /> Transactions</button>
+        <button type="button" className="brc__back" onClick={() => goBack(`/accounts/${entityType}/transactions`)}><ArrowLeft size={14} /> Transactions</button>
         <div className="brc__heading">
           <h1>Bank Reconciliation</h1>
           <span>{book} · match the bank statement with our books</span>

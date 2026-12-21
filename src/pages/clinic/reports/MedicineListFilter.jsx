@@ -3,11 +3,13 @@ import ClinicMenuBar from '../../../components/clinic/ClinicMenuBar';
 import './ConsultantWiseFilter.scss';
 
 import useFilterState from '../../../hooks/useFilterState';
+import { useTabBack } from '../../../utils/tabHistory';
 // Filter screen for Medicine List. The list endpoint is always fetched with
 // status 'all', so these filter the fetched rows on the View page:
 // Status (default Active, same as before) + code/name search.
 export default function MedicineListFilter() {
   const navigate = useNavigate();
+  const { closeReport } = useTabBack();
 
   const [status, setStatus] = useFilterState('status', 'active');
   const [search, setSearch] = useFilterState('search', '');
@@ -53,7 +55,7 @@ export default function MedicineListFilter() {
 
             <div className="cwf-actions">
               <button className="cwf-btn cwf-btn--ok" onClick={handlePreview}>OK</button>
-              <button className="cwf-btn" onClick={() => navigate(-1)}>Close</button>
+              <button className="cwf-btn" onClick={() => closeReport('/clinic-module')}>Close</button>
             </div>
           </div>
         </div>

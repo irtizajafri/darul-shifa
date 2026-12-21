@@ -8,6 +8,7 @@ import './StatusWiseAdmissionFilter.scss';
 import { API_BASE_URL } from '../../../config';
 
 import useFilterState from '../../../hooks/useFilterState';
+import { useTabBack } from '../../../utils/tabHistory';
 const API = `${API_BASE_URL}/api/clinic`;
 
 // Local date — toISOString() gave yesterday's date before 05:00 PKT. The
@@ -26,6 +27,7 @@ const ADMISSION_TYPES = [
 
 export default function StatusWiseAdmissionFilter() {
   const navigate = useNavigate();
+  const { closeReport } = useTabBack();
 
   const [doctors, setDoctors] = useState([]);
   const [surgeryTypes, setSurgeryTypes] = useState([]);
@@ -206,7 +208,7 @@ export default function StatusWiseAdmissionFilter() {
 
             <div className="cwf-actions">
               <button className="cwf-btn cwf-btn--ok" onClick={handlePreview}>OK</button>
-              <button className="cwf-btn" onClick={() => navigate(-1)}>Close</button>
+              <button className="cwf-btn" onClick={() => closeReport('/clinic-module')}>Close</button>
             </div>
           </div>
         </div>
