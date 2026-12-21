@@ -71,7 +71,18 @@ function rowAmount(row) {
     : Number(row.received || 0);
 }
 
+// OPD / IPD filter (owner, 2026-12-21): IPD = the admission (its advance),
+// Receiving against Admission, and any slip made for an admitted patient
+// ("Admit Patient" — it carries the Admission #). Everything else is OPD.
+const IPD_SOURCES = ['admission', 'admission-payment'];
+const isIpdRow = (row) => IPD_SOURCES.includes(row._source) || !!row.admitNo;
+const SCOPE_LABEL = { opd: 'OPD', ipd: 'IPD', all: 'All' };
+
 function calcShares(row, drMap, drFirstMap) {
+  // An admission's advance, and money received against an admission, is not
+  // a doctor's fee (owner, 2026-12-21): it shows (the advance under the
+  // admission's consultant), but all of it is the hospital's.
+  if (IPD_SOURCES.includes(row._source)) return { consAmt: 0, hosAmt: rowAmount(row), hasRate: true };
   const dk = normName(row.doctor);
   const sk = normName(row.subDepartment);
   const rateInfo = hasPanelShare(row)
@@ -140,6 +151,9 @@ export default function ConsultantWiseReport() {
   const toConsultant   = params.get('toConsultant')   || '';
   const typesParam     = params.get('types')          || '';
   const reportType     = params.get('reportType')     || 'detail';
+  const scope          = ['opd', 'ipd'].includes(params.get('scope')) ? params.get('scope') : 'all';
+  // IPD lines carry their Admission # column (owner, 2026-12-21).
+  const showAdm        = scope === 'ipd';
 
   const fetchData = async () => {
     setLoading(true);
@@ -152,7 +166,8 @@ export default function ConsultantWiseReport() {
         fetch(`${API}/patient-visits?${q}`).then(r => r.json()),
         fetch(`${API}/doctor-subdept-rates`).then(r => r.json()),
       ]);
-      setRows(visitsRes.data || []);
+      const all = visitsRes.data || [];
+      setRows(scope === 'all' ? all : all.filter((r) => (scope === 'ipd') === isIpdRow(r)));
       const { drMap: dm, drFirstMap: dfm } = buildDrMaps(drRes.data || []);
       setDrMap(dm);
       setDrFirstMap(dfm);
@@ -267,19 +282,19 @@ export default function ConsultantWiseReport() {
     const aoa = [['Consultant Wise Patients Report'], [`Date: ${fmtDate(fromDate)} To ${fmtDate(toDate)}`], []];
     for (const { consultant, patients } of groups) {
       aoa.push([`Consultant: ${consultant}`]);
-      aoa.push(['S.No','Date','Time','Patient Name','Department','Sub Department','Type','Amount','Hos. Amt.','Cons. Amt.']);
+      aoa.push(['S.No','Date','Time', ...(showAdm ? ['Admission #'] : []), 'Patient Name','Department','Sub Department','Type','Amount','Hos. Amt.','Cons. Amt.']);
       patients.forEach((r) => {
         const { consAmt, hosAmt } = calcShares(r, drMap, drFirstMap);
-        aoa.push([r.serialNo ?? '', fmtDate(r.visitDate), r.visitTime || '', r.patientName,
+        aoa.push([r.serialNo ?? '', fmtDate(r.visitDate), r.visitTime || '', ...(showAdm ? [r.admitNo || ''] : []), r.patientName,
           r.department || '', r.subDepartment || '', r.paymentType || '',
           rowAmount(r), hosAmt, consAmt]);
       });
       const subAmt  = patients.reduce((s,r) => s + rowAmount(r), 0);
       const subCons = patients.reduce((s,r) => s + calcShares(r, drMap, drFirstMap).consAmt, 0);
-      aoa.push(['', `Sub Total: ${patients.length} patients`,'','','','','', subAmt, subAmt - subCons, subCons]);
+      aoa.push(['', `Sub Total: ${patients.length} patients`,'','','','','', ...(showAdm ? [''] : []), subAmt, subAmt - subCons, subCons]);
       aoa.push([]);
     }
-    aoa.push(['','Grand Total: '+rows.length+' patients','','','','','', grandAmt, grandHos, grandCons]);
+    aoa.push(['','Grand Total: '+rows.length+' patients','','','','','', ...(showAdm ? [''] : []), grandAmt, grandHos, grandCons]);
     const ws  = XLSX.utils.aoa_to_sheet(aoa);
     const wb  = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'ConsultantWise');
@@ -413,6 +428,7 @@ export default function ConsultantWiseReport() {
                   </span>
                 )}
                 {typesParam && <span>Types: {typesParam}</span>}
+                <span>OPD / IPD: {SCOPE_LABEL[scope]}</span>
               </div>
             </div>
 
@@ -472,6 +488,7 @@ export default function ConsultantWiseReport() {
                         <th className="cwr-col-sno">S.No.</th>
                         <th className="cwr-col-date">Date</th>
                         <th className="cwr-col-time">Time</th>
+                        {showAdm && <th className="cwr-col-adm">Admission #</th>}
                         <th className="cwr-col-name">Patient Name</th>
                         <th className="cwr-col-dept">Department</th>
                         <th className="cwr-col-subdept">Sub Department</th>
@@ -491,6 +508,7 @@ export default function ConsultantWiseReport() {
                             <td>{r.serialNo ?? (i + 1)}</td>
                             <td>{fmtDate(r.visitDate)}</td>
                             <td>{r.visitTime || '—'}</td>
+                            {showAdm && <td>{r.admitNo || '—'}</td>}
                             <td className="cwr-td-name">{r.patientName}</td>
                             <td>{r.department || '—'}</td>
                             <td>{r.subDepartment || '—'}</td>
@@ -504,7 +522,7 @@ export default function ConsultantWiseReport() {
                     </tbody>
                     <tfoot>
                       <tr className="cwr-sub-row">
-                        <td colSpan={7} className="cwr-tf-label">
+                        <td colSpan={showAdm ? 8 : 7} className="cwr-tf-label">
                           Sub Total — {patients.length} Patient{patients.length !== 1 ? 's' : ''}
                         </td>
                         <td className="cwr-td-num cwr-tf-val">{subAmt.toFixed(2)}</td>
@@ -521,7 +539,7 @@ export default function ConsultantWiseReport() {
               <table className="cwr-rpt-table cwr-grand-table">
                 <tfoot>
                   <tr>
-                    <td colSpan={7} className="cwr-tf-label">Grand Total — {rows.length} Patients</td>
+                    <td colSpan={showAdm ? 8 : 7} className="cwr-tf-label">Grand Total — {rows.length} Patients</td>
                     <td className="cwr-td-num cwr-tf-val">{grandAmt.toFixed(2)}</td>
                     <td className="cwr-td-num cwr-tf-val cwr-td-hos">{grandHos.toFixed(2)}</td>
                     <td className="cwr-td-num cwr-tf-val cwr-td-cons">{grandCons.toFixed(2)}</td>

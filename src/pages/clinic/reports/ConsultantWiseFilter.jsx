@@ -30,6 +30,8 @@ export default function ConsultantWiseFilter() {
   const [types, setTypes]            = useFilterState('types', []);
   const [activeOnly, setActiveOnly]       = useFilterState('activeOnly', false);
   const [reportType, setReportType]       = useFilterState('reportType', 'detail');
+  // OPD / IPD / All (owner, 2026-12-21) — see ConsultantWiseReport isIpdRow.
+  const [scope, setScope]                 = useFilterState('scope', 'all');
 
   // Blank From/To = all consultants. "Active Consultants" reloads the list
   // with only active HMS doctors; a pick no longer in it is cleared.
@@ -52,6 +54,7 @@ export default function ConsultantWiseFilter() {
     if (fromConsultant) params.set('fromConsultant', fromConsultant);
     if (toConsultant)   params.set('toConsultant',   toConsultant);
     if (types.length)   params.set('types', types.join(','));
+    if (scope !== 'all') params.set('scope', scope);
     navigate(`/clinic/reports/consultant-wise/view?${params}`);
   };
 
@@ -143,6 +146,22 @@ export default function ConsultantWiseFilter() {
                   </div>
                 </fieldset>
               </div>
+            </div>
+
+            {/* OPD / IPD / All */}
+            <div className="cwf-radios">
+              <span className="cwf-radio-label" style={{ fontWeight: 700 }}>OPD / IPD:</span>
+              {[
+                { value: 'opd', label: 'OPD' },
+                { value: 'ipd', label: 'IPD' },
+                { value: 'all', label: 'All' },
+              ].map(opt => (
+                <label key={opt.value} className="cwf-radio-label">
+                  <input type="radio" name="scope" value={opt.value}
+                    checked={scope === opt.value} onChange={() => setScope(opt.value)} />
+                  {opt.label}
+                </label>
+              ))}
             </div>
 
             {/* Report Type radio */}
