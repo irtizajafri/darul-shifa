@@ -1735,7 +1735,11 @@ async function flashDraftsToVouchers(date, entityType = 'non-corporate') {
           })),
         },
       },
-      include: { entries: true },
+      // In id order = the order they were given in. Without it Postgres
+      // returns them as they lie on disk, and everything below that pairs
+      // entries[i] with voucher.entries[i] lands on another line (server
+      // finding, 2026-12-21; old records put right by migration 110).
+      include: { entries: { orderBy: { id: 'asc' } } },
     });
     for (const line of refundLines) {
       await prisma.accVoucherExpenseEntry.create({ data: { voucherId: voucher.id, ...line } });
@@ -2291,7 +2295,9 @@ async function createVoucherExpense({ entityType, mode, bankId, voucherDate, ent
         })),
       },
     },
-    include: { entries: true },
+    // In id order = the order they were given in; markEntriesPaid pairs the
+    // two lists by position (see flashDraftsToVouchers).
+    include: { entries: { orderBy: { id: 'asc' } } },
   });
 
   try {
@@ -2310,8 +2316,8 @@ async function createVoucherExpense({ entityType, mode, bankId, voucherDate, ent
 // Fee rows (ClinicDischargeBillItem) its Amount was summed from (multiple
 // admissions picked into one payment); record that link and flip each one
 // isPaid so it stops showing as still-owed. `createdEntries` must be in the
-// same order as `entries` — true for a fresh nested `create`, which always
-// preserves input order.
+// same order as `entries` — a nested `create` gives ids in input order, but
+// returns the rows in that order only when asked to (orderBy id).
 // itemIds come prefixed ("dbi-123" / "opdv-45") — see getPendingConsultantFees
 // for why there are two source tables — so each id is routed to its own
 // table's link-record + isPaid flip instead of assuming one shape.
