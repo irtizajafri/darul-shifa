@@ -2,8 +2,10 @@ import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, AlertCircle, RefreshCw } from 'lucide-react';
 import toast from 'react-hot-toast';
+import * as XLSX from 'xlsx';
 import ReportToolbar from '../../../components/reports/ReportToolbar';
 import { API_BASE_URL } from '../../../config';
+import { printA4 } from '../bankRecon/bankReconUtils';
 
 const API = `${API_BASE_URL}/api/accounts`;
 
@@ -59,10 +61,53 @@ export default function UnpresentedChequeList() {
 
   const totalUnpresented = data.unpresented.reduce((s, e) => s + e.amount, 0);
 
+  // Print (A4, black & white, like Bank Book / BRS) and Excel (owner,
+  // 2026-12-21): the un-presented list as on screen, with its Total. Cheques
+  // waiting for confirmation are in this list too.
+  const book = entityType === 'corporate' ? 'Corporate' : 'Cash GL';
+  const asOn = fmtDate(new Date());
+  const descOf = (e) => e.description || e.payeeName || '—';
+  const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  const handlePrint = () => {
+    if (!data.unpresented.length) { toast.error('No un-presented cheques to print'); return; }
+    const rows = data.unpresented.map((e) => `<tr>
+      <td>${esc(e.voucherNo)}</td><td>${esc(fmtDate(e.voucherDate))}</td><td>${esc(e.chequeNo)}</td>
+      <td>${e.chequeDate ? esc(fmtDate(e.chequeDate)) : '—'}</td><td>${esc(descOf(e))}</td><td class="n">${fmt2(e.amount)}</td></tr>`).join('');
+    const review = data.needsReview.length
+      ? `<p class="brc-print-sub">${data.needsReview.length} cheque group(s) need confirmation on screen.</p>` : '';
+    printA4('Un-Presented Cheque List', `
+      <h1>Un-Presented Cheque List</h1>
+      <p class="brc-print-sub">${book} · As on ${esc(asOn)} · ${data.unpresented.length} cheque(s)</p>
+      ${review}
+      <table>
+        <thead><tr><th>Voucher #</th><th>Voucher Date</th><th>Cheque #</th><th>Cheque Date</th><th>Description</th><th class="n">Amount</th></tr></thead>
+        <tbody>${rows}</tbody>
+        <tfoot><tr><td colspan="5"><b>Total</b></td><td class="n"><b>${fmt2(totalUnpresented)}</b></td></tr></tfoot>
+      </table>`);
+  };
+
+  const handleExport = () => {
+    if (!data.unpresented.length) { toast.error('No un-presented cheques to export'); return; }
+    const aoa = [
+      ['Un-Presented Cheque List'], [`${book} · As on ${asOn}`], [],
+      ['Voucher #', 'Voucher Date', 'Cheque #', 'Cheque Date', 'Description', 'Amount'],
+      ...data.unpresented.map((e) => [e.voucherNo, fmtDate(e.voucherDate), e.chequeNo, e.chequeDate ? fmtDate(e.chequeDate) : '', descOf(e), Number(e.amount) || 0]),
+      ['', '', '', '', 'Total', Math.round(totalUnpresented * 100) / 100],
+    ];
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws['!cols'] = [{ wch: 26 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 40 }, { wch: 14 }];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Un-Presented Cheques');
+    const today = new Date();
+    const ymd = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    XLSX.writeFile(wb, `unpresented_cheques_${book.toLowerCase().replace(/\s+/g, '-')}_${ymd}.xlsx`);
+  };
+
   return (
     <div style={{ padding: '2rem' }}>
       {/* Same toolbar as the Clinic reports (owner, 2026-10-27). */}
-      <ReportToolbar menuBar={null} title="Un-Presented Cheque List" onRefresh={load} refreshing={loading} />
+      <ReportToolbar menuBar={null} title="Un-Presented Cheque List" onRefresh={load} refreshing={loading} onPrint={handlePrint} onExport={handleExport} />
       {/* Breadcrumb */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.78rem', color: '#64748b', marginBottom: '1.25rem' }}>
         <button onClick={() => navigate(-1)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', display: 'flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.78rem' }}>
