@@ -27,6 +27,8 @@ const fmtDateLong = (d) =>
 const fmt2 = (n) =>
   Number(n || 0).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+// No "Acc Of" column (owner, 2026-12-21) — the account codes are left out of
+// the print and the Excel, which is read off this table.
 const CWV_CSS = `
   * { margin:0; padding:0; box-sizing:border-box; }
   body { font-family:Arial,sans-serif; font-size:10px; color:#000; background:#fff; padding:20px 24px; }
@@ -54,7 +56,6 @@ function printChequeWiseVoucherSummary({ data, dateFrom, dateTo, printBy, target
       <td>${r.chequeNo}</td>
       <td>${r.chequeDate ? fmtDateLong(r.chequeDate) : ''}</td>
       <td>${r.bankAccount}</td>
-      <td>${r.accountCode}</td>
       <td>${r.description}</td>
       <td class="amt">${fmt2(r.amount)}</td>
     </tr>
@@ -73,12 +74,12 @@ function printChequeWiseVoucherSummary({ data, dateFrom, dateTo, printBy, target
       <thead>
         <tr>
           <th>CheDate</th><th>Vouno</th><th>Cheque No</th><th>Cheque Dt</th>
-          <th>Bank Account</th><th>Acc Of</th><th>Description</th><th class="amt">Amount</th>
+          <th>Bank Account</th><th>Description</th><th class="amt">Amount</th>
         </tr>
       </thead>
       <tbody>
         ${bodyHTML}
-        <tr class="grand-row"><td colspan="7">Grand Total</td><td class="amt">${fmt2(grandTotal)}</td></tr>
+        <tr class="grand-row"><td colspan="6">Grand Total</td><td class="amt">${fmt2(grandTotal)}</td></tr>
       </tbody>
     </table>
   </body></html>`;
