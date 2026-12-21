@@ -237,9 +237,9 @@ export default function IncomeSummaryMatrix() {
               Left blank = no restriction on that end (full range). */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '0.85rem' }}>
             <span style={{ fontSize: '0.82rem', fontWeight: 600, color: '#334155', minWidth: 110 }}>Acc. Category</span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flex: 1 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flex: 1, minWidth: 0 }}>
               <span style={{ fontSize: '0.75rem', color: '#64748b' }}>From</span>
-              <div style={{ flex: 1 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
                 <SearchableSelect
                   options={categories}
                   value={categoryFromId}
@@ -250,7 +250,7 @@ export default function IncomeSummaryMatrix() {
                 />
               </div>
               <span style={{ fontSize: '0.75rem', color: '#64748b' }}>To</span>
-              <div style={{ flex: 1 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
                 <SearchableSelect
                   options={categories}
                   value={categoryToId}
@@ -266,7 +266,7 @@ export default function IncomeSummaryMatrix() {
           {/* Voucher Date row */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '0.85rem' }}>
             <span style={{ fontSize: '0.82rem', fontWeight: 600, color: '#334155', minWidth: 110 }}>Voucher Date</span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flex: 1 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flex: 1, minWidth: 0 }}>
               <span style={{ fontSize: '0.75rem', color: '#64748b' }}>From</span>
               <div style={{ flex: 1 }}>
                 <input

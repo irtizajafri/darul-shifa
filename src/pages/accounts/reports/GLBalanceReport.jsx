@@ -268,7 +268,7 @@ export default function GLBalanceReport() {
           {/* Chart of accounts — 4 cascading levels */}
           <div style={rowStyle}>
             <span style={fieldLabelStyle}>Main GL</span>
-            <div style={{ flex: 1 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
               <SearchableSelect
                 options={mainGLs} value={mainGlId} onChange={handleMainGlChange}
                 placeholder="(all)" getLabel={(g) => `${g.code} — ${g.name}`} getKey={(g) => g.id}
@@ -278,7 +278,7 @@ export default function GLBalanceReport() {
 
           <div style={rowStyle}>
             <span style={fieldLabelStyle}>Sub GL</span>
-            <div style={{ flex: 1 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
               <SearchableSelect
                 options={subGLs} value={subGlId} onChange={handleSubGlChange}
                 placeholder={mainGlId ? '(all under this Main GL)' : '(all)'}
@@ -289,7 +289,7 @@ export default function GLBalanceReport() {
 
           <div style={rowStyle}>
             <span style={fieldLabelStyle}>Sub GL 1</span>
-            <div style={{ flex: 1 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
               <SearchableSelect
                 options={mainAccs} value={mainAccId} onChange={handleMainAccChange}
                 placeholder={subGlId ? '(all under this Sub GL)' : '(all)'}
@@ -300,7 +300,7 @@ export default function GLBalanceReport() {
 
           <div style={rowStyle}>
             <span style={fieldLabelStyle}>Account</span>
-            <div style={{ flex: 1 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
               <SearchableSelect
                 options={subAccs} value={subAccId} onChange={setSubAccId}
                 placeholder={mainAccId ? '(all under this Sub GL 1)' : '(all)'}
@@ -311,7 +311,7 @@ export default function GLBalanceReport() {
 
           <div style={rowStyle}>
             <span style={fieldLabelStyle}>Payee Name</span>
-            <div style={{ flex: 1 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
               <SearchableSelect
                 options={payeeNames} value={payeeName} onChange={setPayeeName}
                 placeholder="(all)"
@@ -323,7 +323,7 @@ export default function GLBalanceReport() {
           {/* Period + Levels */}
           <div style={{ ...rowStyle, marginTop: '1.1rem', paddingTop: '0.9rem', borderTop: '1px solid #e2e8f0' }}>
             <span style={fieldLabelStyle}>Period</span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flex: 1 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flex: 1, minWidth: 0 }}>
               <span style={{ fontSize: '0.75rem', color: '#64748b' }}>From</span>
               <div style={{ flex: 1 }}>
                 <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} style={dateInputStyle} />

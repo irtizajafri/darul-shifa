@@ -197,16 +197,16 @@ export default function ConsultantPaymentHistory() {
           {/* Consultant code range */}
           <div style={rowStyle}>
             <span style={fieldLabelStyle}>Consultant Code</span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flex: 1 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flex: 1, minWidth: 0 }}>
               <span style={{ fontSize: '0.75rem', color: '#64748b' }}>From</span>
-              <div style={{ flex: 1 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
                 <SearchableSelect
                   options={doctors} value={consultantFromId} onChange={setConsultantFromId}
                   placeholder="(first)" getLabel={(d) => `${d.code} — ${d.name}`} getKey={(d) => d.id}
                 />
               </div>
               <span style={{ fontSize: '0.75rem', color: '#64748b' }}>To</span>
-              <div style={{ flex: 1 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
                 <SearchableSelect
                   options={doctors} value={consultantToId} onChange={setConsultantToId}
                   placeholder="(last)" getLabel={(d) => `${d.code} — ${d.name}`} getKey={(d) => d.id}
@@ -218,7 +218,7 @@ export default function ConsultantPaymentHistory() {
           {/* Voucher Date range */}
           <div style={rowStyle}>
             <span style={fieldLabelStyle}>Voucher Date</span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flex: 1 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flex: 1, minWidth: 0 }}>
               <span style={{ fontSize: '0.75rem', color: '#64748b' }}>From</span>
               <div style={{ flex: 1 }}>
                 <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} style={dateInputStyle} />
@@ -233,7 +233,7 @@ export default function ConsultantPaymentHistory() {
           {/* Voucher # range */}
           <div style={rowStyle}>
             <span style={fieldLabelStyle}>Voucher #</span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flex: 1 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flex: 1, minWidth: 0 }}>
               <span style={{ fontSize: '0.75rem', color: '#64748b' }}>From</span>
               <div style={{ flex: 1 }}>
                 {/* Binoculars: pick a saved voucher into the field */}
