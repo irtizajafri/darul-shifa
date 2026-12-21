@@ -16,6 +16,7 @@ import { useShallow } from 'zustand/react/shallow';
 import BackDateField from '../../components/clinic/BackDateField';
 import AutoNumberField from '../../components/clinic/AutoNumberField';
 import { moveTitleOutOfName } from '../../utils/patientName';
+import { admitPanelFields, leavePanelFile, PANEL_FILE_NOTE } from './admitPanelFile';
 
 const PATIENT_TYPES = ['MAST', 'MR', 'MRS', 'MISS', 'MS', 'BABY', 'BABY OF', 'INFANT'];
 const ADMISSION_TITLE_MAP = { Mr: 'MR', Mrs: 'MRS', Ms: 'MS', Master: 'MAST', Baby: 'BABY' };
@@ -205,6 +206,7 @@ export default function AmbulanceSlip() {
   }, []);
 
   function handleBillingTypeChange(v) {
+    if (form.admitPanelFile) return; // Panel admission file picked: the slip stays Panel
     if (v === 'staff') {
       setForm(f => ({ ...f, billingType: v, panelCompanyId: null, panelEmployeeId: null, panelDependentId: null, panelLabel: '' }));
       setShowEmpModal(true);
@@ -248,6 +250,7 @@ export default function AmbulanceSlip() {
         ageDays: adm.ageDays != null ? Number(adm.ageDays) : f.ageDays,
         gender: adm.gender || f.gender,
         phoneNo: adm.phoneNo || f.phoneNo,
+        ...admitPanelFields(adm, f, 'billingType', 'cash'),
       }));
     } catch {
       // admitNo is already set; auto-fill is best-effort
@@ -372,7 +375,7 @@ export default function AmbulanceSlip() {
           <div className="gopd-row gopd-row-1">
             <div className="gopd-admit-grp">
               <label className="gopd-chk-lbl">
-                <input type="checkbox" checked={form.admitPatient} onChange={e => set('admitPatient', e.target.checked)} />
+                <input type="checkbox" checked={form.admitPatient} onChange={e => { const on = e.target.checked; setForm(f => ({ ...f, admitPatient: on, ...(!on && f.admitPanelFile ? leavePanelFile('billingType', 'cash') : {}) })); }} />
                 Admit Patient
               </label>
               {form.admitPatient && (
@@ -416,11 +419,12 @@ export default function AmbulanceSlip() {
                 <button className="gopd-emp-change-btn" onClick={() => setShowEmpModal(true)}><Search size={13} /></button>
               )}
               {form.billingType === 'panel' && (
-                <button className="gopd-emp-change-btn" onClick={() => setShowPanelModal(true)}><Search size={13} /></button>
+                <button className="gopd-emp-change-btn" onClick={() => setShowPanelModal(true)} disabled={!!form.admitPanelFile}><Search size={13} /></button>
               )}
               {form.billingType === 'panel' && form.panelLabel && (
                 <span className="gopd-panel-badge">{form.panelLabel}</span>
               )}
+              {form.admitPanelFile && <span style={{ marginLeft: 6, fontSize: 11, fontWeight: 600, color: '#1d4ed8', whiteSpace: 'nowrap' }}>{PANEL_FILE_NOTE}</span>}
             </div>
           </div>
 
@@ -500,7 +504,7 @@ export default function AmbulanceSlip() {
           <div className="gopd-row gopd-row-radio">
             {[['staff','Staff'],['panel','Panel'],['complementary','Compl.'],['cash','Cash'],['cc','CC']].map(([v,l]) => (
               <label key={v} className="gopd-radio-lbl">
-                <input type="radio" name="amb-billing" value={v} checked={form.billingType === v} onChange={() => handleBillingTypeChange(v)} />
+                <input type="radio" name="amb-billing" value={v} checked={form.billingType === v} onChange={() => handleBillingTypeChange(v)} disabled={!!form.admitPanelFile && v !== 'panel'} />
                 {l}
               </label>
             ))}

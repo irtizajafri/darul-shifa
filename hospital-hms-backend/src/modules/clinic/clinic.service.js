@@ -618,8 +618,10 @@ function currentBusinessDayWindow(now = new Date()) {
   return { start, end: new Date(start.getTime() + 24 * 3600 * 1000) };
 }
 
-async function assertPanelPrimarySlip({ paymentType, department, panelCompanyId, panelEmployeeId, panelDependentId, patientName, at = null }) {
+async function assertPanelPrimarySlip({ paymentType, department, panelCompanyId, panelEmployeeId, panelDependentId, patientName, at = null, panelFile = false }) {
   if (String(paymentType || '').toLowerCase() !== 'panel') return;
+  // A slip of an admitted patient's Panel file: the file covers the patient.
+  if (panelFile) return;
   const dept = department || 'General OPD';
   if (PANEL_PRIMARY_DEPARTMENTS.includes(dept) || PANEL_PRIMARY_EXEMPT_DEPARTMENTS.includes(dept)) return;
 
@@ -734,7 +736,24 @@ async function createOpdVisit({
   const serialNo = typeof serialNoRaw === 'string' ? serialNoRaw.trim() : serialNoRaw;
   await assertSerialNoAvailable(serialNo, { patientName });
   const back = resolveBackDate(backDate);
-  await assertPanelPrimarySlip({ paymentType, department, panelCompanyId, panelEmployeeId, panelDependentId, patientName, at: back });
+  // A slip for a Panel admission file is a panel slip (owner, 2026-12-18).
+  // The OPD forms switch to Panel when such a file is picked; this stops a
+  // cash slip reaching the file any other way. The file covers the patient,
+  // so the same-day primary-slip rule below doesn't apply to it.
+  const linkedAdmissionNo = admitPatient ? String(admitNo ?? '').trim() : '';
+  const linkedAdmission = linkedAdmissionNo
+    ? await prisma.clinicAdmission.findUnique({ where: { admissionNo: linkedAdmissionNo }, select: { patientCategory: true, panelCompanyId: true, panelEmployeeId: true, panelDependentId: true } })
+    : null;
+  const panelFile = String(linkedAdmission?.patientCategory || '').toLowerCase() === 'panel';
+  if (panelFile && !isPanelPayment(paymentType)) {
+    throw Object.assign(new Error(`Admission # ${linkedAdmissionNo} is a Panel file — make the slip on Panel`), { status: 400 });
+  }
+  if (panelFile && !panelCompanyId) {
+    panelCompanyId = linkedAdmission.panelCompanyId;
+    panelEmployeeId = linkedAdmission.panelEmployeeId;
+    panelDependentId = linkedAdmission.panelDependentId;
+  }
+  await assertPanelPrimarySlip({ paymentType, department, panelCompanyId, panelEmployeeId, panelDependentId, patientName, at: back, panelFile });
   const now = back || new Date();
   const shift = await resolveShiftForTime(now);
   // A panel slip's lines keep the doctor's Panel % (migration 108).
@@ -7479,7 +7498,20 @@ async function getDoctorStatement({ doctorId, fromDate, toDate }) {
 async function getAdmissionForAdjustment(id) {
   const admission = await prisma.clinicAdmission.findUnique({ where: { id: Number(id) } });
   if (!admission) throw Object.assign(new Error('Admission not found'), { status: 404 });
+  // A Panel file's codes as the OPD forms show them ("PQA / 39-MUH / 01"), so
+  // an OPD slip picked for this file goes on Panel without the panel popup
+  // (owner, 2026-12-18).
+  if (admission.panelCompanyId) admission.panelLabel = await admissionPanelLabel(admission);
   return admission;
+}
+
+async function admissionPanelLabel({ panelCompanyId, panelEmployeeId, panelDependentId }) {
+  const [company, employee, dependent] = await Promise.all([
+    panelCompanyId ? prisma.clinicPanelCompany.findUnique({ where: { id: Number(panelCompanyId) }, select: { code: true } }) : null,
+    panelEmployeeId ? prisma.clinicPanelEmployee.findUnique({ where: { id: Number(panelEmployeeId) }, select: { empCode: true } }) : null,
+    panelDependentId ? prisma.clinicPanelEmployeeDependent.findUnique({ where: { id: Number(panelDependentId) }, select: { code: true } }) : null,
+  ]);
+  return [company?.code, employee?.empCode, dependent?.code].filter(Boolean).join(' / ');
 }
 
 async function updateAdmissionAdjustment(id, data, { isSuperAdmin = false } = {}) {

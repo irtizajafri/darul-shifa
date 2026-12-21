@@ -21,6 +21,7 @@ import { useShallow } from 'zustand/react/shallow';
 import BackDateField from '../../components/clinic/BackDateField';
 import AutoNumberField from '../../components/clinic/AutoNumberField';
 import { moveTitleOutOfName } from '../../utils/patientName';
+import { admitPanelFields, leavePanelFile, PANEL_FILE_NOTE } from './admitPanelFile';
 
 // Only these two departments (of the many GeneralOPD.jsx serves) also print the
 // A4 Clinical Record Form after the slip — same form Consultant OPD uses.
@@ -517,6 +518,7 @@ export default function GeneralOPD({ departmentName = 'General OPD', layout = 'd
   }
 
   function handleCategoryChange(v) {
+    if (form.admitPanelFile) return; // Panel admission file picked: the slip stays Panel
     if (v === 'staff') {
       setForm(f => ({ ...f, patientCategory: v, panelCompanyId: null, panelEmployeeId: null, panelDependentId: null, panelLabel: '' }));
       setShowEmpModal(true);
@@ -727,6 +729,7 @@ export default function GeneralOPD({ departmentName = 'General OPD', layout = 'd
         gender: adm.gender || f.gender,
         phoneNo: adm.phoneNo || f.phoneNo,
         mrNo: adm.mrNo != null ? String(adm.mrNo) : f.mrNo,
+        ...admitPanelFields(adm, f, 'patientCategory', 'normal'),
       }));
     } catch {
       // admitNo is already set; auto-fill is best-effort
@@ -1039,18 +1042,19 @@ export default function GeneralOPD({ departmentName = 'General OPD', layout = 'd
                 </button>
               )}
               {form.patientCategory === 'panel' && (
-                <button className="gopd-emp-change-btn" onClick={() => setShowPanelModal(true)} title="Change panel">
+                <button className="gopd-emp-change-btn" onClick={() => setShowPanelModal(true)} disabled={!!form.admitPanelFile} title="Change panel">
                   <Search size={13} />
                 </button>
               )}
               {form.patientCategory === 'panel' && form.panelLabel && (
                 <span className="gopd-panel-badge">{form.panelLabel}</span>
               )}
+              {form.admitPanelFile && <span style={{ marginLeft: 6, fontSize: 11, fontWeight: 600, color: '#1d4ed8', whiteSpace: 'nowrap' }}>{PANEL_FILE_NOTE}</span>}
             </div>
 
             <div className="gopd-admit-grp">
               <label className="gopd-chk-lbl">
-                <input type="checkbox" checked={form.admitPatient} onChange={e => set('admitPatient', e.target.checked)} />
+                <input type="checkbox" checked={form.admitPatient} onChange={e => { const on = e.target.checked; setForm(f => ({ ...f, admitPatient: on, ...(!on && f.admitPanelFile ? leavePanelFile('patientCategory', 'normal') : {}) })); }} />
                 Admit Patient
               </label>
               {form.admitPatient && (
@@ -1135,7 +1139,7 @@ export default function GeneralOPD({ departmentName = 'General OPD', layout = 'd
           <div className="gopd-row gopd-row-radio">
             {[['normal','Normal'],['staff','Staff'],['panel','Panel'],['complementary','Complementary']].map(([v,l]) => (
               <label key={v} className="gopd-radio-lbl">
-                <input type="radio" name="patientCategory" value={v} checked={form.patientCategory === v} onChange={() => handleCategoryChange(v)} />
+                <input type="radio" name="patientCategory" value={v} checked={form.patientCategory === v} onChange={() => handleCategoryChange(v)} disabled={!!form.admitPanelFile && v !== 'panel'} />
                 {l}
               </label>
             ))}
