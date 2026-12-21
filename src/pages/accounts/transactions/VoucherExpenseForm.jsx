@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams, useLocation, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Plus, Trash2, ChevronRight, Printer, Pencil, Lock, Binoculars } from 'lucide-react';
+import { ArrowLeft, Plus, Trash2, ChevronRight, Printer, Lock, Binoculars } from 'lucide-react';
 import { useAccountsStore } from '../../../store/useAccountsStore';
 import { useAuthStore } from '../../../store/useAuthStore';
 import toast from 'react-hot-toast';
@@ -312,6 +312,7 @@ function printEntrySlips({ entries, voucherDate, printBy, targetWindow, panel = 
   win.print();
 }
 
+// eslint-disable-next-line no-unused-vars -- its line button is off (owner, 2026-12-21); kept to bring it back
 function printEntrySlip({ entry, voucherDate, printBy }) {
   printEntrySlips({ entries: [entry], voucherDate, printBy });
 }
@@ -851,8 +852,26 @@ function VoucherExpenseFormInner() {
     setIsIpdConsultantAcc(false);
   };
 
+  // Changing an Account Allocation level empties everything under it (server
+  // finding, 2026-12-21): the Payee row — its head chip, list, search text —
+  // and what a payee popup put on the line: slips, IPD fee items, GRNs,
+  // utility bills, maintenance jobs, salary, and the amount it locked. Before
+  // this a switch from OPD to IPD kept the old head's chip and list, the box
+  // still showed the old name, and the line still carried the old doctor's
+  // slips — which a save would have marked paid under the new head.
+  // An amount typed by hand (not locked) stays.
+  const resetPayeeRow = () => {
+    setLinkedPayees([]); setLinkedHeadName(''); setLinkedHeadType(''); setPayeeSearch(''); setPayeeListOpen(false);
+  };
+  const clearPayeeLinks = (e) => ({
+    payeeName: '', visitIds: [], grnIds: [], maintenanceIds: [], consultantFeeItemIds: [], utilityBillIds: [],
+    salaryEmpCode: '', salaryMonth: '', salaryYear: '', admissionAmounts: undefined, admissionBook: undefined,
+    ...(e.amountLocked ? { amount: '', amountLocked: false } : {}),
+  });
+
   const handleMainGlChange = async (v) => {
-    setEntry((e) => ({ ...e, mainGlId: v, subGlId: '', mainAccountId: '', subAccountId: '', accountCode: '', accountName: '', payeeName: '', admissionNo: '' }));
+    resetPayeeRow();
+    setEntry((e) => ({ ...e, ...clearPayeeLinks(e), mainGlId: v, subGlId: '', mainAccountId: '', subAccountId: '', accountCode: '', accountName: '', admissionNo: '' }));
     setSubGLs([]); setMainAccs([]); setSubAccs([]); setIsInventoryAcc(false); resetSurgeryState();
     if (!v) return;
     const r = await fetch(`${API}/sub-gl?entityType=${entityType}&mainGlId=${v}`);
@@ -861,7 +880,8 @@ function VoucherExpenseFormInner() {
   };
 
   const handleSubGlChange = async (v) => {
-    setEntry((e) => ({ ...e, subGlId: v, mainAccountId: '', subAccountId: '', accountCode: '', accountName: '', payeeName: '', admissionNo: '' }));
+    resetPayeeRow();
+    setEntry((e) => ({ ...e, ...clearPayeeLinks(e), subGlId: v, mainAccountId: '', subAccountId: '', accountCode: '', accountName: '', admissionNo: '' }));
     setMainAccs([]); setSubAccs([]); setIsInventoryAcc(false); resetSurgeryState();
     if (!v) return;
     const r = await fetch(`${API}/main-account?entityType=${entityType}&subGlId=${v}`);
@@ -873,9 +893,10 @@ function VoucherExpenseFormInner() {
     setSubAccs([]);
     setIsInventoryAcc(false);
     resetSurgeryState();
-    if (!v) { setEntry((e) => ({ ...e, mainAccountId: '', subAccountId: '', accountCode: '', accountName: '', payeeName: '', admissionNo: '' })); return; }
+    resetPayeeRow();
+    if (!v) { setEntry((e) => ({ ...e, ...clearPayeeLinks(e), mainAccountId: '', subAccountId: '', accountCode: '', accountName: '', admissionNo: '' })); return; }
     const acc = mainAccs.find((a) => String(a.id) === v);
-    setEntry((e) => ({ ...e, mainAccountId: v, subAccountId: '', accountCode: acc?.code || '', accountName: acc?.name || '', payeeName: '', admissionNo: '' }));
+    setEntry((e) => ({ ...e, ...clearPayeeLinks(e), mainAccountId: v, subAccountId: '', accountCode: acc?.code || '', accountName: acc?.name || '', admissionNo: '' }));
 
     // Check if this main account has an inventory head linked
     try {
@@ -1045,18 +1066,15 @@ function VoucherExpenseFormInner() {
       return;
     }
 
-    setLinkedPayees([]);
-    setLinkedHeadName('');
-    setLinkedHeadType('');
-    setPayeeSearch('');
+    resetPayeeRow();
 
     const sub = subAccs.find((s) => String(s.id) === v);
     setEntry((e) => ({
       ...e,
+      ...clearPayeeLinks(e),
       subAccountId: v,
       accountCode: sub?.code || e.accountCode,
       accountName: sub?.name || e.accountName,
-      payeeName: '',
     }));
     if (!v) return;
     const r = await fetch(`${API}/payee-entries/by-sub-account?subAccountId=${v}&entityType=${entityType}`);
@@ -1072,6 +1090,7 @@ function VoucherExpenseFormInner() {
   // back into the draft form (and repopulates its GL→SubGL→MainAccount cascade
   // so the selects show it correctly) and removes it from the list; the user
   // corrects it and hits Confirm to re-add, same as adding any other entry.
+  // eslint-disable-next-line no-unused-vars -- its line button is off (owner, 2026-12-21); kept to bring it back
   const handleEditEntry = async (idx) => {
     const e = entries[idx];
     if (isEditMode) editingLineIdRef.current = e?.id ?? null;
@@ -1668,6 +1687,7 @@ function VoucherExpenseFormInner() {
     }
   };
 
+  // eslint-disable-next-line no-unused-vars -- its line button is off (owner, 2026-12-21); kept to bring it back
   const handleRemoveLine = async (idx) => {
     const e = entries[idx];
     if (e?._entryId) {
@@ -2210,7 +2230,6 @@ function VoucherExpenseFormInner() {
                 <th>{mode === 'cash' ? 'Cash Serial' : isCheque ? 'Cheque #' : 'Ref #'}</th>
                 {isCheque && <th>Cheque Type</th>}
                 <th>Status</th>
-                <th></th>
               </tr>
             </thead>
             <tbody>
@@ -2223,29 +2242,15 @@ function VoucherExpenseFormInner() {
                   <td>{e.chequeNo || '—'}</td>
                   {isCheque && <td className="ve-form__td-cap">{e.chequeType}</td>}
                   <td><span className="ve-form__status-badge">{e._entryId ? 'Saved' : 'Confirm'}</span></td>
+                  {/* Edit / Print Slip / Remove buttons taken off every line, new and
+                      saved voucher alike (owner, 2026-12-21). To bring them back,
+                      restore this cell, the empty <th> after Status, Pencil in the
+                      lucide import, and the tfoot colSpan (+1):
                   <td style={{ display: 'flex', gap: '0.4rem' }}>
-                    <button
-                      className="ve-form__del-btn"
-                      title="Edit"
-                      onClick={() => handleEditEntry(i)}
-                    >
-                      <Pencil size={14} />
-                    </button>
-                    <button
-                      className="ve-form__del-btn"
-                      title="Print Slip"
-                      onClick={() => printEntrySlip({ entry: e, voucherDate: date, printBy: user?.name || 'Accountant' })}
-                    >
-                      <Printer size={14} />
-                    </button>
-                    <button
-                      className="ve-form__del-btn"
-                      title="Remove"
-                      onClick={() => handleRemoveLine(i)}
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </td>
+                    <button className="ve-form__del-btn" title="Edit" onClick={() => handleEditEntry(i)}><Pencil size={14} /></button>
+                    <button className="ve-form__del-btn" title="Print Slip" onClick={() => printEntrySlip({ entry: e, voucherDate: date, printBy: user?.name || 'Accountant' })}><Printer size={14} /></button>
+                    <button className="ve-form__del-btn" title="Remove" onClick={() => handleRemoveLine(i)}><Trash2 size={14} /></button>
+                  </td> */}
                 </tr>
               ))}
             </tbody>
@@ -2253,7 +2258,7 @@ function VoucherExpenseFormInner() {
               <tr>
                 <td colSpan={2} className="ve-form__total-label">TOTAL</td>
                 <td className="ve-form__total-amount">{total.toLocaleString()}</td>
-                <td colSpan={isCheque ? 5 : 4}></td>
+                <td colSpan={isCheque ? 4 : 3}></td>
               </tr>
             </tfoot>
           </table>
