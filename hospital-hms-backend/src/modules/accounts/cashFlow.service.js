@@ -53,7 +53,7 @@ async function getCashFlowStatement({ entityType, year, month } = {}) {
     }),
     prisma.accBankDeposit.findMany({
       where: { entityType: book, depositOf: { gte: new Date(`${first}T00:00:00Z`), lte: new Date(`${last}T23:59:59.999Z`) } },
-      select: { depositOf: true, depositDate: true, amount: true },
+      select: { depositOf: true, depositDate: true, amount: true, depositSlipNo: true },
     }),
   ]);
 
@@ -61,7 +61,7 @@ async function getCashFlowStatement({ entityType, year, month } = {}) {
     date: d,
     revenue: { cash: 0, jazzcash: 0, online: 0, cc: 0 },
     expense: {},
-    deposit: { amount: 0, dates: [] },
+    deposit: { amount: 0, dates: [], slips: [] },
   }]));
 
   // Revenue
@@ -105,6 +105,9 @@ async function getCashFlowStatement({ entityType, year, month } = {}) {
     row.deposit.amount += Number(d.amount) || 0;
     const when = dayOf(d.depositDate);
     if (!row.deposit.dates.includes(when)) row.deposit.dates.push(when);
+    // Its Deposit Slip # too, for Cash In Hand (owner, 2026-12-21).
+    const slip = String(d.depositSlipNo || '').trim();
+    if (slip && !row.deposit.slips.includes(slip)) row.deposit.slips.push(slip);
   }
 
   // Day totals and the month's totals
@@ -143,7 +146,7 @@ async function getCashFlowStatement({ entityType, year, month } = {}) {
     total.banked += r.deposit.amount;
     return {
       date: d, revenue: rev, expense: r.expense, paid,
-      deposit: { amount: toBank, banked: round2(r.deposit.amount), dates: r.deposit.dates.sort() },
+      deposit: { amount: toBank, banked: round2(r.deposit.amount), dates: r.deposit.dates.sort(), slips: r.deposit.slips },
     };
   });
   Object.keys(total.revenue).forEach((k) => { total.revenue[k] = round2(total.revenue[k]); });
@@ -185,7 +188,7 @@ async function getCashInHandStatement({ entityType, year, month } = {}) {
     total.deposited += deposited;
     return {
       date: d.date, revenueCash: d.revenue.cash, paidCash: d.paid.cash,
-      toBank, deposited, depositDates: d.deposit.dates, inHand, totalInHand: running,
+      toBank, deposited, depositDates: d.deposit.dates, depositSlips: d.deposit.slips || [], inHand, totalInHand: running,
     };
   });
   Object.keys(total).forEach((k) => { total[k] = round2(total[k]); });

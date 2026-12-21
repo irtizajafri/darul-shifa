@@ -91,13 +91,13 @@ export default function CashInHandStatement() {
 
   const handleExcel = () => {
     if (!data) return;
-    const head = ['Date', ...COLS.map(([, l]) => l), 'Bank Deposit Date', 'Cash In Hand', 'Total Cash In Hand'];
+    const head = ['Date', ...COLS.map(([, l]) => l), 'Bank Deposit Date', 'Deposit Slip #', 'Cash In Hand', 'Total Cash In Hand'];
     const aoa = [[title], [book], head];
     data.days.forEach((d) => aoa.push([
-      fmtDay(d.date), ...COLS.map(([k]) => d[k] || 0), d.depositDates.map(fmtDay).join(', '),
+      fmtDay(d.date), ...COLS.map(([k]) => d[k] || 0), d.depositDates.map(fmtDay).join(', '), (d.depositSlips || []).join(', '),
       d.inHand || 0, future(d.date) ? '' : d.totalInHand,
     ]));
-    aoa.push(['Month Total', ...COLS.map(([k]) => data.total[k] || 0), '', data.total.inHand || 0, '']);
+    aoa.push(['Month Total', ...COLS.map(([k]) => data.total[k] || 0), '', '', data.total.inHand || 0, '']);
     const ws = XLSX.utils.aoa_to_sheet(aoa);
     ws['!cols'] = [{ wch: 12 }, ...Array(head.length - 1).fill({ wch: 16 })];
     const wb = XLSX.utils.book_new();
@@ -149,6 +149,8 @@ export default function CashInHandStatement() {
                   <th className="cfs-h-date">Date</th>
                   {COLS.map(([k, l, h]) => <th key={k} className={h}>{l}</th>)}
                   <th className="cfs-h-dep">Bank Deposit Date</th>
+                  {/* The Bank Deposit's own slip number(s) for the day (owner, 2026-12-21). */}
+                  <th className="cfs-h-dep">Deposit Slip #</th>
                   <th className="cfs-h-hand">Cash In Hand</th>
                   <th className="cfs-h-hand">Total Cash In Hand</th>
                 </tr>
@@ -159,6 +161,7 @@ export default function CashInHandStatement() {
                     <td className="d">{fmtDay(d.date)}</td>
                     {COLS.map(([k, , , c]) => <td key={k} className={`n ${c}${neg(d[k])}`}>{num(d[k])}</td>)}
                     <td className="d cfs-dep">{d.depositDates.map(fmtDay).join(', ')}</td>
+                    <td className="d cfs-dep">{(d.depositSlips || []).join(', ')}</td>
                     <td className={`n cfs-hand cfs-strong${neg(d.inHand)}`}>{num(d.inHand)}</td>
                     <td className={`n cfs-hand${neg(d.totalInHand)}`}>{future(d.date) ? '' : numAlways(d.totalInHand)}</td>
                   </tr>
@@ -168,6 +171,7 @@ export default function CashInHandStatement() {
                 <tr className="cfs-total">
                   <td className="d">Month Total</td>
                   {COLS.map(([k]) => <td key={k} className={`n${neg(data.total[k])}`}>{numAlways(data.total[k])}</td>)}
+                  <td />
                   <td />
                   <td className={`n${neg(data.total.inHand)}`}>{numAlways(data.total.inHand)}</td>
                   <td />
