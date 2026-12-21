@@ -2587,6 +2587,7 @@ async function deleteVoucherExpense(id) {
   // only when no OTHER voucher (the other book) carries the same number.
   const sameNo = await prisma.accVoucherExpense.count({ where: { voucherNo: voucher.voucherNo } });
   if (sameNo === 1) await prisma.employeeSalaryPayment.deleteMany({ where: { voucherNo: voucher.voucherNo } });
+  if (sameNo === 1) await prisma.clinicAdmissionDiscountRefund.deleteMany({ where: { voucherNo: voucher.voucherNo } });
   // AccVoucherExpenseEntry (and its children) cascade-delete automatically
   await prisma.accVoucherExpense.delete({ where: { id: Number(id) } });
   return { deleted: true, id: Number(id) };

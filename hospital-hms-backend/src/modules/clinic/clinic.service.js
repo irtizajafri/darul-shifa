@@ -10306,6 +10306,20 @@ async function bulkCreatePatientVisits(rows, replaceDates, mergeDates) {
     const iso = String(d).slice(0, 10);
     return { visitDate: { gte: new Date(`${iso}T00:00:00.000Z`), lte: new Date(`${iso}T23:59:59.999Z`) } };
   });
+  // Serials already used in ClinicAdmissionPayment or ClinicOpdVisit must
+  // never be re-used in PatientVisit — skip them in every import mode.
+  const allFileSerials = [...new Set(data.map((r) => r.serialNo).filter(Boolean))];
+  const usedInOtherTables = new Set();
+  if (allFileSerials.length) {
+    const [capRows, opdRows] = await Promise.all([
+      prisma.clinicAdmissionPayment.findMany({ where: { serialNo: { in: allFileSerials.map(String) } }, select: { serialNo: true } }),
+      prisma.clinicOpdVisit.findMany({ where: { serialNo: { in: allFileSerials.map(String) } }, select: { serialNo: true } }),
+    ]);
+    capRows.forEach((r) => usedInOtherTables.add(Number(r.serialNo)));
+    opdRows.forEach((r) => usedInOtherTables.add(Number(r.serialNo)));
+  }
+  const skipConflicts = (rows) => rows.filter((r) => !r.serialNo || !usedInOtherTables.has(Number(r.serialNo)));
+
   let deletedCount = 0;
   let result;
   if (dates.length) {
@@ -10313,9 +10327,10 @@ async function bulkCreatePatientVisits(rows, replaceDates, mergeDates) {
     // business-day export runs past midnight (8 Sep 08:00 → 9 Sep 07:59), so
     // wiping whole dates would also delete the next day's other slips.
     const fileSerials = [...new Set(data.map((r) => r.serialNo).filter(Boolean))];
+    const safeData = skipConflicts(data);
     const [delRes, insRes] = await prisma.$transaction([
       prisma.patientVisit.deleteMany({ where: { OR: dayRanges(dates), serialNo: { in: fileSerials } } }),
-      prisma.patientVisit.createMany({ data }),
+      prisma.patientVisit.createMany({ data: safeData }),
     ]);
     deletedCount = delRes.count;
     result = insRes;
@@ -10326,10 +10341,10 @@ async function bulkCreatePatientVisits(rows, replaceDates, mergeDates) {
       select: { serialNo: true },
     });
     const existingSerials = new Set(existing.map(e => Number(e.serialNo)).filter(Boolean));
-    const newRows = data.filter(r => !r.serialNo || !existingSerials.has(Number(r.serialNo)));
+    const newRows = skipConflicts(data.filter(r => !r.serialNo || !existingSerials.has(Number(r.serialNo))));
     result = await prisma.patientVisit.createMany({ data: newRows });
   } else {
-    result = await prisma.patientVisit.createMany({ data });
+    result = await prisma.patientVisit.createMany({ data: skipConflicts(data) });
   }
 
   // Auto-create new doctors in ClinicDoctor from imported doctor names
