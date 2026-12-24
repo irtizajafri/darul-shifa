@@ -4,6 +4,7 @@ import { AlertTriangle, History } from 'lucide-react';
 import SearchableSelect from '../../../components/ui/SearchableSelect';
 import { confirmDialog } from '../../../components/ui/ConfirmDialog';
 import { api, fmtDate, fmtDateTime } from './fullSlipEditUtils';
+import { RECEIVING_MODES } from '../receivingModes';
 
 // Full Slip Edit for everything that isn't an OPD slip (owner, 2026-11-04):
 // Excel Patients List rows, admission receipts and Antenatal. These have no
@@ -27,7 +28,8 @@ const FIELDS = {
   'admission-payment': [
     SLIP,
     { key: 'amount', label: 'Amount', kind: 'amount' },
-    { key: 'paymentType', label: 'Payment Type', kind: 'select', options: ['cash', 'cc', 'jazzcash'], labels: { cash: 'Cash', cc: 'Credit Card', jazzcash: 'JazzCash' } },
+    // Same modes as Receiving against Admission takes (receivingModes.js).
+    { key: 'paymentType', label: 'Payment Type', kind: 'select', options: RECEIVING_MODES.map((m) => m.value), labels: Object.fromEntries(RECEIVING_MODES.map((m) => [m.value, m.label])) },
   ],
   antenatal: [
     SLIP,

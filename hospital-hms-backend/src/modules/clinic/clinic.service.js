@@ -2660,14 +2660,14 @@ async function getAdmissionForReceiving(admissionNo) {
 
 // Mode of payment for money received against an admission (Receiving
 // against Admission, Cash Pending) or a slip's balance (Receive Balance) —
-// owner, 2026-11-20: Cash, Credit Card and JazzCash only (no Online). Stored
-// lower-case as the OPD slips are; blank = cash.
-const RECEIVING_MODES = ['cash', 'cc', 'jazzcash'];
+// owner, 2026-11-20: Cash, Credit Card and JazzCash; Online added by the
+// owner on 2026-12-23. Stored lower-case as the OPD slips are; blank = cash.
+const RECEIVING_MODES = ['cash', 'cc', 'jazzcash', 'online'];
 function receivingMode(paymentType) {
   const t = String(paymentType ?? '').trim().toLowerCase();
   if (!t) return 'cash';
-  const m = t === 'credit card' || t === 'c card' ? 'cc' : t === 'jazz cash' ? 'jazzcash' : t;
-  if (!RECEIVING_MODES.includes(m)) throw Object.assign(new Error('Mode of payment must be Cash, Credit Card or JazzCash'), { status: 400 });
+  const m = t === 'credit card' || t === 'c card' ? 'cc' : t === 'jazz cash' ? 'jazzcash' : t === 'bank online' ? 'online' : t;
+  if (!RECEIVING_MODES.includes(m)) throw Object.assign(new Error('Mode of payment must be Cash, Credit Card, JazzCash or Online'), { status: 400 });
   return m;
 }
 
@@ -10594,8 +10594,8 @@ async function linkExcelDeposits(admission, rows, rowDateTime) {
         serialNo,
         admissionId: admission.id,
         amount,
-        // Same modes as Receiving against Admission (Cash / Credit Card / JazzCash).
-        paymentType: ['cc', 'c card', 'credit card'].includes((r.paymentType || '').toLowerCase()) ? 'cc' : /^jazz/i.test(r.paymentType || '') ? 'jazzcash' : 'cash',
+        // Same modes as Receiving against Admission (Cash / Credit Card / JazzCash / Online).
+        paymentType: ['cc', 'c card', 'credit card'].includes((r.paymentType || '').toLowerCase()) ? 'cc' : /^jazz/i.test(r.paymentType || '') ? 'jazzcash' : /online/i.test(r.paymentType || '') ? 'online' : 'cash',
         receivedAt:  rowDateTime(r),
       },
     });
@@ -11340,8 +11340,8 @@ async function getPatientVisits({ fromDate, toDate, fromTime, toTime, paymentTyp
     admPayWhere.receivedAt = bufferedTimestampWindow(fromDate, toDate, fromT, toT);
   }
   if (typeVariants) {
-    // Receipts are stored lower-case — cash / cc / jazzcash (owner,
-    // 2026-11-20: Receiving against Admission takes these three) — and the
+    // Receipts are stored lower-case — cash / cc / jazzcash / online (the
+    // modes Receiving against Admission takes) — and the
     // variants always carry the lower-case form, so they match directly.
     admPayWhere.paymentType = { in: typeVariants };
   }
@@ -14231,7 +14231,7 @@ async function getHandoverSummary(userId) {
         UNION ALL
         SELECT LOWER("patientCategory"), COALESCE("advancePayment", 0)::numeric
           FROM "ClinicAdmission"
-         WHERE "createdByUserId" = $3 AND LOWER(COALESCE("patientCategory", '')) IN ('cc', 'jazzcash')
+         WHERE "createdByUserId" = $3 AND LOWER(COALESCE("patientCategory", '')) IN ('cc', 'jazzcash', 'online')
            AND LOWER(COALESCE(status, '')) NOT IN ('cancelled', 'canceled')
            AND COALESCE("advancePayment", 0) > 0
            AND "createdAt" BETWEEN $1::timestamp AND $2::timestamp

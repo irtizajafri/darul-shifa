@@ -16,6 +16,7 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { isSuperAdminUser } from '../../components/clinic/BackDateField';
 import { canAdmin } from '../../utils/permissions';
 import { fullPatientName, moveTitleOutOfName } from '../../utils/patientName';
+import { ADMISSION_CATEGORIES as CATEGORIES } from './admissionCategories';
 
 function fullName(emp) {
   return [emp.firstName, emp.middleName, emp.lastName].filter(Boolean).join(' ');
@@ -326,13 +327,8 @@ const TITLES = ['Mr', 'Ms', 'Mrs', 'Master', 'Baby'];
 // Picking the title sets Sex (owner, 2026-10-21): Mr / Master → Male, every
 // other title → Female; Sex can still be changed by hand afterwards.
 const genderForTitle = (t) => (t === 'Mr' || t === 'Master' ? 'male' : 'female');
-const CATEGORIES = [
-  { value: 'staff',         label: 'Staff' },
-  { value: 'panel',         label: 'Panel' },
-  { value: 'complementary', label: 'Compl.' },
-  { value: 'private',       label: 'Private' },
-  { value: 'cc',            label: 'CC' },
-];
+// Patient Category list: admissionCategories.js (same as the Admission form,
+// JazzCash included).
 
 const EMPTY = {
   serialNo: '',

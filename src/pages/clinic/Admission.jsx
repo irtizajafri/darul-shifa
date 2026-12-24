@@ -23,6 +23,7 @@ import { canAdmin } from '../../utils/permissions';
 import AutoNumberField from '../../components/clinic/AutoNumberField';
 import { API_BASE_URL } from '../../config';
 import { fullPatientName, moveTitleOutOfName } from '../../utils/patientName';
+import { ADMISSION_CATEGORIES as CATEGORIES } from './admissionCategories';
 
 function fullName(emp) {
   return [emp.firstName, emp.middleName, emp.lastName].filter(Boolean).join(' ');
@@ -314,14 +315,7 @@ const TITLES = ['Mr', 'Ms', 'Mrs', 'Master', 'Baby'];
 const genderForTitle = (t) => (t === 'Mr' || t === 'Master' ? 'male' : 'female');
 const RELATION_TYPES = ['W/o', 'S/o', 'D/o', 'M/o', 'F/o', 'Self'];
 
-const CATEGORIES = [
-  { value: 'staff',         label: 'Staff' },
-  { value: 'panel',         label: 'Panel' },
-  { value: 'complementary', label: 'Compl.' },
-  { value: 'private',       label: 'Private' },
-  { value: 'cc',            label: 'CC' },
-  { value: 'jazzcash',      label: 'JazzCash' },
-];
+// Patient Category list: admissionCategories.js (shared with Admission Adjustment).
 // No advance at admission (owner, 2026-12-09): Panel — the company pays later;
 // Staff and Compl. — they pay nothing. Advance stays 0 and its box is locked,
 // so nobody types a fake Rs. 1 just to get past the minimum. Handover counts

@@ -262,7 +262,7 @@ export default function ReceivingAgainstAdmission() {
                 />
               </div>
 
-              {/* Mode of payment (owner, 2026-11-20): Cash, Credit Card, JazzCash. */}
+              {/* Mode of payment: Cash, Credit Card, JazzCash, Online (receivingModes.js). */}
               <div className="raa-form-row">
                 <label className="raa-label">Mode of Payment</label>
                 <div className="raa-modes" role="radiogroup" aria-label="Mode of payment">

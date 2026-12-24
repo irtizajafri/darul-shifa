@@ -59,7 +59,7 @@ export function AdmissionPrintTemplate({ form, doctors, roomCategories, availabl
     + roomHistory.length * 1.5 + Math.max(0, 2 - roomHistory.length);
   const compact = historyLines <= 9 ? '' : historyLines <= 13 ? ' adm-compact-1' : historyLines <= 19 ? ' adm-compact-2' : ' adm-compact-3';
 
-  const statusLabel = { private: 'Private', staff: 'Staff', panel: 'Panel', cc: 'CC', complementary: 'Complementary', jazzcash: 'JazzCash' }[form.patientCategory] || 'Private';
+  const statusLabel = { private: 'Private', staff: 'Staff', panel: 'Panel', cc: 'CC', complementary: 'Complementary', jazzcash: 'JazzCash', online: 'Online' }[form.patientCategory] || 'Private';
 
   const ageStr = `${form.ageYears || 0} Year(s) ${form.ageMonths || 0} Month(s) ${form.ageDays || 0} Day(s)`;
 

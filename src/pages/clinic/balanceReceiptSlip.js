@@ -37,7 +37,7 @@ export function buildBalanceReceiptHtml({ payment, visit, printedBy, isDuplicate
     totalAmount: amount,
     discount: 0,
     receive: amount,
-    // cash / cc / jazzcash, as taken (receivingMode on the server).
+    // cash / cc / jazzcash / online, as taken (receivingMode on the server).
     paymentType: payment?.paymentType || 'cash',
   };
 

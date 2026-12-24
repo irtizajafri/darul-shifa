@@ -51,10 +51,10 @@ export function buildAdmissionDepositSlipHtml({ created, form, consultant, print
     totalAmount: advance,
     discount: 0,
     receive: advance,
-    // The advance is paid the patient category's way (CC / JazzCash), else
-    // cash. Panel pays no advance (0) — its slip says CREDIT INVOICE like a
-    // panel OPD slip.
-    paymentType: ['cc', 'jazzcash', 'panel'].includes(form.patientCategory) ? form.patientCategory : 'cash',
+    // The advance is paid the patient category's way (CC / JazzCash / Online),
+    // else cash. Panel pays no advance (0) — its slip says CREDIT INVOICE like
+    // a panel OPD slip.
+    paymentType: ['cc', 'jazzcash', 'online', 'panel'].includes(form.patientCategory) ? form.patientCategory : 'cash',
   };
 
   return buildReceiptHtml({ visit, tokenNo: 0, isDuplicate: !!isDuplicate, barcodeDataUrl, printedBy })
