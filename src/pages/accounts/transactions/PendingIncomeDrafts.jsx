@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { API_BASE_URL } from '../../../config';
 import { confirmDialog } from '../../../components/ui/ConfirmDialog';
 import { useAuthStore } from '../../../store/useAuthStore';
+import { canAdmin } from '../../../utils/permissions';
 
 // Pending Income vouchers (owner, 2026-11-13): the 8:00 AM Day Close makes
 // the day's Clinic income voucher but no longer posts it. It waits here to be
@@ -38,6 +39,9 @@ const toRows = (v) => v.entries.map((e) => ({
 
 export default function PendingIncomeDrafts({ entityType }) {
   const { user } = useAuthStore();
+  // Edit: the Super Admin, or an Admin given "Income Voucher — Edit"
+  // (owner, 2026-12-23). Post Now stays open to everyone here.
+  const mayEdit = canAdmin(user, 'income-voucher-edit');
   const userName = user?.name || user?.username || user?.email || '';
   const [vouchers, setVouchers] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -170,9 +174,11 @@ export default function PendingIncomeDrafts({ entityType }) {
                     <span className="drafts__group-total">PKR {fmtAmt(isEditing ? editTotal : v.totalAmount)}</span>
                     {!isEditing && (
                       <>
-                        <button type="button" className="drafts__move" onClick={() => startEdit(v)} disabled={!!editing || busy === v.id}>
-                          <Pencil size={12} /> Edit
-                        </button>
+                        {mayEdit && (
+                          <button type="button" className="drafts__move" onClick={() => startEdit(v)} disabled={!!editing || busy === v.id}>
+                            <Pencil size={12} /> Edit
+                          </button>
+                        )}
                         <button type="button" className="drafts__flash-btn" onClick={() => post(v)} disabled={!!editing || busy === v.id}>
                           <Zap size={14} /> {busy === v.id ? 'Posting…' : 'Post Now'}
                         </button>

@@ -1,5 +1,11 @@
 const express = require('express');
 const ctrl = require('./accounts.controller');
+const { requireAdminPower } = require('../../middleware/adminPower');
+
+// Super Admin options an Admin can be given (owner, 2026-12-23; keys in the
+// website's src/utils/permissions.js ADMIN_POWERS).
+const lineActions = requireAdminPower('voucher-line-actions', 'Voucher Expense — line Edit / Print Slip / Remove');
+const incomeEdit = requireAdminPower('income-voucher-edit', 'Income Voucher — Edit');
 const router = express.Router();
 
 router.get('/allocation-usage', ctrl.getAllocationUsage);
@@ -75,7 +81,7 @@ router.get('/voucher-expense', ctrl.getVoucherExpenses);
 router.get('/voucher-expense/numbers', ctrl.listVoucherExpenseNumbers);
 router.post('/voucher-expense', ctrl.createVoucherExpense);
 router.post('/voucher-expense/:id/entries', ctrl.appendVoucherExpenseEntry);
-router.delete('/voucher-expense/:id/entries/:entryId', ctrl.removeVoucherExpenseEntry);
+router.delete('/voucher-expense/:id/entries/:entryId', lineActions, ctrl.removeVoucherExpenseEntry);
 router.put('/voucher-expense/:id', ctrl.updateVoucherExpense);
 router.delete('/voucher-expense/:id', ctrl.deleteVoucherExpense);
 
@@ -97,11 +103,11 @@ router.get('/supplier-payment-history', ctrl.getSupplierPaymentHistory);
 
 router.get('/voucher-income', ctrl.getVoucherIncomes);
 router.post('/voucher-income', ctrl.createVoucherIncome);
-router.put('/voucher-income/:id', ctrl.updateVoucherIncome);
+router.put('/voucher-income/:id', incomeEdit, ctrl.updateVoucherIncome);
 
 // Pending Income Drafts (Day Close's voucher, posted by hand)
 router.get('/income-drafts', ctrl.getIncomeDrafts);
-router.put('/income-drafts/:id', ctrl.updateIncomeDraft);
+router.put('/income-drafts/:id', incomeEdit, ctrl.updateIncomeDraft);
 router.post('/income-drafts/:id/post', ctrl.postIncomeDraft);
 router.post('/income-drafts/:id/refresh', ctrl.refreshIncomeDraft);
 

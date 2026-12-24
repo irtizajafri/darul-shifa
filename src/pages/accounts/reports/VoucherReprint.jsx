@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ChevronRight, Printer, Pencil } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '../../../store/useAuthStore';
+import { canAdmin } from '../../../utils/permissions';
 import './VoucherReprint.scss';
 import { openPrintWindow } from '../../../utils/printRelay';
 import ReportToolbar from '../../../components/reports/ReportToolbar';
@@ -404,10 +405,13 @@ export default function VoucherReprint() {
               </div>
               {vouchers.map((v, idx) => {
                 const canEdit = isExpense || v.source !== 'auto';
+                // Income Edit: the Super Admin, or an Admin given "Income
+                // Voucher — Edit" (owner, 2026-12-23); others see no button.
+                const mayEdit = isExpense || canAdmin(user, 'income-voucher-edit');
                 return (
                   <div key={v.id} className="vr-card-block">
                     <div className="vr-card-actions">
-                      {canEdit ? (
+                      {!mayEdit ? null : canEdit ? (
                         <button className="vr-action-btn" onClick={() => handleEdit(v)} title="Edit this voucher">
                           <Pencil size={13} /> Edit
                         </button>

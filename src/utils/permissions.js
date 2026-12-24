@@ -536,6 +536,8 @@ export const ADMIN_POWERS = [
   { key: 'salary-lock',          label: 'Salary Lock — Accounts List Attachments' },
   { key: 'voucher-quick-add',    label: 'Voucher Expense — add Main GL / Sub GL / Account right there' },
   { key: 'voucher-delete',       label: 'Voucher Expense — Delete' },
+  { key: 'voucher-line-actions', label: 'Voucher Expense — line Edit / Print Slip / Remove', hint: 'The three buttons on each confirmed line of a voucher.' },
+  { key: 'income-voucher-edit',  label: 'Income Voucher — Edit',                hint: 'Edit on Pending Income Vouchers and on Voucher Reprint (income).' },
   { key: 'bank-recon-reopen',    label: 'Bank Reconciliation — Reopen' },
 ];
 
