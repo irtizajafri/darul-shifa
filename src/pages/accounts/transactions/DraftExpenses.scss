@@ -60,18 +60,6 @@
     color: #64748b;
     margin: 0;
   }
-  &__countdown {
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-    background: #fff7ed;
-    border: 1px solid #fed7aa;
-    color: #c2410c;
-    padding: 0.3rem 0.75rem;
-    border-radius: 20px;
-    font-size: 0.78rem;
-    font-weight: 600;
-  }
   &__flash-btn {
     display: inline-flex;
     align-items: center;
@@ -202,6 +190,18 @@
     padding: 0.15rem 0.5rem;
     border-radius: 4px;
   }
+  // A bank draft group — posts as that bank's Bank voucher (migration 111).
+  &__group-bank {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    background: #e0f2fe;
+    color: #075985;
+    padding: 0.15rem 0.5rem;
+    border-radius: 4px;
+  }
   &__group-meta {
     display: flex;
     align-items: center;
@@ -319,6 +319,79 @@
     gap: 6px;
   }
 
+  // Ticked drafts (Bank / Back to Cash for several at once).
+  &__th-tick, &__td-tick {
+    width: 32px;
+    text-align: center;
+    input { width: 15px; height: 15px; cursor: pointer; accent-color: #0369a1; }
+    input:disabled { cursor: not-allowed; opacity: 0.4; }
+  }
+  &__table tbody tr.is-ticked td { background: #f0f9ff; }
+  &__select-bar {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    margin-bottom: 0.9rem;
+    padding: 0.6rem 0.9rem;
+    background: #fff;
+    border: 1px solid #bae6fd;
+    border-radius: 8px;
+    box-shadow: 0 2px 8px rgba(3, 105, 161, 0.12);
+    font-size: 0.85rem;
+    color: #0f172a;
+    > span { margin-right: auto; font-variant-numeric: tabular-nums; }
+  }
+  &__select-clear {
+    height: 26px;
+    padding: 0 8px;
+    background: #fff;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    color: #475569;
+    font-size: 0.72rem;
+    font-weight: 700;
+    cursor: pointer;
+    &:hover { background: #f8fafc; }
+  }
+
+  &__td-paid {
+    white-space: nowrap;
+    font-size: 0.78rem;
+    color: #64748b;
+    &.is-bank { color: #075985; font-weight: 700; }
+  }
+
+  // Pending Draft "Bank" / "Back to Cash" (migration 111).
+  &__bank {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 26px;
+    padding: 0 8px;
+    background: #f0f9ff;
+    border: 1px solid #bae6fd;
+    border-radius: 6px;
+    color: #075985;
+    font-size: 0.72rem;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background 0.15s;
+    &:hover:not(:disabled) { background: #e0f2fe; }
+    &:disabled { opacity: 0.4; cursor: not-allowed; }
+    &:focus-visible { outline: 2px solid #0284c7; outline-offset: 1px; }
+    &--cash {
+      background: #f0fdf4;
+      border-color: #bbf7d0;
+      color: #15803d;
+      &:hover:not(:disabled) { background: #dcfce7; }
+    }
+  }
+
   &__move {
     display: inline-flex;
     align-items: center;
@@ -397,3 +470,130 @@
   span { flex: 1 1 280px; }
   &--warn { color: #92400e; background: #fffbeb; border-color: #fcd34d; }
 }
+
+// ── Pending Draft "Bank" popup (migration 111) ─────────────────────────────────
+.drafts-bank__overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(15, 23, 42, 0.45);
+}
+.drafts-bank__modal {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 420px;
+  padding: 1.25rem;
+  background: #fff;
+  border-radius: 10px;
+  box-shadow: 0 20px 40px rgba(15, 23, 42, 0.25);
+  h3 {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0;
+    font-size: 1rem;
+    color: #0f172a;
+  }
+}
+.drafts-bank__who {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #334155;
+}
+.drafts-bank__field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.8rem;
+  > span { font-weight: 700; color: #475569; }
+  select, input {
+    height: 34px;
+    padding: 0 0.6rem;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    font-size: 0.85rem;
+    &:focus { outline: 2px solid #0284c7; outline-offset: 0; border-color: #0284c7; }
+  }
+  small { color: #b45309; }
+}
+// Cheque Date + Cheque Type side by side.
+.drafts-bank__row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 0.75rem;
+}
+.drafts-bank__modes {
+  display: flex;
+  gap: 0.5rem;
+  label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.3rem 0.8rem;
+    border: 1px solid #cbd5e1;
+    border-radius: 999px;
+    cursor: pointer;
+    font-size: 0.82rem;
+    &.is-on { border-color: #0284c7; background: #f0f9ff; color: #075985; font-weight: 700; }
+  }
+}
+.drafts-bank__modal--wide { max-width: 600px; }
+.drafts-bank__list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  max-height: 260px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.drafts-bank__line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 130px auto;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  input { width: 100%; }
+}
+.drafts-bank__line-who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #334155; }
+.drafts-bank__line-amt { font-variant-numeric: tabular-nums; color: #0f172a; font-weight: 600; }
+.drafts-bank__fill {
+  height: 30px;
+  padding: 0 0.5rem;
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+  border-radius: 6px;
+  color: #075985;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  &:disabled { opacity: 0.4; cursor: not-allowed; }
+}
+.drafts-bank__warn { color: #b45309; font-size: 0.75rem; }
+.drafts-bank__note {
+  margin: 0;
+  font-size: 0.75rem;
+  color: #64748b;
+}
+.drafts-bank__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  button {
+    height: 34px;
+    padding: 0 1rem;
+    border-radius: 6px;
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+    &:disabled { opacity: 0.5; cursor: not-allowed; }
+  }
+}
+.drafts-bank__cancel { background: #fff; border: 1px solid #cbd5e1; color: #334155; }
+.drafts-bank__save { background: #0369a1; border: 1px solid #0369a1; color: #fff; }

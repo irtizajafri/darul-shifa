@@ -2497,6 +2497,8 @@ model AccBankAccount {
   openingBalance Decimal          @default(0) @db.Decimal(15, 2)
   openingDate    DateTime?        @db.Date
   isActive       Boolean          @default(true)
+  // The book's default bank (migration 111): picked first in Pending Drafts' "Bank".
+  isDefault      Boolean          @default(false)
   createdAt     DateTime          @default(now())
   chequeSerials AccChequeSerial[]
   deposits      AccBankDeposit[]
@@ -2688,6 +2690,9 @@ model AccVoucherExpenseDraft {
   payeeName      String?
   amount         Decimal           @db.Decimal(12, 2)
   chequeNo       String?
+  // A cash draft's Cash Serial, kept while it is put on a bank (Pending
+  // Drafts "Bank", migration 111) so "Back to Cash" gives it back.
+  cashChequeNo   String?
   chequeDate     DateTime?
   chequeType     String?
   particulars    String?

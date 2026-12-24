@@ -188,6 +188,13 @@ export const useAccountsStore = create((set) => ({
     set((s) => ({ bankAccounts: s.bankAccounts.map((r) => (r.id === id ? data : r)) }));
     return data;
   },
+  // "Set as Default" (migration 111): one default bank per book — turning one
+  // on turns the book's other one off, so the whole list is read again.
+  setDefaultBankAccount: async (id, on, entityType) => {
+    await req(`/bank-accounts/${id}/default`, { method: 'PUT', body: JSON.stringify({ on }) });
+    const data = await req(`/bank-accounts?entityType=${entityType}`);
+    set({ bankAccounts: Array.isArray(data) ? data : [] });
+  },
   deleteBankAccount: async (id) => {
     await req(`/bank-accounts/${id}`, { method: 'DELETE' });
     set((s) => ({ bankAccounts: s.bankAccounts.filter((r) => r.id !== id) }));

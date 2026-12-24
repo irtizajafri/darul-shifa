@@ -15,7 +15,7 @@ import { useTabBack } from '../../../utils/tabHistory';
 // patient, voucher # and user.
 
 const KIND = { slip: 'Slip', admission: 'Admission' };
-const VOUCHER = { posted: 'Voucher bana', pending: 'Pending (Day Close)', none: 'No voucher' };
+const VOUCHER = { posted: 'Voucher made', pending: 'Pending Draft', none: 'No voucher' };
 
 export default function RefundStatement() {
   const { entityType } = useParams();
@@ -177,7 +177,7 @@ export default function RefundStatement() {
               </div>
             </div>
             <p className="brc__note rfs-note">
-              Since 20 Oct 2026 every refund becomes a Pending Draft and a voucher at Day Close — earlier refunds come from the amount written on the slip / admission (several refunds on one slip are added into one row). Cancel Slip (no money back) is not included.
+              Since 20 Oct 2026 every refund becomes a Pending Draft, and a voucher when Accounts posts it — earlier refunds come from the amount written on the slip / admission (several refunds on one slip are added into one row). Cancel Slip (no money back) is not included.
             </p>
           </div>
         </>

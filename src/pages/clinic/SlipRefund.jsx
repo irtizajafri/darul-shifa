@@ -133,7 +133,7 @@ export default function SlipRefund() {
       if (json.data?.voucherWarning) {
         toast(json.data.voucherWarning, { icon: '⚠️', duration: 7000 });
       } else if (json.data?.voucherDrafted) {
-        toast.success('Refund processed — sent to Pending Draft; the voucher will be made at Day Close');
+        toast.success('Refund processed — sent to Pending Draft; the voucher is made when Accounts posts it');
       } else {
         toast.success('Refund processed');
       }

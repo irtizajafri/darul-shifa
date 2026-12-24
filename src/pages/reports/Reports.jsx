@@ -2005,7 +2005,7 @@ export default function Reports() {
       unpaid:     r.unpaidSalary,
       slipSaved:  !!r.payslipSaved,
       gross:      r.monthlySalary,
-      voucher:    r.state === 'draft' ? 'Draft (8 AM)' : (r.voucherNo || ''),
+      voucher:    r.state === 'draft' ? 'Draft (not posted)' : (r.voucherNo || ''),
     })), [salaryStatus, salaryFilter, month, year]);
 
   const missingSalaryTotals = useMemo(() => ({

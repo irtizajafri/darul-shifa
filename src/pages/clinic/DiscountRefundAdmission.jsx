@@ -291,7 +291,7 @@ export default function DiscountRefundAdmission() {
       if (json.data?.voucherWarning) {
         toast(json.data.voucherWarning, { icon: '⚠️', duration: 7000 });
       } else if (json.data?.voucherDrafted) {
-        toast.success('Refund saved — sent to Pending Draft; the voucher will be made at Day Close');
+        toast.success('Refund saved — sent to Pending Draft; the voucher is made when Accounts posts it');
       }
       // Show success / warning for Discount voucher
       if (json.data?.discountVoucherWarning) {

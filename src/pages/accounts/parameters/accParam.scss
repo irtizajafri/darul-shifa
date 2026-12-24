@@ -118,6 +118,22 @@
       }
       .btn-edit { background: $primary-light; color: $primary; }
       .btn-del  { background: rgba(239,68,68,0.1); color: $danger; }
+      // Bank Accounts "Set as Default" (migration 111).
+      .btn-default {
+        padding: 0.3rem 0.65rem;
+        font-size: 0.75rem;
+        font-weight: 600;
+        border: 1px solid #cbd5e1;
+        border-radius: 6px;
+        background: #fff;
+        color: #475569;
+        cursor: pointer;
+        white-space: nowrap;
+        &.is-on { background: #dcfce7; border-color: #86efac; color: #15803d; }
+        &:hover:not(:disabled) { opacity: 0.85; }
+        &:disabled { opacity: 0.45; cursor: not-allowed; }
+        &:focus-visible { outline: 2px solid $primary; outline-offset: 1px; }
+      }
     }
   }
 

@@ -25,19 +25,11 @@ async function runDayClose() {
     console.error(`❌ Day close [income] failed for ${date}:`, err);
   }
 
-  // ── Expense: Flash pending drafts → grouped vouchers by Main GL ───────────
-  try {
-    const vouchers = await accountsSvc.flashDraftsToVouchers(date, 'non-corporate');
-    if (vouchers.length) {
-      vouchers.forEach((v) =>
-        console.log(`✅ Day close: Expense Draft Voucher ${v.voucherNo} (${v.mainGlName}) — ${v.entriesCount} entries, ₹${v.totalAmount}`)
-      );
-    } else {
-      console.log(`ℹ️  Day close [expense drafts]: no pending drafts for ${date}`);
-    }
-  } catch (err) {
-    console.error(`❌ Day close [expense drafts] failed for ${date}:`, err);
-  }
+  // ── Expense drafts: NOT posted here (owner, 2026-12-23) ────────────────────
+  // They wait in Accounts → Pending Drafts until "Post Now" is pressed
+  // (flashDraftsToVouchers, same grouping as before), so a draft can still be
+  // put on a bank (Cheque / Online) before it becomes a voucher.
+  console.log(`ℹ️  Day close [expense drafts]: not posted automatically — Accounts → Pending Drafts → Post Now`);
 }
 
 function msUntilNext8AM() {

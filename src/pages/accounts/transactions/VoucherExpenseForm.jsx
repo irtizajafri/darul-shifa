@@ -367,7 +367,7 @@ function VoucherExpenseFormInner() {
   const skipGrnQueue = searchParams.get('skipGrnQueue') === '1';
   // Opened from Clinic → General Payment (source=clinic; older links only
   // had skipGrnQueue=1). Clinic cashiers work with drafts: Confirm only adds
-  // the line to the table, "Save as Draft & Print" saves them (posted 8 AM),
+  // the line to the table, "Save as Draft & Print" saves them (posted by Accounts' Post Now),
   // and the voucher date is always today. Accounts users get the
   // Confirm-creates-voucher + Print flow instead.
   const isClinic = searchParams.get('source') === 'clinic' || skipGrnQueue;
@@ -1478,7 +1478,7 @@ function VoucherExpenseFormInner() {
       }
       toast.success(panel
         ? `${snapshot.length} entr${snapshot.length > 1 ? 'ies' : 'y'} saved to the Panel draft — posts with "Post Now" in Corporate Pending Drafts`
-        : `${snapshot.length} entr${snapshot.length > 1 ? 'ies' : 'y'} saved to the draft — posts at 8:00 AM`);
+        : `${snapshot.length} entr${snapshot.length > 1 ? 'ies' : 'y'} saved to the draft — Accounts posts it from Pending Drafts`);
       setEntries([]);
       setEntry(emptyEntry());
       setSubGLs([]); setMainAccs([]); setSubAccs([]);
@@ -1797,9 +1797,9 @@ function VoucherExpenseFormInner() {
               {/* Clinic General Payment makes drafts — no voucher search there */}
               <VoucherSearch entityType={entityType} onSelect={openFoundVoucher} disabled={isClinic}>
                 <input
-                  value={isClinic && !isEditMode ? 'Draft — made at 8 AM' : (openVoucher?.voucherNo || savedVoucherNo || voucherNo || '…')}
+                  value={isClinic && !isEditMode ? 'Draft — given at Post Now' : (openVoucher?.voucherNo || savedVoucherNo || voucherNo || '…')}
                   readOnly
-                  title={isClinic && !isEditMode ? 'General Payment makes a draft; the voucher number is given when it posts at 8 AM' : undefined}
+                  title={isClinic && !isEditMode ? 'General Payment makes a draft; the voucher number is given when Accounts posts it (Pending Drafts → Post Now)' : undefined}
                   className={`ve-form__readonly${(savedVoucherNo || openVoucher) ? ' ve-form__readonly--saved' : ''}`}
                 />
               </VoucherSearch>
@@ -2183,7 +2183,7 @@ function VoucherExpenseFormInner() {
             <button className="ve-form__add-btn" data-enter-submit onClick={handleAddEntry} disabled={confirming}>
               <Plus size={15} /> {confirming ? 'Saving…' : 'Confirm'}
             </button>
-            {/* Drafts (posted at 8 AM) are the Clinic General Payment flow
+            {/* Drafts (posted by Post Now) are the Clinic General Payment flow
                 only — Accounts users Confirm straight into a voucher. */}
             {!isEditMode && isClinic && (
               <button

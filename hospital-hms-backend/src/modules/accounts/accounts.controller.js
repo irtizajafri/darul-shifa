@@ -72,6 +72,8 @@ async function getBankAccounts(req, res, next) { try { success(res, await svc.ge
 async function createBankAccount(req, res, next) { try { success(res, await svc.createBankAccount(req.body), 'created'); } catch (e) { next(e); } }
 async function updateBankAccount(req, res, next) { try { success(res, await svc.updateBankAccount(req.params.id, req.body), 'updated'); } catch (e) { if (e.status) return fail(res, e.status, e.message); next(e); } }
 async function deleteBankAccount(req, res, next) { try { await svc.deleteBankAccount(req.params.id); success(res, null, 'deleted'); } catch (e) { next(e); } }
+// Bank Accounts "Set as Default" — body { on: true | false } (migration 111).
+async function setDefaultBankAccount(req, res, next) { try { const on = req.body?.on !== false; success(res, await svc.setDefaultBankAccount(req.params.id, on), on ? 'Default bank set' : 'Default removed'); } catch (e) { if (e.status) return fail(res, e.status, e.message); next(e); } }
 
 async function getChequeSerials(req, res, next) { try { success(res, await svc.getChequeSerials(et(req), req.query.bankAccountId)); } catch (e) { next(e); } }
 async function createChequeSerial(req, res, next) { try { success(res, await svc.createChequeSerial(req.body), 'created'); } catch (e) { next(e); } }
@@ -222,10 +224,26 @@ async function getDraftExpenses(req, res, next) { try { success(res, await svc.g
 async function deleteDraftExpense(req, res, next) { try { await svc.deleteDraftExpense(req.params.id); success(res, null, 'Draft deleted'); } catch (e) { next(e); } }
 // Pending Draft "Panel" / "Cash" button — body { entityType } is the book to move it TO.
 async function moveDraftExpense(req, res, next) { try { success(res, await svc.moveDraftExpense(req.params.id, req.body?.entityType), 'Draft moved'); } catch (e) { if (e.status) return fail(res, e.status, e.message); next(e); } }
+// Pending Drafts "Bank" / "Back to Cash" (migration 111).
+async function setDraftBank(req, res, next) {
+  try { success(res, await svc.setDraftBank(req.params.id, req.body || {}), 'Draft put on the bank'); }
+  catch (e) { if (e.code === 'CHEQUE_USED') return res.status(409).json({ ok: false, code: e.code, message: e.message }); if (e.status) return fail(res, e.status, e.message); next(e); }
+}
+async function setDraftCash(req, res, next) { try { success(res, await svc.setDraftCash(req.params.id), 'Draft is Cash again'); } catch (e) { if (e.status) return fail(res, e.status, e.message); next(e); } }
+// Ticked drafts: body { mode, bankId, lines: [{ id, chequeNo }], confirmDuplicate } / { ids }.
+async function setDraftsBank(req, res, next) {
+  try { const list = await svc.setDraftsBank({ ...(req.body || {}), entityType: et(req) }); success(res, list, `${list.length} draft(s) put on the bank`); }
+  catch (e) { if (e.code === 'CHEQUE_USED') return res.status(409).json({ ok: false, code: e.code, message: e.message }); if (e.status) return fail(res, e.status, e.message); next(e); }
+}
+async function setDraftsCash(req, res, next) { try { const list = await svc.setDraftsCash({ ids: req.body?.ids, entityType: et(req) }); success(res, list, 'Drafts are Cash again'); } catch (e) { if (e.status) return fail(res, e.status, e.message); next(e); } }
+// Post Now — the only way expense drafts post (the 8 AM Day Close no longer
+// posts them, owner 2026-12-23).
 async function flashDraftsNow(req, res, next) {
   try {
     const { date } = req.query; // optional — default today's business date
-    const d = date || (() => { const n = new Date(); if (n.getHours() < 8) n.setDate(n.getDate() - 1); return n.toISOString().slice(0, 10); })();
+    // Local business day (8 AM to 7:59 AM). It was cut from the UTC time, so
+    // between midnight and 5 AM it gave the day before yesterday.
+    const d = date || svc.getBusinessDate();
     const vouchers = await svc.flashDraftsToVouchers(d, et(req));
     success(res, { date: d, vouchersCreated: vouchers.length, vouchers }, vouchers.length ? `${vouchers.length} voucher(s) created` : 'No pending drafts');
   } catch (e) { next(e); }
@@ -416,7 +434,7 @@ module.exports = {
   getPayeeEntries, createPayeeEntry, deletePayeeEntry, bulkSavePayeeEntries, getEmployeeList, getSupplierList, getDoctorList, getInventorySubcategories, getInventoryItemsBySubcategory, getInventoryItemsForHead, linkCustomHeadToInventoryHead, unlinkCustomHeadFromInventoryHead, getInventoryHeadForMainAccount,
   getSurgeryHeadForMainAccount, getSurgeryPayeesForHead, addPayeeHeadStaffCategory, removePayeeHeadStaffCategory,
   getIpdConsultantHeadForMainAccount, getPendingConsultantFees,
-  getBankAccounts, createBankAccount, updateBankAccount, deleteBankAccount,
+  getBankAccounts, createBankAccount, updateBankAccount, deleteBankAccount, setDefaultBankAccount,
   getChequeSerials, createChequeSerial, deleteChequeSerial, getNextChequeSerial, getNextCashSerial,
   getIncomeCategories, createIncomeCategory, updateIncomeCategory, deleteIncomeCategory,
   getAllPayeeEntries, createVoucherExpense, appendVoucherExpenseEntry, removeVoucherExpenseEntry, getVoucherExpenses, listVoucherExpenseNumbers, updateVoucherExpense, deleteVoucherExpense,
@@ -430,7 +448,7 @@ module.exports = {
   getCashFlowStatement, getCashInHandStatement,
   getNextVoucherNo,
   getVouchersForReprint, getVoucherSummary, getVoucherSummaryMatrix, getIncomeSummaryMatrix, bulkImportIncomeSummary, getDistinctPayeeNames, getGLBalanceReport, getConsultantPaymentHistory, getSupplierPaymentHistory,
-  saveDraftExpenseEntry, getDraftExpenses, deleteDraftExpense, moveDraftExpense, flashDraftsNow,
+  saveDraftExpenseEntry, getDraftExpenses, deleteDraftExpense, moveDraftExpense, setDraftBank, setDraftCash, setDraftsBank, setDraftsCash, flashDraftsNow,
   addHeadAccount, removeHeadAccount, addInventoryHeadMainAccount, removeInventoryHeadMainAccount,
   createBankDeposit, getBankDeposits, getBankDepositForDate,
   bulkImportBankStatement, getBankStatementLines,

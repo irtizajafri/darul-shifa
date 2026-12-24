@@ -11,7 +11,7 @@ import './accParam.scss';
 export default function BankAccounts() {
   const { entityType } = useParams();
   const { goBack } = useTabBack();
-  const { bankAccounts, fetchBankAccounts, createBankAccount, updateBankAccount, deleteBankAccount } = useAccountsStore();
+  const { bankAccounts, fetchBankAccounts, createBankAccount, updateBankAccount, deleteBankAccount, setDefaultBankAccount } = useAccountsStore();
 
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(null);
@@ -56,6 +56,19 @@ export default function BankAccounts() {
     finally { setSaving(false); }
   };
 
+  // "Set as Default" (owner, 2026-12-23): the bank Pending Drafts' "Bank"
+  // button picks first, with its next Cheque #. One per book.
+  const [defaulting, setDefaulting] = useState(null);
+  const handleDefault = async (row) => {
+    const on = !row.isDefault;
+    setDefaulting(row.id);
+    try {
+      await setDefaultBankAccount(row.id, on, entityType);
+      toast.success(on ? `${row.bankName} is now the default bank` : 'Default bank removed');
+    } catch (err) { toast.error(err.message); }
+    finally { setDefaulting(null); }
+  };
+
   const handleDelete = async (id) => {
     if (!(await confirmDialog({ title: 'Delete Bank Account', message: 'Delete this Bank Account? Linked cheque serials will also be removed.', confirmLabel: 'Delete', danger: true }))) return;
     try { await deleteBankAccount(id); toast.success('Deleted'); }
@@ -71,7 +84,7 @@ export default function BankAccounts() {
           </button>
           <div>
             <h2>Bank Accounts</h2>
-            <p>Bank name, account number and the Bank Book opening balance</p>
+            <p>Bank name, account number and the Bank Book opening balance. The Default bank comes first in Pending Drafts&apos; &quot;Bank&quot;.</p>
           </div>
         </div>
         <button className="acc-param-page__btn-save" style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }} onClick={openAdd}>
@@ -89,14 +102,15 @@ export default function BankAccounts() {
               <th style={{ textAlign: 'right' }}>Opening Balance</th>
               <th>Opening Date</th>
               <th>Status</th>
+              <th>Default</th>
               <th>Actions</th>
             </tr>
           </thead>
           <tbody>
             {loading ? (
-              <tr className="empty-row"><td colSpan={7}>Loading…</td></tr>
+              <tr className="empty-row"><td colSpan={8}>Loading…</td></tr>
             ) : bankAccounts.length === 0 ? (
-              <tr className="empty-row"><td colSpan={7}>No Bank Accounts yet. Click "Add Bank Account".</td></tr>
+              <tr className="empty-row"><td colSpan={8}>No Bank Accounts yet. Click "Add Bank Account".</td></tr>
             ) : bankAccounts.map((row, i) => (
               <tr key={row.id}>
                 <td>{i + 1}</td>
@@ -105,6 +119,18 @@ export default function BankAccounts() {
                 <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{Number(row.openingBalance) ? Number(row.openingBalance).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'}</td>
                 <td>{row.openingDate ? new Date(`${String(row.openingDate).slice(0, 10)}T00:00:00`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}</td>
                 <td>{row.isActive === false ? <span style={{ color: '#94a3b8', fontWeight: 600 }}>Inactive</span> : <span style={{ color: '#15803d', fontWeight: 600 }}>Active</span>}</td>
+                <td>
+                  <button
+                    type="button"
+                    className={`btn-default${row.isDefault ? ' is-on' : ''}`}
+                    aria-pressed={!!row.isDefault}
+                    onClick={() => handleDefault(row)}
+                    disabled={defaulting === row.id || (!row.isDefault && row.isActive === false)}
+                    title={row.isDefault ? 'Default bank — click to remove' : row.isActive === false ? 'An inactive bank cannot be the default' : 'Make this the default bank'}
+                  >
+                    {defaulting === row.id ? '…' : row.isDefault ? '✓ Default' : 'Set as Default'}
+                  </button>
+                </td>
                 <td>
                   <div className="actions">
                     <button className="btn-edit" onClick={() => openEdit(row)}>Edit</button>

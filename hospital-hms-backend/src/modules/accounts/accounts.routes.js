@@ -58,6 +58,7 @@ router.get('/bank-accounts', ctrl.getBankAccounts);
 router.post('/bank-accounts', ctrl.createBankAccount);
 router.put('/bank-accounts/:id', ctrl.updateBankAccount);
 router.delete('/bank-accounts/:id', ctrl.deleteBankAccount);
+router.put('/bank-accounts/:id/default', ctrl.setDefaultBankAccount);
 
 router.get('/cheque-serials', ctrl.getChequeSerials);
 router.get('/cheque-serials/next', ctrl.getNextChequeSerial);
@@ -110,6 +111,10 @@ router.get('/expense-drafts', ctrl.getDraftExpenses);
 router.post('/expense-drafts', ctrl.saveDraftExpenseEntry);
 router.delete('/expense-drafts/:id', ctrl.deleteDraftExpense);
 router.post('/expense-drafts/:id/move', ctrl.moveDraftExpense);
+router.post('/expense-drafts/bank', ctrl.setDraftsBank);
+router.post('/expense-drafts/cash', ctrl.setDraftsCash);
+router.post('/expense-drafts/:id/bank', ctrl.setDraftBank);
+router.post('/expense-drafts/:id/cash', ctrl.setDraftCash);
 router.post('/expense-drafts/flash-now', ctrl.flashDraftsNow);
 
 router.post('/payee-head-main-accounts', ctrl.addInventoryHeadMainAccount);

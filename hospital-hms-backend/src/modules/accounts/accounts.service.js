@@ -1332,7 +1332,23 @@ async function updateBankAccount(id, { bankName, accountNumber, openingBalance, 
     data.openingDate = openingDate ? new Date(`${openingDate}T00:00:00Z`) : null;
   }
   if (isActive !== undefined) data.isActive = !!isActive;
+  // An inactive bank can't stay the book's default (migration 111).
+  if (isActive !== undefined && !isActive) data.isDefault = false;
   return prisma.accBankAccount.update({ where: { id: Number(id) }, data });
+}
+
+// Bank Accounts "Set as Default" (owner, 2026-12-23, migration 111): one
+// default bank per book (Cash GL / Corporate). Turning one on turns the
+// book's other default off. Pending Drafts' "Bank" picks it first.
+async function setDefaultBankAccount(id, on) {
+  const bank = await prisma.accBankAccount.findUnique({ where: { id: Number(id) } });
+  if (!bank) throw Object.assign(new Error('Bank account not found'), { status: 404 });
+  if (!on) return prisma.accBankAccount.update({ where: { id: bank.id }, data: { isDefault: false } });
+  if (bank.isActive === false) throw Object.assign(new Error('An inactive bank cannot be the default — make it Active first'), { status: 400 });
+  return prisma.$transaction(async (tx) => {
+    await tx.accBankAccount.updateMany({ where: { entityType: bank.entityType, isDefault: true, NOT: { id: bank.id } }, data: { isDefault: false } });
+    return tx.accBankAccount.update({ where: { id: bank.id }, data: { isDefault: true } });
+  });
 }
 
 async function deleteBankAccount(id) {
@@ -1369,26 +1385,38 @@ async function getNextChequeSerial(bankAccountId) {
   });
   if (ranges.length === 0) return null;
 
+  // Cheque vouchers only: an Online voucher's line holds a transfer
+  // reference ("IBFT-778"), which used to send the next number back to the
+  // start of the cheque book.
   const lastEntry = await prisma.accVoucherExpenseEntry.findFirst({
-    where: { voucher: { bankId: Number(bankAccountId) }, chequeNo: { not: null } },
+    where: { voucher: { bankId: Number(bankAccountId), mode: 'cheque' }, chequeNo: { not: null } },
     orderBy: { id: 'desc' },
     select: { chequeNo: true },
   });
+  // Cheques already written on pending drafts of this bank (Pending Drafts
+  // "Bank", migration 111) count too — drafts wait for "Post Now", so two
+  // drafts would otherwise get the same next number.
+  const draftNums = (await prisma.accVoucherExpenseDraft.findMany({
+    where: { bankId: Number(bankAccountId), status: 'pending', mode: 'cheque', chequeNo: { not: null } },
+    select: { chequeNo: true },
+  })).map((d) => parseInt(d.chequeNo, 10)).filter((n) => !isNaN(n));
 
-  if (!lastEntry?.chequeNo) return ranges[0].fromSerial;
+  const postedNum = lastEntry?.chequeNo ? parseInt(lastEntry.chequeNo, 10) : NaN;
+  if (isNaN(postedNum) && !draftNums.length) return ranges[0].fromSerial;
 
-  const lastNum = parseInt(lastEntry.chequeNo, 10);
-  if (isNaN(lastNum)) return ranges[0].fromSerial;
-
+  const lastNum = Math.max(...(isNaN(postedNum) ? [] : [postedNum]), ...draftNums);
   const next = lastNum + 1;
+  // Written as wide as the cheque book's numbers ("000101" → "000102"); it
+  // used to drop the leading zeros ("102").
+  const widthOf = (range) => String(range.fromSerial || '').trim().length;
   for (const range of ranges) {
     const from = parseInt(range.fromSerial, 10);
     const to   = parseInt(range.toSerial,   10);
     if (!isNaN(from) && !isNaN(to) && next >= from && next <= to) {
-      return String(next);
+      return String(next).padStart(widthOf(range), '0');
     }
   }
-  return String(next);
+  return String(next).padStart(widthOf(ranges[ranges.length - 1]), '0');
 }
 
 // ── Income Categories ─────────────────────────────────────────────────────────
@@ -1536,10 +1564,138 @@ function mergeClinicRefundDrafts(drafts) {
 // drafts — used by Cashier Handover to total up one cashier's pending
 // payments for the day; omitted everywhere else (unscoped, as before).
 async function getDraftExpenses(entityType, userId) {
-  return prisma.accVoucherExpenseDraft.findMany({
+  const drafts = await prisma.accVoucherExpenseDraft.findMany({
     where: { entityType, status: 'pending', ...(userId ? { createdByUserId: String(userId) } : {}) },
     orderBy: [{ businessDate: 'asc' }, { mainGlName: 'asc' }, { createdAt: 'asc' }],
   });
+  // Bank drafts show their bank (Pending Drafts "Bank", migration 111).
+  const bankIds = [...new Set(drafts.map((d) => d.bankId).filter(Boolean))];
+  if (!bankIds.length) return drafts;
+  const banks = new Map((await prisma.accBankAccount.findMany({ where: { id: { in: bankIds } }, select: { id: true, bankName: true, accountNumber: true } })).map((b) => [b.id, b]));
+  return drafts.map((d) => (d.bankId ? { ...d, bank: banks.get(d.bankId) || null } : d));
+}
+
+// Pending Drafts "Bank" (owner, 2026-12-23, migration 111): the payment was
+// made from a bank, not from the cash drawer. Each draft takes the bank,
+// Cheque / Online and its Cheque # (Reference # for Online), keeps its Cash
+// Serial in cashChequeNo for "Back to Cash", and posts as a BANK voucher on
+// Post Now. Cashier Handover deducts only cash drafts, so it stops counting
+// them. Several drafts go in one save (ticked on Pending Drafts): one cheque
+// for all — the same Cheque # on every line — or a cheque each. All or none.
+// A Cheque # already on a voucher or on a draft outside this save is asked
+// about, not refused: code CHEQUE_USED until confirmDuplicate is sent.
+const draftWho = (d) => `${d.payeeName || d.accountName || 'draft'}, PKR ${Number(d.amount).toLocaleString('en-PK')}`;
+async function setDraftsBank({ entityType, mode, bankId, lines, chequeDate, chequeType, confirmDuplicate } = {}) {
+  const list = Array.isArray(lines) ? lines.map((l) => ({ id: Number(l?.id), chequeNo: String(l?.chequeNo ?? '').trim() })) : [];
+  if (!list.length || list.some((l) => !Number.isInteger(l.id) || l.id < 1)) throw Object.assign(new Error('Choose the drafts'), { status: 400 });
+  if (new Set(list.map((l) => l.id)).size !== list.length) throw Object.assign(new Error('A draft is listed twice'), { status: 400 });
+  if (mode !== 'cheque' && mode !== 'online') throw Object.assign(new Error('Choose Cheque or Online'), { status: 400 });
+  const drafts = await prisma.accVoucherExpenseDraft.findMany({ where: { id: { in: list.map((l) => l.id) } } });
+  const byId = new Map(drafts.map((d) => [d.id, d]));
+  for (const l of list) {
+    const d = byId.get(l.id);
+    if (!d) throw Object.assign(new Error('A draft was not found — refresh the page'), { status: 404 });
+    if (d.status !== 'pending') throw Object.assign(new Error(`This draft is posted — it cannot be changed (${draftWho(d)})`), { status: 400 });
+    if (d.clinicRefundKind) throw Object.assign(new Error('A Refund / Cancel Slip draft is paid in cash — it cannot be put on a bank'), { status: 400 });
+  }
+  const book = drafts[0].entityType;
+  if (drafts.some((d) => d.entityType !== book) || (entityType && entityType !== book)) {
+    throw Object.assign(new Error('The drafts are not all in this book — refresh the page'), { status: 400 });
+  }
+  const bank = bankId ? await prisma.accBankAccount.findUnique({ where: { id: Number(bankId) } }) : null;
+  if (!bank || bank.entityType !== book) throw Object.assign(new Error(`Choose a bank of the ${BOOK_LABEL[book] || 'same'} book`), { status: 400 });
+  if (bank.isActive === false) throw Object.assign(new Error('This bank is inactive — choose another'), { status: 400 });
+  const missing = list.find((l) => !l.chequeNo);
+  if (missing) throw Object.assign(new Error(`${mode === 'cheque' ? 'Enter the Cheque #' : 'Enter the Reference #'} (${draftWho(byId.get(missing.id))})`), { status: 400 });
+  // Cheque / Transfer Date — the Presented / Unpresented Cheques list and the
+  // bank matching only read cheques that have one. Not sent → the date the
+  // draft already had, else its business day.
+  const dateText = String(chequeDate ?? '').trim();
+  if (dateText && !/^\d{4}-\d{2}-\d{2}$/.test(dateText)) throw Object.assign(new Error(`${mode === 'cheque' ? 'Cheque Date' : 'Transfer Date'} is not a valid date`), { status: 400 });
+  const typeText = String(chequeType ?? '').trim().toLowerCase();
+  if (mode === 'cheque' && typeText && typeText !== 'bearer' && typeText !== 'order') throw Object.assign(new Error('Cheque Type must be Bearer or Order'), { status: 400 });
+
+  if (mode === 'cheque' && !confirmDuplicate) {
+    const ids = list.map((l) => l.id);
+    const nos = [...new Set(list.map((l) => l.chequeNo))];
+    const [onVouchers, onDrafts] = await Promise.all([
+      prisma.accVoucherExpenseEntry.findMany({
+        where: { chequeNo: { in: nos }, voucher: { bankId: bank.id } },
+        select: { chequeNo: true, voucher: { select: { voucherNo: true } } },
+      }),
+      prisma.accVoucherExpenseDraft.findMany({
+        where: { id: { notIn: ids }, status: 'pending', mode: 'cheque', bankId: bank.id, chequeNo: { in: nos } },
+        select: { chequeNo: true, payeeName: true, accountName: true, amount: true },
+      }),
+    ]);
+    const used = [
+      ...[...new Map(onVouchers.map((e) => [`${e.chequeNo}|${e.voucher.voucherNo}`, `Cheque # ${e.chequeNo} is on voucher ${e.voucher.voucherNo}`])).values()],
+      // One line per cheque #, however many drafts share it.
+      ...[...onDrafts.reduce((m, d) => m.set(d.chequeNo, [...(m.get(d.chequeNo) || []), d]), new Map())].map(([no, ds]) => (ds.length === 1
+        ? `Cheque # ${no} is on another pending draft (${draftWho(ds[0])})`
+        : `Cheque # ${no} is on ${ds.length} other pending drafts (${ds.slice(0, 3).map(draftWho).join(' / ')}${ds.length > 3 ? ' …' : ''})`)),
+    ];
+    if (used.length) {
+      throw Object.assign(new Error(`${bank.bankName}: ${used.slice(0, 5).join('; ')}${used.length > 5 ? ` and ${used.length - 5} more` : ''}`), { status: 409, code: 'CHEQUE_USED' });
+    }
+  }
+
+  await prisma.$transaction(async (tx) => {
+    for (const l of list) {
+      const d = byId.get(l.id);
+      const cashSerial = d.mode === 'cash' ? d.chequeNo : d.cashChequeNo;
+      const { count } = await tx.accVoucherExpenseDraft.updateMany({
+        where: { id: d.id, status: 'pending' },
+        data: {
+          mode, bankId: bank.id, chequeNo: l.chequeNo, cashChequeNo: cashSerial || null,
+          chequeDate: dateText ? new Date(dateText) : (d.chequeDate || new Date(d.businessDate)),
+          chequeType: mode === 'cheque' ? (typeText || d.chequeType || 'bearer') : null,
+        },
+      });
+      if (!count) throw Object.assign(new Error('A draft was just posted or changed — refresh the page'), { status: 409 });
+    }
+  });
+  return prisma.accVoucherExpenseDraft.findMany({ where: { id: { in: list.map((l) => l.id) } }, orderBy: { id: 'asc' } });
+}
+// One draft's "Bank" button — the same save with one line.
+async function setDraftBank(id, { mode, bankId, chequeNo, chequeDate, chequeType, confirmDuplicate } = {}) {
+  const [draft] = await setDraftsBank({ mode, bankId, lines: [{ id, chequeNo }], chequeDate, chequeType, confirmDuplicate });
+  return draft;
+}
+
+// Pending Drafts "Back to Cash": bank drafts are cash payments again, each
+// with the Cash Serial it had (or the book's next ones, for a draft saved on
+// a bank from the start). Drafts already Cash are left as they are.
+async function setDraftsCash({ entityType, ids } = {}) {
+  const want = Array.isArray(ids) ? [...new Set(ids.map(Number).filter((n) => Number.isInteger(n) && n > 0))] : [];
+  if (!want.length) throw Object.assign(new Error('Choose the drafts'), { status: 400 });
+  const drafts = await prisma.accVoucherExpenseDraft.findMany({ where: { id: { in: want } }, orderBy: { id: 'asc' } });
+  if (drafts.length !== want.length) throw Object.assign(new Error('A draft was not found — refresh the page'), { status: 404 });
+  const posted = drafts.find((d) => d.status !== 'pending');
+  if (posted) throw Object.assign(new Error(`This draft is posted — it cannot be changed (${draftWho(posted)})`), { status: 400 });
+  const book = drafts[0].entityType;
+  if (drafts.some((d) => d.entityType !== book) || (entityType && entityType !== book)) {
+    throw Object.assign(new Error('The drafts are not all in this book — refresh the page'), { status: 400 });
+  }
+  const onBank = drafts.filter((d) => d.mode !== 'cash');
+  if (!onBank.length) throw Object.assign(new Error(want.length === 1 ? 'This draft is already Cash' : 'These drafts are already Cash'), { status: 400 });
+  let nextSerial = onBank.some((d) => !d.cashChequeNo) ? await getNextCashSerial(book) : null;
+  await prisma.$transaction(async (tx) => {
+    for (const d of onBank) {
+      let serial = d.cashChequeNo;
+      if (!serial) { serial = String(nextSerial).padStart(2, '0'); nextSerial += 1; }
+      const { count } = await tx.accVoucherExpenseDraft.updateMany({
+        where: { id: d.id, status: 'pending' },
+        data: { mode: 'cash', bankId: null, chequeNo: serial, cashChequeNo: null, chequeDate: null, chequeType: null },
+      });
+      if (!count) throw Object.assign(new Error('A draft was just posted or changed — refresh the page'), { status: 409 });
+    }
+  });
+  return prisma.accVoucherExpenseDraft.findMany({ where: { id: { in: want } }, orderBy: { id: 'asc' } });
+}
+async function setDraftCash(id) {
+  const [draft] = await setDraftsCash({ ids: [id] });
+  return draft;
 }
 
 async function deleteDraftExpense(id) {
@@ -4616,11 +4772,11 @@ module.exports = {
   getSurgeryHeadForMainAccount, addPayeeHeadStaffCategory, removePayeeHeadStaffCategory, getSurgeryPayeesForHead,
   getIpdConsultantHeadForMainAccount, getPendingConsultantFees, getAdvanceLoanVoucherAccountChain, getRefundVoucherAccountChain, getDiscountVoucherAccountChain,
   getPayeeEntries, createPayeeEntry, deletePayeeEntry, bulkSavePayeeEntries, getEmployeeList, getSupplierList, getDoctorList, getInventorySubcategories, getInventoryItemsBySubcategory, getInventoryItemsForHead, linkCustomHeadToInventoryHead, unlinkCustomHeadFromInventoryHead, getInventoryHeadForMainAccount,
-  getBankAccounts, createBankAccount, updateBankAccount, deleteBankAccount,
+  getBankAccounts, createBankAccount, updateBankAccount, deleteBankAccount, setDefaultBankAccount,
   getChequeSerials, createChequeSerial, deleteChequeSerial, getNextChequeSerial, getNextCashSerial,
   getIncomeCategories, createIncomeCategory, updateIncomeCategory, deleteIncomeCategory,
   getAllPayeeEntries, createVoucherExpense, getVoucherExpenses, listVoucherExpenseNumbers, updateVoucherExpense, deleteVoucherExpense,
-  saveDraftExpenseEntry, saveClinicRefundDraft, getDraftExpenses, deleteDraftExpense, moveDraftExpense, flashDraftsToVouchers,
+  saveDraftExpenseEntry, saveClinicRefundDraft, getDraftExpenses, deleteDraftExpense, moveDraftExpense, setDraftBank, setDraftCash, setDraftsBank, setDraftsCash, flashDraftsToVouchers, getBusinessDate,
   getPayeeEntriesBySubAccount, getSupplierGRNs, getSupplierMaintenance, getConsultantVisits,
   createVoucherIncome, getVoucherIncomes, updateVoucherIncome,
   getNextVoucherNo,

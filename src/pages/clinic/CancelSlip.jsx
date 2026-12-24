@@ -145,7 +145,7 @@ export default function CancelSlip() {
       if (json.data?.voucherWarning) {
         toast('Slip cancelled — ' + json.data.voucherWarning, { icon: '⚠️', duration: 7000 });
       } else if (json.data?.voucherDrafted) {
-        toast.success('Slip cancelled — sent to Pending Draft; the voucher will be made at Day Close');
+        toast.success('Slip cancelled — sent to Pending Draft; the voucher is made when Accounts posts it');
       } else {
         toast.success('Slip cancelled');
       }
