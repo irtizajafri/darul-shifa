@@ -597,3 +597,53 @@ $ora:   #e65100;
   .rd-main { overflow: visible; }
   .rd-month-grid { grid-template-columns: repeat(2, 1fr); }
 }
+
+// ─── Revenue Trend: hover box + expanded chart (owner, 2026-12-24) ────────────
+.rd-ct-btn--expand { margin-left: 4px; }
+
+.rd-tip {
+  background: #fff;
+  border: 1px solid #c5d0dc;
+  border-radius: 4px;
+  padding: 5px 8px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #333;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+  font-variant-numeric: tabular-nums;
+}
+.rd-tip-label { font-weight: 700; color: $blue; }
+
+.rd-trend-modal {
+  width: 1100px;
+  height: 78vh;
+}
+.rd-trend-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 14px;
+  border-bottom: 1px solid #e3e8ee;
+}
+.rd-trend-switch {
+  display: flex;
+  gap: 6px;
+  label {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border: 1px solid #ccc;
+    border-radius: 999px;
+    font-size: 12px;
+    cursor: pointer;
+    &.is-on { border-color: $blue; color: $blue; font-weight: 700; background: #eef3fa; }
+  }
+  input { margin: 0; accent-color: $blue; }
+}
+.rd-trend-body {
+  flex: 1;
+  min-height: 0;
+  padding: 10px 8px 6px;
+}

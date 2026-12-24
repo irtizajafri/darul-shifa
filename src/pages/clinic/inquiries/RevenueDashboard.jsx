@@ -1,10 +1,10 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   BarChart, Bar, LineChart, Line, AreaChart, Area,
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from 'recharts';
-import { RefreshCw, ChevronLeft, ChevronRight, BarChart2, TrendingUp, Activity } from 'lucide-react';
+import { RefreshCw, ChevronLeft, ChevronRight, BarChart2, TrendingUp, Activity, Maximize2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '../../../store/useAuthStore';
 import ClinicMenuBar from '../../../components/clinic/ClinicMenuBar';
@@ -103,6 +103,87 @@ const fmtStmtDate = (dateStr) => {
   const [y, m, d] = dateStr.split('-');
   return `${d}-${MN[Number(m) - 1]}-${y}`;
 };
+
+// Revenue Trend hover: the bar's amount and its patients.
+function TrendTip({ active, payload, label }) {
+  if (!active || !payload?.length) return null;
+  const p = payload[0].payload || {};
+  return (
+    <div className="rd-tip">
+      <div className="rd-tip-label">{p.tipLabel || label}</div>
+      <div>Rs {fmtA(p.totalAmount)}</div>
+      <div>{fmtN(p.totalPatients)} {Number(p.totalPatients) === 1 ? 'patient' : 'patients'}</div>
+    </div>
+  );
+}
+
+// Short axis numbers for the narrow sidebar chart: 4.5M, 500K.
+const fmtShort = (v) => {
+  const n = Math.abs(Number(v) || 0);
+  if (n >= 1e6) return `${+(v / 1e6).toFixed(1)}M`;
+  if (n >= 1e3) return `${+(v / 1e3).toFixed(n >= 1e4 ? 0 : 1)}K`;
+  return String(Math.round(v));
+};
+
+const CHART_KINDS = {
+  bar:  { Chart: BarChart,  Data: Bar,  props: { fill: '#1a3c6e', radius: [2, 2, 0, 0] } },
+  line: { Chart: LineChart, Data: Line, props: { stroke: '#1a3c6e', strokeWidth: 2, dot: { r: 2 } } },
+  area: { Chart: AreaChart, Data: Area, props: { stroke: '#1a3c6e', fill: '#c8d8f0', strokeWidth: 2 } },
+};
+
+// ── Revenue Trend, expanded (owner, 2026-12-24: "ek expand button bhi") ──────
+// The sidebar chart full size. On One Month (Daily) it also shows the month
+// day by day (the sidebar keeps the twelve months).
+function TrendModal({ chartType, setChartType, monthsData, daysData, daysTitle, monthsTitle, onClose }) {
+  useModalKeys({ active: true, onEsc: onClose });
+  const [series, setSeries] = useState('months');
+  const showDays = !!daysData && series === 'days';
+  const data = showDays ? daysData : monthsData;
+  const kind = CHART_KINDS[chartType] || CHART_KINDS.bar;
+  const { Chart, Data } = kind;
+  return (
+    <div className="rd-stmt-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="rd-stmt-modal rd-trend-modal" role="dialog" aria-modal="true" aria-label="Revenue Trend" onClick={(e) => e.stopPropagation()}>
+        <div className="rd-stmt-hdr">
+          <span>Revenue Trend — {showDays ? daysTitle : monthsTitle}</span>
+          <button className="rd-stmt-close" onClick={onClose} aria-label="Close" title="Close (Esc)">✕</button>
+        </div>
+        <div className="rd-trend-bar">
+          {daysData ? (
+            <div className="rd-trend-switch" role="radiogroup" aria-label="Show">
+              {[['months', '12 Months'], ['days', 'This Month\'s Days']].map(([k, label]) => (
+                <label key={k} className={series === k ? 'is-on' : ''}>
+                  <input type="radio" name="rd-trend-series" checked={series === k} onChange={() => setSeries(k)} />
+                  {label}
+                </label>
+              ))}
+            </div>
+          ) : <span />}
+          <div className="rd-ct-toggle">
+            <button className={`rd-ct-btn ${chartType === 'bar' ? '--on' : ''}`} onClick={() => setChartType('bar')} aria-label="Bar chart" title="Bar chart"><BarChart2 size={13} /></button>
+            <button className={`rd-ct-btn ${chartType === 'line' ? '--on' : ''}`} onClick={() => setChartType('line')} aria-label="Line chart" title="Line chart"><TrendingUp size={13} /></button>
+            <button className={`rd-ct-btn ${chartType === 'area' ? '--on' : ''}`} onClick={() => setChartType('area')} aria-label="Area chart" title="Area chart"><Activity size={13} /></button>
+          </div>
+        </div>
+        <div className="rd-trend-body">
+          {data.length ? (
+            <ResponsiveContainer width="100%" height="100%">
+              <Chart data={data} margin={{ top: 12, right: 16, bottom: 8, left: 8 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 11 }} interval={0} />
+                <YAxis tick={{ fontSize: 11 }} width={70} tickFormatter={(v) => fmtN(v)} />
+                <Tooltip content={<TrendTip />} />
+                <Data dataKey="totalAmount" {...kind.props} />
+              </Chart>
+            </ResponsiveContainer>
+          ) : (
+            <div className="rd-stmt-empty">No data</div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 // ── Daily Department Statement Modal (double-click a calendar day) ────────────
 // Same underlying data as the "Department wise Patients" report — just this
@@ -209,6 +290,9 @@ export default function RevenueDashboard() {
     return next.length ? next : [...SELECTABLE_TYPES];   // nothing left ticked → All
   });
   const [chartType,  setChartType]  = useState('bar');
+  const [trendOpen,  setTrendOpen]  = useState(false);
+  // Latest fetch only — a slower trend reply never lands on another month.
+  const fetchSeq = useRef(0);
 
   const [departments,  setDepartments]  = useState([]);
   const [subDepts,     setSubDepts]     = useState([]);
@@ -236,8 +320,17 @@ export default function RevenueDashboard() {
   // totals from the backend, built from the same Patients List rows.
   const fetchData = useCallback(async () => {
     setLoading(true);
+    const seq = ++fetchSeq.current;
     try {
       if (period === 'monthly_daily') {
+        // Revenue Trend (the twelve months) and the same month a year ago
+        // come from the server's One Month view — same filters, same
+        // Patients List rows (owner, 2026-12-24: the chart had stayed empty
+        // here since 2026-10-02). Asked for in parallel; the calendar
+        // below doesn't wait for it.
+        const trendQ = new URLSearchParams({ period, year, month, department: dept, subDept, consultant, paymentType: payType });
+        const trendReq = fetch(`${API}/inquiries/revenue-dashboard?${trendQ}`)
+          .then((r) => (r.ok ? r.json() : null)).then((j) => j?.data || null).catch(() => null);
         const daysInMonth = new Date(year, month, 0).getDate();
         const fromDate = `${year}-${String(month).padStart(2,'0')}-01`;
         const nm = month === 12 ? `${year+1}-01` : `${year}-${String(month+1).padStart(2,'0')}`;
@@ -315,6 +408,21 @@ export default function RevenueDashboard() {
         const prognosis     = dayOfMonth > 0 ? (totalAmount / dayOfMonth) * daysInMonth : 0;
 
         setDashData({ period, year, month, data, summary: { totalPatients, totalAmount, dailyAvg, prognosis, lastYearAmount: 0, daysWithData }, trendData: [] });
+        trendReq.then((t) => {
+          if (!t || seq !== fetchSeq.current) return;
+          // Every one of the twelve months (ending this month, as the server
+          // counts them), a month with nothing in it as 0.
+          const got = new Map((Array.isArray(t.trendData) ? t.trendData : []).map((x) => [x.label, x]));
+          const today = new Date();
+          const months = Array.from({ length: 12 }, (_, i) => {
+            const at = new Date(today.getFullYear(), today.getMonth() - 11 + i, 1);
+            const label = `${MN[at.getMonth()]} ${at.getFullYear()}`;
+            return got.get(label) || { label, totalPatients: 0, totalAmount: 0 };
+          });
+          setDashData((d) => (d && d.period === period && d.year === year && d.month === month
+            ? { ...d, trendData: months, summary: { ...d.summary, lastYearAmount: Number(t.summary?.lastYearAmount) || 0 } }
+            : d));
+        });
       } else {
         const q = new URLSearchParams({ period, year, month, department: dept, subDept, consultant, paymentType: payType });
         const res  = await fetch(`${API}/inquiries/revenue-dashboard?${q}`);
@@ -570,6 +678,22 @@ export default function RevenueDashboard() {
     return null;
   };
 
+  // The expanded chart's "This Month's Days" — every day of the month shown
+  // on the calendar, zero where nothing came in.
+  const viewYear = dashData?.year || year;
+  const viewMonth = dashData?.month || month;
+  const daysData = period === 'monthly_daily' && dashData?.period === 'monthly_daily'
+    ? Array.from({ length: new Date(viewYear, viewMonth, 0).getDate() }, (_, i) => {
+      const ds = `${viewYear}-${String(viewMonth).padStart(2, '0')}-${String(i + 1).padStart(2, '0')}`;
+      const d = rawData.find((x) => x.date === ds);
+      return { label: String(i + 1), tipLabel: `${i + 1} ${MN[viewMonth - 1]} ${viewYear}`, totalAmount: d?.totalAmount || 0, totalPatients: d?.totalPatients || 0 };
+    })
+    : null;
+  const monthsTitle = period === 'monthly_daily' ? 'last 12 months'
+    : period === 'multi_year' ? 'year by year'
+      : `${viewYear}, month by month`;
+  const daysTitle = `${MNF[viewMonth - 1]} ${viewYear}, day by day`;
+
   const ChartComp = chartType === 'line' ? LineChart : chartType === 'area' ? AreaChart : BarChart;
   const DataComp  = chartType === 'line' ? Line       : chartType === 'area' ? Area      : Bar;
   const dataProps = chartType === 'bar'
@@ -651,6 +775,7 @@ export default function RevenueDashboard() {
               <button className={`rd-ct-btn ${chartType==='bar'?'--on':''}`} onClick={()=>setChartType('bar')} aria-label="Bar chart" title="Bar chart"><BarChart2 size={11}/></button>
               <button className={`rd-ct-btn ${chartType==='line'?'--on':''}`} onClick={()=>setChartType('line')} aria-label="Line chart" title="Line chart"><TrendingUp size={11}/></button>
               <button className={`rd-ct-btn ${chartType==='area'?'--on':''}`} onClick={()=>setChartType('area')} aria-label="Area chart" title="Area chart"><Activity size={11}/></button>
+              <button className="rd-ct-btn rd-ct-btn--expand" onClick={() => setTrendOpen(true)} aria-label="Expand chart" title="Expand — open the chart full size"><Maximize2 size={11}/></button>
             </div>
           </div>
 
@@ -659,8 +784,8 @@ export default function RevenueDashboard() {
               <ChartComp data={trendData} margin={{ top:4, right:4, bottom:28, left:4 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false}/>
                 <XAxis dataKey="label" tick={{ fontSize:8 }} angle={-40} textAnchor="end" interval={0}/>
-                <YAxis tick={{ fontSize:8 }} width={34}/>
-                <Tooltip formatter={v => fmtA(v)} labelStyle={{ fontSize:9 }} itemStyle={{ fontSize:9 }}/>
+                <YAxis tick={{ fontSize:8 }} width={34} tickFormatter={fmtShort}/>
+                <Tooltip content={<TrendTip />}/>
                 <DataComp dataKey="totalAmount" {...dataProps}/>
               </ChartComp>
             </ResponsiveContainer>
@@ -713,6 +838,18 @@ export default function RevenueDashboard() {
           </div>
         </div>
       </div>
+
+      {trendOpen && (
+        <TrendModal
+          chartType={chartType}
+          setChartType={setChartType}
+          monthsData={trendData}
+          daysData={daysData}
+          monthsTitle={monthsTitle}
+          daysTitle={daysTitle}
+          onClose={() => setTrendOpen(false)}
+        />
+      )}
 
       {statementDate && (
         <DailyStatementModal
