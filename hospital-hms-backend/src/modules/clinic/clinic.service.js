@@ -3741,7 +3741,7 @@ async function getPanelOpdVisitBilling(serialNo) {
   const opdBillItems = [];
   const opdBillOutside = [];
 
-  const [billHeads, panelHeadOrders, simplePanelHeads, panelCompany, panelEmployee, panelDependent, invLines] = await Promise.all([
+  const [billHeads, panelHeadOrders, simplePanelHeads, panelCompany, panelEmployee, panelDependent, invLines, pharmacyLines] = await Promise.all([
     prisma.clinicBillHead.findMany({ where: { status: 'active' }, orderBy: { id: 'asc' } }),
     prisma.clinicPanelBillHead.findMany({ where: { panelSortOrder: { not: null } }, select: { description: true, panelSortOrder: true } }),
     prisma.clinicPanelBillHead.findMany({ where: { status: 'active', kind: 'simple' } }),
@@ -3756,6 +3756,9 @@ async function getPanelOpdVisitBilling(serialNo) {
       include: { item: { select: { code: true, name: true } } },
       orderBy: [{ invoiceDate: 'asc' }, { id: 'asc' }],
     }),
+    // Al Shifa Hospital Pharmacy GINs / accepted MRNs on the day's slips
+    // (owner, 2026-12-24) — Medicine head, as on the OPD Bill.
+    slipPharmacyRows(members.map((m) => m.serialNo)),
   ]);
 
   // Same fixed sequence as Admission Billing (getPanelAdmissionBilling).
@@ -3795,6 +3798,7 @@ async function getPanelOpdVisitBilling(serialNo) {
     id: `opdout-${pi.id}`, source: 'outside', storeName: null, code: null,
     date: pi.medDate, medicine: pi.medicine, qty: pi.qty, rate: pi.rate, amount: pi.amount,
   }));
+  livePharmacyRows.push(...pharmacyLines);
 
   const livePatientName = owner.patientName;
   let header = await prisma.clinicPanelOpdBillingHeader.findUnique({ where: { opdVisitId: owner.id } });
@@ -3819,7 +3823,8 @@ async function getPanelOpdVisitBilling(serialNo) {
     const cutoff = new Date(header.closedAt).getTime();
     const before = (d) => new Date(d).getTime() <= cutoff;
     for (let i = liveDiagnosticRows.length - 1; i >= 0; i -= 1) if (!before(liveDiagnosticRows[i].date)) liveDiagnosticRows.splice(i, 1);
-    for (let i = livePharmacyRows.length - 1; i >= 0; i -= 1) if (!before(livePharmacyRows[i].date)) livePharmacyRows.splice(i, 1);
+    // A GIN's issueDate is a plain date — its own save time decides.
+    for (let i = livePharmacyRows.length - 1; i >= 0; i -= 1) if (!before(livePharmacyRows[i].madeAt || livePharmacyRows[i].date)) livePharmacyRows.splice(i, 1);
     for (let i = members.length - 1; i >= 0; i -= 1) if (members[i].id !== owner.id && !before(members[i].createdAt)) members.splice(i, 1);
   }
 
@@ -6829,17 +6834,26 @@ async function loadLiveAdmissionMedicines({ category, scopeMode, admissionNo, da
 // Panels > Medicine Report, OPD (owner, 2026-11-05): the OPD Bill's Pharmacy tab,
 // one row per bill. A Slip # — any slip of the bill — brings that bill alone;
 // without one, every bill's medicine dated inside the range.
+// A slip with medicine but no OPD Bill opened (owner, 2026-12-24) reports on
+// its own — one row under its Slip #, its Inventory (panel_opd Sales
+// Invoices) and Al Shifa Pharmacy (GIN / accepted MRN) lines — instead of
+// staying invisible. Where a bill exists nothing changes, so the bill's
+// hand-typed Outside Store lines are never lost.
 async function loadOpdBillMedicines({ slipNo, fromDate, toDate, panelCompanyId }) {
   const slip = String(slipNo || '').trim();
   const companyId = panelCompanyId && panelCompanyId !== 'ALL' ? Number(panelCompanyId) : null;
   const range = slip ? null : medicineDateRange(fromDate, toDate);
+  const inRange = (d) => !range || (new Date(d) >= range.gte && new Date(d) <= range.lte);
+  const companyOk = (id) => !companyId || id === companyId;
 
   let bills;
+  let loneVisits = [];
   if (slip) {
     const visit = await prisma.clinicOpdVisit.findFirst({ where: { serialNo: slip } });
     const bill = await prisma.clinicPanelOpdBill.findFirst({ where: { serialNo: slip } })
       || (visit ? await findOpdBillForVisit(visit) : null);
-    bills = bill && (!companyId || bill.panelCompanyId === companyId) ? [bill] : [];
+    bills = bill && companyOk(bill.panelCompanyId) ? [bill] : [];
+    if (!bill && visit && companyOk(visit.panelCompanyId)) loneVisits = [visit];
   } else {
     // A medicine's date can sit outside its bill's open-to-close days.
     const dated = await prisma.clinicPanelOpdBillPharmacyItem.findMany({ where: { medDate: range }, select: { opdBillId: true }, distinct: ['opdBillId'] });
@@ -6855,8 +6869,13 @@ async function loadOpdBillMedicines({ slipNo, fromDate, toDate, panelCompanyId }
   }
 
   const rows = [];
-  for (const bill of bills) {
-    const { admission, pharmacyRows } = await getPanelOpdBillDetail(bill.id);
+  const covered = new Set(); // slip #s already reported through a bill
+  const seenBills = new Set();
+  const addBill = async (bill) => {
+    if (seenBills.has(bill.id)) return;
+    seenBills.add(bill.id);
+    const { admission, pharmacyRows, slips } = await getPanelOpdBillDetail(bill.id);
+    (slips || []).forEach((sl) => covered.add(sl.serialNo));
     rows.push({
       id: `opd-${bill.id}`,
       admissionNo: bill.serialNo,
@@ -6865,12 +6884,69 @@ async function loadOpdBillMedicines({ slipNo, fromDate, toDate, panelCompanyId }
       admitDate: bill.startAt,
       dischargeDate: bill.closedAt,
       items: pharmacyRows
-        .filter((r) => !range || (new Date(r.date) >= range.gte && new Date(r.date) <= range.lte))
+        .filter((r) => inRange(r.date))
         .map((r) => ({
           description: r.medicine, medDate: r.date, rate: r.rate, qty: r.qty, amount: r.amount,
           store: r.source === 'hospital' ? HOSPITAL_STORE_LABEL : r.storeName,
         }))
         .sort((x, y) => new Date(x.medDate) - new Date(y.medDate)),
+    });
+  };
+  for (const bill of bills) await addBill(bill);
+
+  if (range) {
+    // Slips with medicine inside the range that no listed bill covers: the
+    // bill they belong to (one that closed before the range), else the slip
+    // alone. MRN dates are the PKT day of acceptance — a day either side here,
+    // the exact day is checked line by line below.
+    const wide = { gte: new Date(range.gte.getTime() - 86400000), lte: new Date(range.lte.getTime() + 86400000) };
+    const [inv, gins, mrns] = await Promise.all([
+      prisma.inventorySalesInvoice.findMany({ where: { customerType: 'panel_opd', invoiceDate: range }, select: { customerName: true }, distinct: ['customerName'] }),
+      prisma.pharmacyGIN.findMany({ where: { opdSlipNo: { not: null }, issueDate: wide }, select: { opdSlipNo: true }, distinct: ['opdSlipNo'] }),
+      prisma.pharmacyMRN.findMany({ where: { status: 'accepted', opdSlipNo: { not: null }, verifiedAt: wide }, select: { opdSlipNo: true }, distinct: ['opdSlipNo'] }),
+    ]);
+    const candidates = [...new Set([...inv.map((r) => r.customerName), ...gins.map((g) => g.opdSlipNo), ...mrns.map((m) => m.opdSlipNo)].filter(Boolean))]
+      .filter((no) => !covered.has(no));
+    const visits = candidates.length
+      ? await prisma.clinicOpdVisit.findMany({ where: { serialNo: { in: candidates } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+      : [];
+    for (const v of visits) {
+      if (covered.has(v.serialNo)) continue;
+      const bill = await findOpdBillForVisit(v);
+      if (bill) {
+        if (companyOk(bill.panelCompanyId)) await addBill(bill);
+        covered.add(v.serialNo);
+      } else if (companyOk(v.panelCompanyId)) {
+        loneVisits.push(v);
+      }
+    }
+  }
+
+  for (const v of loneVisits) {
+    const [inv, pharmacy] = await Promise.all([
+      prisma.inventorySalesInvoice.findMany({
+        where: { customerType: 'panel_opd', customerName: v.serialNo },
+        include: { item: { select: { name: true } } },
+        orderBy: [{ invoiceDate: 'asc' }, { id: 'asc' }],
+      }),
+      slipPharmacyRows([v.serialNo]),
+    ]);
+    const items = [
+      ...inv.map((si) => ({
+        description: `${si.quantity < 0 ? 'Return: ' : ''}${si.item?.name || '—'}`, medDate: si.invoiceDate,
+        rate: si.saleRate, qty: si.quantity, amount: si.totalAmount, store: HOSPITAL_STORE_LABEL,
+      })),
+      ...pharmacy.map((r) => ({ description: r.medicine, medDate: r.date, rate: r.rate, qty: r.qty, amount: r.amount, store: r.storeName })),
+    ].filter((i) => inRange(i.medDate)).sort((x, y) => new Date(x.medDate) - new Date(y.medDate));
+    if (!items.length) continue;
+    rows.push({
+      id: `opdslip-${v.id}`,
+      admissionNo: v.serialNo,
+      patientName: fullPatientName(v.patientType, v.patientName),
+      panelCompanyId: v.panelCompanyId,
+      admitDate: v.createdAt,
+      dischargeDate: null,
+      items,
     });
   }
   return rows;
@@ -8892,6 +8968,57 @@ async function convertPatientVisitToOpdBill(patientVisitId, { panelCompanyId, pa
 
 // Same response shape as getProvisionalBillDetail (the page renders both),
 // with `admission` standing in for the bill and isOpd set.
+// Al Shifa Hospital Pharmacy medicine on Panel Slips (owner, 2026-12-24):
+// GINs issued on a slip # and accepted MRN returns, read live by slip number
+// — the same way the panel_opd Sales Invoices are, so nothing is written at
+// issue time and old GINs show at once. They are Outside Store lines of the
+// Al Shifa store (the OPD Bill / Provisional View split strictly on
+// 'hospital' / 'outside'), have no itemId (nothing to delete), and carry
+// fromPharmacy + remarks for the GIN / MRN badge. madeAt = when the line came
+// in, for a saved Panels → Billing bill's cut-off (issueDate is a plain date).
+const AL_SHIFA_PHARMACY_NAME = 'AL SHIFA HOSPITAL PHARMACY';
+const pharmacyStoreKey = (n) => String(n || '').trim().replace(/\s+/g, ' ').toUpperCase();
+async function alShifaPharmacyName() {
+  // By name, the active row first — same pick as pharmacy.service alShifaStore().
+  const hits = (await prisma.clinicPharmacyStore.findMany({ select: { name: true, status: true }, orderBy: { id: 'asc' } }))
+    .filter((st) => pharmacyStoreKey(st.name) === AL_SHIFA_PHARMACY_NAME);
+  return (hits.find((st) => st.status === 'active') || hits[0])?.name || AL_SHIFA_PHARMACY_NAME;
+}
+// The PKT calendar day of a moment, as a plain date (as GIN issueDate is).
+const pktDateOf = (d) => new Date(`${new Date(new Date(d).getTime() + 5 * 3600000).toISOString().slice(0, 10)}T00:00:00.000Z`);
+async function slipPharmacyRows(serials) {
+  const list = [...new Set((serials || []).filter(Boolean))];
+  if (!list.length) return [];
+  const [ginItems, mrnItems, storeName] = await Promise.all([
+    prisma.pharmacyGINItem.findMany({
+      where: { gin: { opdSlipNo: { in: list } } },
+      include: { gin: { select: { code: true, issueDate: true, opdSlipNo: true, createdAt: true } } },
+      orderBy: [{ gin: { issueDate: 'asc' } }, { id: 'asc' }],
+    }),
+    prisma.pharmacyMRNItem.findMany({
+      where: { mrn: { status: 'accepted', opdSlipNo: { in: list } } },
+      include: { mrn: { select: { code: true, opdSlipNo: true, verifiedAt: true, returnDate: true, createdAt: true } } },
+      orderBy: [{ mrnId: 'asc' }, { id: 'asc' }],
+    }),
+    alShifaPharmacyName(),
+  ]);
+  return [
+    ...ginItems.map((it) => ({
+      id: `phgin-${it.id}`, source: 'outside', storeName, code: null, date: it.gin.issueDate,
+      medicine: it.medicineName, qty: it.quantity, rate: Number(it.rate), amount: Number(it.amount),
+      remarks: `GIN ${it.gin.code}`, fromPharmacy: 'gin', slipNo: it.gin.opdSlipNo, madeAt: it.gin.createdAt,
+    })),
+    ...mrnItems.map((it) => {
+      const at = it.mrn.verifiedAt || it.mrn.createdAt;
+      return {
+        id: `phmrn-${it.id}`, source: 'outside', storeName, code: null, date: it.mrn.verifiedAt ? pktDateOf(at) : it.mrn.returnDate,
+        medicine: `Return: ${it.medicineName}`, qty: -it.quantity, rate: Number(it.rate), amount: -Number(it.amount),
+        remarks: `MRN ${it.mrn.code}`, fromPharmacy: 'mrn', slipNo: it.mrn.opdSlipNo, madeAt: at,
+      };
+    }),
+  ];
+}
+
 async function getPanelOpdBillDetail(billId) {
   const bill = await prisma.clinicPanelOpdBill.findUnique({ where: { id: Number(billId) } });
   if (!bill) throw Object.assign(new Error('OPD Bill not found'), { status: 404 });
@@ -8914,7 +9041,7 @@ async function getPanelOpdBillDetail(billId) {
   const roomCategoryIds = [...new Set(items.map((i) => i.roomCategoryId).filter(Boolean))];
   const billHeadIds = [...new Set(items.map((i) => i.billHeadId).filter(Boolean))];
   const storeIds = [...new Set(outsideItems.map((i) => i.storeId).filter(Boolean))];
-  const [wardRows, headRows, stores, invLines] = await Promise.all([
+  const [wardRows, headRows, stores, invLines, pharmacyLines] = await Promise.all([
     roomCategoryIds.length ? prisma.clinicRoomCategory.findMany({ where: { id: { in: roomCategoryIds } } }) : [],
     billHeadIds.length ? prisma.clinicBillHead.findMany({ where: { id: { in: billHeadIds } } }) : [],
     storeIds.length ? prisma.clinicPharmacyStore.findMany({ where: { id: { in: storeIds } }, select: { id: true, name: true } }) : [],
@@ -8923,6 +9050,7 @@ async function getPanelOpdBillDetail(billId) {
       include: { item: { select: { code: true, name: true } } },
       orderBy: [{ invoiceDate: 'asc' }, { id: 'asc' }],
     }) : [],
+    slipPharmacyRows(memberSerials),
   ]);
   const wardById = new Map(wardRows.map((w) => [w.id, w]));
   const headById = new Map(headRows.map((h) => [h.id, h]));
@@ -8968,6 +9096,8 @@ async function getPanelOpdBillDetail(billId) {
       id: `out-${pi.id}`, itemId: pi.id, source: 'outside', storeName: storeName.get(pi.storeId) || null, date: pi.medDate,
       medicine: pi.medicine, dosage: pi.dosage, qty: pi.qty, unit: pi.unit, rate: pi.rate, amount: pi.amount, remarks: pi.remarks,
     })),
+    // Al Shifa Hospital Pharmacy GIN / MRN lines of the bill's slips (live).
+    ...pharmacyLines,
   ];
 
   const provisionalAmount = billItems.reduce((s, i) => s + Number(i.amount || 0), 0);

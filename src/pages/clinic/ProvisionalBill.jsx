@@ -1555,7 +1555,9 @@ export default function ProvisionalBill({ panel = false, opd = false }) {
                           <td className="r">{r.qty}{r.unit ? ` ${r.unit}` : ''}</td>
                           <td className="r">{fmt2(r.rate)}</td>
                           <td className="r">{fmt2(r.amount)}</td>
-                          <td><button className="pb-del" onClick={() => handleDeletePharmacyItem(r.itemId)}>✕</button></td>
+                          {/* A live line (Al Shifa Pharmacy GIN / MRN on a panel slip) has no
+                              itemId — nothing to delete; it goes with its GIN / MRN. */}
+                          <td>{r.itemId ? <button className="pb-del" onClick={() => handleDeletePharmacyItem(r.itemId)}>✕</button> : null}</td>
                         </tr>
                       ))}
                       {!detail.pharmacyRows.some(r => r.source === 'outside') && (
