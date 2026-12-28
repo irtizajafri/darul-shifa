@@ -34,6 +34,7 @@ const PAY_TYPES = [
   { value: 'Cash',          label: 'Cash' },
   { value: 'C Card',        label: 'CC' },
   { value: 'JazzCash',      label: 'JazzCash' },
+  { value: 'Online',        label: 'Online' },
   { value: 'Discount',      label: 'Discount' },
 ];
 

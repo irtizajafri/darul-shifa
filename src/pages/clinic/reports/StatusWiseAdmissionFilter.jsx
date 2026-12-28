@@ -20,6 +20,7 @@ const byCode = (a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0);
 
 const PATIENT_TYPES = [
   ['staff', 'Staff'], ['panel', 'Panel'], ['complementary', 'Complementary'], ['private', 'Cash'], ['cc', 'CC'],
+  ['online', 'Online'],
 ];
 const ADMISSION_TYPES = [
   ['active', 'Admit'], ['discharge', 'Discharge'], ['closed', 'Closed'],

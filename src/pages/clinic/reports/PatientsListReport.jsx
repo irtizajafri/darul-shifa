@@ -59,6 +59,12 @@ function expandAdminExpense(rows) {
 
 // Patient count = every line the list shows, Administrative Expense lines
 // included (a visit with adminExpense shows as two lines).
+// Online rows: the app stores 'online', old Excel sheets "Bank Online" —
+// both show as Online, with their own badge colour.
+const isOnlineType = (pt) => /^(bank )?online$/i.test(String(pt || '').trim());
+const typeText = (pt) => (isOnlineType(pt) ? 'Online' : (pt || ''));
+const badgeKey = (pt) => (isOnlineType(pt) ? 'online' : String(pt || '').toLowerCase().replace('.', ''));
+
 const patientLineCount = (rows) => rows.reduce((n, v) => n + 1 + (Number(v.adminExpense) > 0 ? 1 : 0), 0);
 
 function excelSerialToDateStr(serial) {
@@ -438,7 +444,7 @@ export default function PatientsListReport() {
       v.department || '',
       v.subDepartment || '',
       v.doctor || '',
-      v.cancelled ? 'Cancelled' : `${v.paymentType || ''}${v.adjustedAt ? '/Adj' : ''}`,
+      v.cancelled ? 'Cancelled' : `${typeText(v.paymentType)}${v.adjustedAt ? '/Adj' : ''}`,
       Number(v.received),
       Number(v.balance),
       Number(v.discount),
@@ -532,7 +538,7 @@ export default function PatientsListReport() {
       <td>{v.department || ''}</td>
       <td>{v.subDepartment || ''}</td>
       <td>{v.doctor || ''}</td>
-      <td><span className={`plr-badge plr-badge--${v.cancelled ? 'cancelled' : (v.paymentType||'').toLowerCase().replace('.','')}`}>{v.cancelled ? 'Cancelled' : `${v.paymentType || ''}${v.adjustedAt ? '/Adj' : ''}`}</span></td>
+      <td><span className={`plr-badge plr-badge--${v.cancelled ? 'cancelled' : badgeKey(v.paymentType)}`}>{v.cancelled ? 'Cancelled' : `${typeText(v.paymentType)}${v.adjustedAt ? '/Adj' : ''}`}</span></td>
       <td className="plr-td-num">{fmt(v.received)}</td>
       <td className="plr-td-num">{fmt(v.balance)}</td>
       <td className="plr-td-num">{fmt(v.discount)}</td>

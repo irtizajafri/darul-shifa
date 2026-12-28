@@ -11,7 +11,7 @@ import { API_BASE_URL } from '../../../config';
 
 const API = `${API_BASE_URL}/api/clinic`;
 const MONTHS_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-const PAT_TYPE_LABEL = { private: 'CASH', panel: 'PANEL', staff: 'STAFF', cc: 'CC', complementary: 'COMPLEM.' };
+const PAT_TYPE_LABEL = { private: 'CASH', panel: 'PANEL', staff: 'STAFF', cc: 'CC', complementary: 'COMPLEM.', jazzcash: 'JAZZCASH', online: 'ONLINE' };
 
 const fmtDate = (d) => {
   if (!d) return '—';

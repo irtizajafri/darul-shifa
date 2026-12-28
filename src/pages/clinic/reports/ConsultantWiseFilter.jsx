@@ -16,7 +16,7 @@ const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0
 const todayStr    = () => ymd(new Date());
 const tomorrowStr = () => { const d = new Date(); d.setDate(d.getDate()+1); return ymd(d); };
 
-const PATIENT_TYPES = ['Staff', 'Panel', 'Complem.', 'Cash', 'CC', 'JazzCash'];
+const PATIENT_TYPES = ['Staff', 'Panel', 'Complem.', 'Cash', 'CC', 'JazzCash', 'Online'];
 
 export default function ConsultantWiseFilter() {
   const navigate = useNavigate();

@@ -15,7 +15,7 @@ const todayStr = () => ymd(new Date());
 const tomorrowStr = () => { const d = new Date(); d.setDate(d.getDate() + 1); return ymd(d); };
 const firstOfMonthStr = () => { const d = new Date(); d.setDate(1); return ymd(d); };
 
-const PATIENT_TYPES = ['Staff', 'Panel', 'Complementary', 'Cash', 'CC'];
+const PATIENT_TYPES = ['Staff', 'Panel', 'Complementary', 'Cash', 'CC', 'JazzCash', 'Online'];
 
 function LookupModal({ title, options, onSelect, onClose }) {
   const [q, setQ] = useState('');

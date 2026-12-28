@@ -12,7 +12,7 @@ import { API_BASE_URL } from '../../../config';
 
 const API = `${API_BASE_URL}/api/clinic`;
 const MONTHS_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-const CAT_LABEL = { private: 'Cash', panel: 'Panel', staff: 'Staff', cc: 'CC', complementary: 'Complementary' };
+const CAT_LABEL = { private: 'Cash', panel: 'Panel', staff: 'Staff', cc: 'CC', complementary: 'Complementary', jazzcash: 'JazzCash', online: 'Online' };
 
 const fmtDate = (d) => {
   if (!d) return '—';

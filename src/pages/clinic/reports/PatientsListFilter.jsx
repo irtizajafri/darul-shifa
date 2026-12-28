@@ -16,7 +16,7 @@ const API = `${API_BASE_URL}/api/clinic`;
 const todayStr    = () => new Date().toISOString().split('T')[0];
 const tomorrowStr = () => { const d = new Date(); d.setDate(d.getDate()+1); return d.toISOString().split('T')[0]; };
 
-const PATIENT_TYPES = ['Staff', 'Panel', 'Complem.', 'Cash', 'CC', 'JazzCash'];
+const PATIENT_TYPES = ['Staff', 'Panel', 'Complem.', 'Cash', 'CC', 'JazzCash', 'Online'];
 
 const GROUP_OPTIONS = [
   { value: 'without_users',     label: 'Without users' },

@@ -41,7 +41,10 @@ const BADGE_MAP = {
   JazzCash: 'jazzcash', jazzcash: 'jazzcash',
   CC: 'cc', cc: 'cc',
   'Complem.': 'complem', complem: 'complem',
+  online: 'online', Online: 'online', 'bank online': 'online', 'Bank Online': 'online',
 };
+// Online rows (app 'online', old Excel "Bank Online") show as one name.
+const typeText = (pt) => (BADGE_MAP[pt] === 'online' ? 'Online' : pt);
 
 function normName(s) {
   return (s || '').toLowerCase().replace(/[-._]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -286,7 +289,7 @@ export default function ConsultantWiseReport() {
       patients.forEach((r) => {
         const { consAmt, hosAmt } = calcShares(r, drMap, drFirstMap);
         aoa.push([r.serialNo ?? '', fmtDate(r.visitDate), r.visitTime || '', ...(showAdm ? [r.admitNo || ''] : []), r.patientName,
-          r.department || '', r.subDepartment || '', r.paymentType || '',
+          r.department || '', r.subDepartment || '', typeText(r.paymentType) || '',
           rowAmount(r), hosAmt, consAmt]);
       });
       const subAmt  = patients.reduce((s,r) => s + rowAmount(r), 0);
@@ -512,7 +515,7 @@ export default function ConsultantWiseReport() {
                             <td className="cwr-td-name">{r.patientName}</td>
                             <td>{r.department || '—'}</td>
                             <td>{r.subDepartment || '—'}</td>
-                            <td><span className={`cwr-badge cwr-badge--${badge}`}>{r.paymentType || '—'}</span></td>
+                            <td><span className={`cwr-badge cwr-badge--${badge}`}>{typeText(r.paymentType) || '—'}</span></td>
                             <td className="cwr-td-num">{amt.toFixed(2)}</td>
                             <td className="cwr-td-num cwr-td-hos">{hosAmt.toFixed(2)}</td>
                             <td className="cwr-td-num cwr-td-cons">{consAmt.toFixed(2)}</td>

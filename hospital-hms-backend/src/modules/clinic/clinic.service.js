@@ -11079,6 +11079,16 @@ function expandPaymentTypeVariants(paymentTypes) {
       variants.add('credit card');
       variants.add('Credit Card');
     }
+    // Online (owner, 2026-12-24): app rows store 'online'; old Excel
+    // sheets can carry "Bank Online".
+    if (lower === 'online' || lower === 'bank online') {
+      variants.add('online');
+      variants.add('Online');
+      variants.add('ONLINE');
+      variants.add('bank online');
+      variants.add('Bank Online');
+      variants.add('BANK ONLINE');
+    }
     // "Cash" aur "private" is app me alag-alag jagah wahi ek cheez ke liye
     // use hote hain (Admission/Antenatal me non-staff/panel/complementary
     // payer ko "private" kehte hain, jabke OPD/legacy me seedha "cash") —
@@ -13100,7 +13110,7 @@ async function getStatementOfSurgery({
 }
 
 // ─── Status Wise Admission ────────────────────────────────────────────────────
-const PAT_STATUS_LABEL = { private: 'Private', staff: 'Staff', panel: 'Panel', complementary: 'Complementary', cc: 'CC' };
+const PAT_STATUS_LABEL = { private: 'Private', staff: 'Staff', panel: 'Panel', complementary: 'Complementary', cc: 'CC', jazzcash: 'JazzCash', online: 'Online' };
 const ADMISSION_STATUS_LABEL = { active: 'Active', discharge: 'Discharge', closed: 'Closed' };
 
 // Business day of an admission time. Imported files carry only a date,

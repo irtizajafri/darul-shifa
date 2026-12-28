@@ -14,6 +14,7 @@ const firstOfMonthStr = () => { const d = new Date(); d.setDate(1); return d.toI
 
 const PATIENT_TYPES = [
   ['ALL', 'All'], ['private', 'Cash'], ['panel', 'Panel'], ['staff', 'Staff'], ['cc', 'CC'], ['complementary', 'Complementary'],
+  ['online', 'Online'],
 ];
 const ANAESTHESIA_TYPES = [['ALL', 'All'], ['General', 'General'], ['Spinal', 'Spinal'], ['Local', 'Local']];
 

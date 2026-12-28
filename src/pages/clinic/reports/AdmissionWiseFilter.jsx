@@ -10,6 +10,7 @@ const firstOfMonthStr = () => { const d = new Date(); d.setDate(1); return d.toI
 
 const PATIENT_TYPES = [
   ['ALL', 'ALL'], ['private', 'Cash'], ['panel', 'Panel'], ['staff', 'Staff'], ['cc', 'CC'], ['complementary', 'Complementary'],
+  ['online', 'Online'],
 ];
 
 export default function AdmissionWiseFilter() {
