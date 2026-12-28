@@ -64,6 +64,70 @@ async function syncPunchesToDB(fStartDate, fEndDate) {
   return { synced: result.count, total: toInsert.length };
 }
 
+// ─── Keep PunchLog complete for a date range (owner, 2026-12-28) ─────────────
+// PunchLog used to fill only from the WhatsApp notifier's tick (off on the
+// server since 03-Dec) or from a payslip whose employee had no punch at all in
+// its range, so All Records showed some employees blank and a payslip could
+// miss days. Every reader now syncs its range from ZKBio first: today and
+// yesterday at most every 2 minutes, older days at most every 6 hours (per
+// server run). Inserts skip duplicates, so this only adds missing punches.
+// If ZKBio can't be reached the readers carry on with what PunchLog has.
+const PUNCH_RECENT_TTL_MS = 2 * 60 * 1000;
+const PUNCH_OLD_TTL_MS = 6 * 60 * 60 * 1000;
+const PUNCH_SYNC_MAX_DAYS = 62;
+const punchSyncedAt = new Map(); // 'YYYY-MM-DD' -> ms of the last good sync
+const punchSyncInFlight = new Map(); // 'from|to' -> promise
+
+const pktDayStr = (offsetDays = 0) => {
+  const d = new Date(Date.now() + 5 * 60 * 60 * 1000 + offsetDays * 86400000);
+  return d.toISOString().slice(0, 10);
+};
+const isoDay = (value) => {
+  const m = String(value || '').trim().replace(/\//g, '-').match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : null;
+};
+const addDaysIso = (day, n) => {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+
+async function syncPunchDays(fromDay, toDay) {
+  const key = `${fromDay}|${toDay}`;
+  if (punchSyncInFlight.has(key)) return punchSyncInFlight.get(key);
+  const job = (async () => {
+    const result = await syncPunchesToDB(fromDay.replace(/-/g, '/'), toDay.replace(/-/g, '/'));
+    const now = Date.now();
+    for (let d = fromDay; d <= toDay; d = addDaysIso(d, 1)) punchSyncedAt.set(d, now);
+    return result;
+  })();
+  punchSyncInFlight.set(key, job);
+  try { return await job; } finally { punchSyncInFlight.delete(key); }
+}
+
+async function ensurePunchesSynced(fStartDate, fEndDate) {
+  const from = isoDay(fStartDate);
+  let to = isoDay(fEndDate) || from;
+  if (!from) return;
+  const today = pktDayStr(0);
+  const yesterday = pktDayStr(-1);
+  if (to > today) to = today; // the device has nothing for future days
+  if (from > to) return;
+  const now = Date.now();
+  const stale = [];
+  for (let d = from, i = 0; d <= to && i < PUNCH_SYNC_MAX_DAYS; d = addDaysIso(d, 1), i++) {
+    const at = punchSyncedAt.get(d);
+    const ttl = d >= yesterday ? PUNCH_RECENT_TTL_MS : PUNCH_OLD_TTL_MS;
+    if (!at || now - at > ttl) stale.push(d);
+  }
+  if (!stale.length) return;
+  try {
+    await syncPunchDays(stale[0], stale[stale.length - 1]);
+  } catch (err) {
+    console.error(`⚠️  Punch sync ${stale[0]}..${stale[stale.length - 1]} failed, using PunchLog as it is:`, err.message);
+  }
+}
+
 // ─── DB se punches fetch karo (date range ke liye) ───────────────────────────
 async function getPunchesFromDB(fStartDate, fEndDate, empCode) {
   const startDt = new Date(fStartDate.replace(/\//g, '-') + 'T00:00:00+05:00');
@@ -414,7 +478,9 @@ async function fetchExternal(req, res, next) {
       return res.status(400).json({ message: 'Dates and DatesTo required' });
     }
 
-    // DB-first: PunchLog check karo
+    // PunchLog is brought up to date for this window first (every employee,
+    // not only when the whole window is empty), then read.
+    await ensurePunchesSynced(Dates, DatesTo);
     const dbRows = await getPunchesFromDB(Dates, DatesTo, null);
 
     if (dbRows.length > 0) {
@@ -460,7 +526,16 @@ async function testPairing(req, res, next) {
     if (!startDate || !endDate) {
       return res.status(400).json({ message: "startDate and endDate are required" });
     }
+    return res.json(await pairedRowsFor({ startDate, endDate, employeeId }));
+  } catch (err) {
+    next(err);
+  }
+}
 
+// The payslip's pairing (test-pairing), also used by All Records (dayTimes).
+// withPunches adds each row's raw punches as _punches; test-pairing never
+// asks for it, so its answer is unchanged.
+async function pairedRowsFor({ startDate, endDate, employeeId, withPunches = false }) {
     const fetchStart = new Date(startDate);
     fetchStart.setDate(fetchStart.getDate() - 1);
     const fetchEnd = new Date(endDate);
@@ -470,6 +545,10 @@ async function testPairing(req, res, next) {
     const fEndDate   = fetchEnd.toISOString().split('T')[0].replace(/-/g, '/');
 
     // ─── DB-First: pehle local DB check karo ─────────────────────────────────
+    // PunchLog is synced for the range first: a payslip used to fetch from the
+    // device only when the employee had no punch at all in the range, so a
+    // partly filled month stayed partly filled.
+    await ensurePunchesSynced(fStartDate, fEndDate);
     let dbPunches = await getPunchesFromDB(fStartDate, fEndDate, employeeId || null);
     let source = 'db';
 
@@ -571,7 +650,8 @@ async function testPairing(req, res, next) {
               timeOut:      offOut ? offOut.toISOString() : null,
               workedMinutes: offWorkedMinutes,
               status:       punches.length > 0 ? 'off_not_avail' : 'off_avail',
-              punchesCount: punches.length
+              punchesCount: punches.length,
+              ...(withPunches ? { _punches: punches.map((p) => p.toISOString()) } : {}),
             });
             return;
           }
@@ -598,7 +678,8 @@ async function testPairing(req, res, next) {
             timeOut:      onOut ? onOut.toISOString() : null,
             workedMinutes: onWorkedMinutes,
             status:       punches.length === 0 ? 'absent' : (onOut ? 'present' : 'missed_out'),
-            punchesCount: punches.length
+            punchesCount: punches.length,
+            ...(withPunches ? { _punches: punches.map((p) => p.toISOString()) } : {}),
           });
           return;
         }
@@ -614,13 +695,104 @@ async function testPairing(req, res, next) {
             timeOut:      timeOut ? timeOut.toISOString() : null,
             workedMinutes: workedMinutes || 0,
             status:       !timeOut ? 'missed_out' : 'present',
-            punchesCount: punches.length
+            punchesCount: punches.length,
+            ...(withPunches ? { _punches: punches.map((p) => p.toISOString()) } : {}),
           });
         }
       });
     });
 
-    return res.json({ data: parsedData, source });
+    return { data: parsedData, source };
+}
+
+// ─── All Records: one day's IN / OUT for every employee (owner, 2026-12-28) ──
+// Same answer as the Detailed Payslip for that day: the payslip's pairing
+// (pairedRowsFor, night OUT on the next morning stays with its night) and then
+// the payslip's own pick of the IN / OUT closest to the roster (Reports.jsx,
+// pickClosestToSchedule: IN 180 min before to 240 after, OUT 240 before to
+// 480 after). All Records used to bucket raw punches by calendar date with
+// fixed night windows (IN 18–03, OUT 06–12), so night rows showed half a pair
+// and a punch outside both windows read as leave.
+// `unplaced` = the first punch of a day the pairing could not call IN or OUT
+// (e.g. a night duty's lone 14:40 punch): All Records shows it as Missed Out.
+const pktHHMM = (iso) => {
+  if (!iso) return null;
+  const d = new Date(new Date(iso).getTime() + 5 * 60 * 60 * 1000);
+  return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
+};
+function pickClosestToSchedule(candidates, scheduleTime, { beforeMinutes = 0, afterMinutes = 0 } = {}) {
+  if (!Array.isArray(candidates) || candidates.length === 0) return null;
+  if (!scheduleTime) return candidates[0] || null;
+  const scheduleMs = new Date(scheduleTime).getTime();
+  const winStart = scheduleMs - (Math.max(0, beforeMinutes) * 60000);
+  const winEnd = scheduleMs + (Math.max(0, afterMinutes) * 60000);
+  const inWindow = candidates.filter((d) => { const t = new Date(d).getTime(); return t >= winStart && t <= winEnd; });
+  const pool = inWindow.length ? inWindow : candidates;
+  return pool.reduce((best, curr) => {
+    if (!best) return curr;
+    const bestDiff = Math.abs(new Date(best).getTime() - scheduleMs);
+    const currDiff = Math.abs(new Date(curr).getTime() - scheduleMs);
+    return currDiff < bestDiff ? curr : best;
+  }, null);
+}
+
+async function dayTimes(req, res, next) {
+  try {
+    const date = isoDay(req.body?.date);
+    if (!date) return res.status(400).json({ message: 'date (YYYY-MM-DD) is required' });
+
+    // The day before too: a night duty that started then can end this morning,
+    // and the payslip looks at both when it picks this day's IN / OUT.
+    const { data: rows, source } = await pairedRowsFor({ startDate: addDaysIso(date, -1), endDate: date, withPunches: true });
+
+    const employees = await prisma.employee.findMany();
+    const empByCode = new Map(employees.map((e) => [String(e.empCode), e]));
+    const rosterHistory = await loadRosterHistory();
+    const dayKey = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(`${date}T00:00:00Z`).getUTCDay()];
+    // Same day key the payslip reads off an ISO string (its UTC date part).
+    const keyOf = (value) => (value ? String(value).slice(0, 10) : '');
+
+    const rowsByEmp = new Map();
+    for (const r of rows) {
+      if (!rowsByEmp.has(r.empCode)) rowsByEmp.set(r.empCode, []);
+      rowsByEmp.get(r.empCode).push(r);
+    }
+
+    const out = {};
+    for (const [empCode, empRows] of rowsByEmp) {
+      const matched = empRows.filter((r) => keyOf(r.logicalDate) === date || keyOf(r.timeIn) === date);
+      if (!matched.length) continue;
+
+      const emp = empByCode.get(String(empCode));
+      const empOn = emp ? empAsOf(emp, new Date(`${date}T00:00:00Z`), rosterHistory) : null;
+      const roster = Array.isArray(empOn?.dutyRoster) ? empOn.dutyRoster.find((d) => d && d.day === dayKey) : null;
+      const at = (t) => (!t || t === 'OFF' ? null : new Date(`${date}T${t}:00+05:00`));
+      const scheduledIn = at(roster?.timeIn || '08:00');
+      const scheduledOut = at(roster?.timeOut || '16:00');
+      if (scheduledIn && scheduledOut && scheduledOut < scheduledIn) scheduledOut.setUTCDate(scheduledOut.getUTCDate() + 1);
+
+      const times = (field) => matched.map((r) => (r[field] ? new Date(r[field]) : null)).filter((d) => d && !Number.isNaN(d.getTime())).sort((a, b) => a - b);
+      const inTime = pickClosestToSchedule(times('timeIn'), scheduledIn, { beforeMinutes: 180, afterMinutes: 240 }) || null;
+      const outPool = times('timeOut').filter((d) => !inTime || d.getTime() >= inTime.getTime());
+      const outTime = pickClosestToSchedule(outPool, scheduledOut, { beforeMinutes: 240, afterMinutes: 480 })
+        || (outPool.length ? outPool[outPool.length - 1] : null) || null;
+
+      const own = matched.find((r) => keyOf(r.logicalDate) === date);
+      const lonePunch = !inTime && !outTime && own && Array.isArray(own._punches) && own._punches.length ? own._punches[0] : null;
+
+      out[empCode] = {
+        timeIn: inTime ? inTime.toISOString() : null,
+        timeOut: outTime ? outTime.toISOString() : null,
+        timeInText: pktHHMM(inTime),
+        timeOutText: pktHHMM(outTime),
+        timeOutDate: outTime ? new Date(outTime.getTime() + 5 * 60 * 60 * 1000).toISOString().slice(0, 10) : null,
+        unplaced: lonePunch,
+        unplacedText: pktHHMM(lonePunch),
+        punchesCount: own ? own.punchesCount : 0,
+      };
+    }
+
+    return res.json({ data: out, source, date });
   } catch (err) {
     next(err);
   }
@@ -871,10 +1043,13 @@ module.exports = {
   create,
   fetchExternal,
   testPairing,
+  dayTimes,
   testRawPunches,
   syncAttendance,
   syncPunches,
   syncPunchesToDB,
+  syncPunchDays,
+  ensurePunchesSynced,
   listOverrides,
   upsertOverride,
   bulkUpsertOverrides,

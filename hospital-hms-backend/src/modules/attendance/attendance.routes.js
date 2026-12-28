@@ -13,6 +13,7 @@ router.post('/overrides/bulk-upsert', controller.bulkUpsertOverrides);
 router.post('/overrides/replace-dates', controller.replaceOverridesForDates);
 router.post('/external', controller.fetchExternal);
 router.post('/test-pairing', controller.testPairing);
+router.post('/day-times', controller.dayTimes);
 router.post('/test-raw-punches', controller.testRawPunches);
 router.post('/sync-external', controller.syncAttendance);
 router.post('/sync-punches', controller.syncPunches);

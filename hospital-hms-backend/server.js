@@ -3,6 +3,7 @@ const app = require('./src/app');
 const prisma = require('./src/config/db');
 const { scheduleDayClose } = require('./src/jobs/dayClose.job');
 const { scheduleWhatsAppPunchNotifier } = require('./src/jobs/whatsappPunchNotifier.job');
+const { schedulePunchSync } = require('./src/jobs/punchSync.job');
 const { initWhatsApp } = require('./src/services/whatsapp.service');
 const { scheduleBedAutoRelease } = require('./src/jobs/bedAutoRelease.job');
 const { scheduleDayCareAutoClose } = require('./src/jobs/dayCareAutoClose.job');
@@ -84,6 +85,7 @@ app.listen(PORT, async () => {
   await ensureLeaveEncashmentEmployee();
   scheduleDayClose();
   initWhatsApp();
+  schedulePunchSync();
   scheduleWhatsAppPunchNotifier();
   scheduleBedAutoRelease();
   scheduleDayCareAutoClose();

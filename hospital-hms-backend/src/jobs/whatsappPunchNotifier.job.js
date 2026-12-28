@@ -1,10 +1,15 @@
 const prisma = require('../config/db');
 const attendanceCtrl = require('../modules/attendance/attendance.controller');
 const { sendWhatsAppMessage } = require('../services/whatsapp.service');
+const { PUNCH_SYNC_ENABLED } = require('./punchSync.job');
 
 const ENABLED = String(process.env.WHATSAPP_PUNCH_ALERTS_ENABLED || '').toLowerCase() === 'true';
 const NOTIFY_NUMBER = process.env.WHATSAPP_NOTIFY_NUMBER;
 const POLL_INTERVAL_MS = 2 * 60 * 1000; // every 2 minutes
+// Only punches this recent get a message (owner, 2026-12-28): PunchLog now
+// fills while WhatsApp is off (punchSync.job.js), and every punch it holds is
+// "not yet notified" — switching WhatsApp back on must not send all of them.
+const NOTIFY_WINDOW_MS = 12 * 60 * 60 * 1000;
 
 function todayPktStr() {
   // PunchLog stores PKT-converted times; match that same wall-clock day.
@@ -30,15 +35,19 @@ async function runWhatsAppPunchNotifier() {
   // makes new punches show up here at all without anyone clicking "Get Live
   // Data" in the UI. Mirrors syncPunches' own ±1-day buffer / slash-date
   // format (attendance.controller.js).
-  try {
-    const today = todayPktStr();
-    await attendanceCtrl.syncPunchesToDB(today, today);
-  } catch (err) {
-    console.error('❌ WhatsApp Punch Notifier — cloud sync failed, will still check for already-pending punches:', err.message);
+  // Punch sync has its own job now (punchSync.job.js); this one pulls only
+  // when that job is switched off.
+  if (!PUNCH_SYNC_ENABLED) {
+    try {
+      const today = todayPktStr();
+      await attendanceCtrl.syncPunchesToDB(today, today);
+    } catch (err) {
+      console.error('❌ WhatsApp Punch Notifier — cloud sync failed, will still check for already-pending punches:', err.message);
+    }
   }
 
   const pending = await prisma.punchLog.findMany({
-    where: { whatsappNotifiedAt: null },
+    where: { whatsappNotifiedAt: null, punchTime: { gte: new Date(Date.now() - NOTIFY_WINDOW_MS) } },
     orderBy: { punchTime: 'asc' },
   });
   if (!pending.length) return;

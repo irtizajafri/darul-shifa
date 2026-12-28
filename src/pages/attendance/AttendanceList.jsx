@@ -150,6 +150,9 @@ export default function AttendanceList() {
   const [dailyEmpQuery, setDailyEmpQuery] = useState('');
   const [dailyEmpDropdownOpen, setDailyEmpDropdownOpen] = useState(false);
   const [apiRows, setApiRows] = useState([]);
+  // All Records' IN / OUT per employee for the selected day, paired on the
+  // server exactly like the Detailed Payslip (/attendance/day-times).
+  const [dayTimes, setDayTimes] = useState({});
   const [apiLoading, setApiLoading] = useState(false);
   const [apiError, setApiError] = useState('');
   const [searchName, setSearchName] = useState('');
@@ -445,7 +448,9 @@ export default function AttendanceList() {
         dateOut: editModal.dateOut || editModal.date || '',
         timeIn: toInputTimeValue(editModal.timeIn),
         timeOut: toInputTimeValue(editModal.timeOut),
-        status: editModal.status || 'present',
+        // A lone punch shows as Missed Out, which is not one of the edit
+        // statuses — the edit starts from Present, as a one-punch day did before.
+        status: editModal.lonePunch ? 'present' : (editModal.status || 'present'),
         manualWrkHrs: editModal.manualWrkHrs || '',
         manualOvertime: editModal.manualOvertime || '',
         manualDeduction: editModal.manualDeduction || '',
@@ -630,6 +635,23 @@ export default function AttendanceList() {
     handleApiFetch(apiDateUi);
   }, [apiDateUi]);
 
+  useEffect(() => {
+    const date = toDateOnly(selectedDate);
+    if (!date) { setDayTimes({}); return undefined; }
+    const controller = new AbortController();
+    setDayTimes({});
+    fetch(`${API_BASE_URL}/api/attendance/day-times`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ date }),
+      signal: controller.signal,
+    })
+      .then((r) => r.json())
+      .then((json) => { if (!controller.signal.aborted) setDayTimes(json?.data && typeof json.data === 'object' ? json.data : {}); })
+      .catch((err) => { if (err?.name !== 'AbortError') setDayTimes({}); });
+    return () => controller.abort();
+  }, [selectedDate]);
+
   const normalizedStaffId = apiStaffId.trim();
   const filteredApiRows = useMemo(() => {
     let filtered = normalizedStaffId
@@ -797,59 +819,19 @@ export default function AttendanceList() {
   };
 
   const getOverride = (empCode, date) => overrides.find((o) => String(o.empCode) === String(empCode) && toDateOnly(o.dateIn || o.date) === date);
-  const apiTimesByEmp = useMemo(() => {
-    const map = {};
-    const selected = toDateOnly(selectedDate);
-    apiRows.forEach((row) => {
-      const enrollId = String(row.enrollid || row.enrollId || '').trim();
-      if (!enrollId) return;
-      const dateKey = toDateOnly(row.arrive_date || row.date);
-      if (selected && dateKey && dateKey !== selected) return;
-      let timeVal = String(row.arrive_time || row.time_in || '').trim();
-      if (timeVal.includes(' ')) {
-        timeVal = timeVal.split(' ').pop();
-      }
-      if (!timeVal) return;
-      if (!map[enrollId]) map[enrollId] = [];
-      map[enrollId].push(timeVal);
-    });
-    return Object.entries(map).reduce((acc, [empCode, times]) => {
-      acc[empCode] = { times: times.slice().sort() };
-      return acc;
-    }, {});
-  }, [apiRows, selectedDate]);
-
+  // IN / OUT of the selected day, as the Detailed Payslip pairs them (owner,
+  // 2026-12-28). It used to bucket raw punches by calendar date with fixed
+  // night windows (IN 18:00–03:59, OUT 06:00–12:59): a night duty's morning
+  // OUT fell on the next day's row, and a punch outside both windows read as
+  // leave. A punch the pairing can't call IN or OUT shows as IN, Missed Out.
   const getShiftAwareTimes = (emp) => {
-    const raw = apiTimesByEmp[String(emp?.empCode || '').trim()];
-    if (!raw?.times?.length) return { timeIn: '', timeOut: '', hasData: false };
-
-    const times = raw.times;
-    const isNight = String(emp?.dutyType || '').toLowerCase() === 'night';
-
-    const toDisplay = (value) => {
-      if (!value || !selectedDate) return '';
-      const dt = new Date(`${selectedDate}T${value}`);
-      if (Number.isNaN(dt.getTime())) return value;
-      return format(dt, 'HH:mm');
-    };
-
-    let timeIn = '';
-    let timeOut = '';
-
-    if (isNight) {
-      // Night shift: evening punch (18:00+) = IN, morning punch (06:00–12:00) = OUT
-      timeIn  = times.find(t => { const h = parseInt(t, 10); return h >= 18 || h <= 3; }) || '';
-      timeOut = times.find(t => { const h = parseInt(t, 10); return h >= 6 && h <= 12; }) || '';
-    } else {
-      timeIn  = times[0] || '';
-      timeOut = times.length > 1 ? times[times.length - 1] : '';
+    const t = dayTimes[String(emp?.empCode || '').trim()];
+    if (!t) return { timeIn: '', timeOut: '', hasData: false };
+    if (t.timeInText || t.timeOutText) {
+      return { timeIn: t.timeInText || '', timeOut: t.timeOutText || '', outDate: t.timeOutDate || '', hasData: true };
     }
-
-    return {
-      timeIn:  toDisplay(timeIn),
-      timeOut: toDisplay(timeOut),
-      hasData: Boolean(timeIn || timeOut),
-    };
+    if (t.unplacedText) return { timeIn: t.unplacedText, timeOut: '', hasData: true, lonePunch: true };
+    return { timeIn: '', timeOut: '', hasData: false };
   };
   const combinedRecords = (() => {
     const normalizeCode = (v) => String(v ?? '').trim();
@@ -922,9 +904,12 @@ export default function AttendanceList() {
       let timeOutVal = parsedOut ? format(parsedOut, 'HH:mm') : (apiTimes.timeOut || '');
       timeOutVal = String(timeOutVal || '').replace(' (+1d)', '');
 
-      let dateOutVal = inferDateOut({ dateIn: dateValue, dateOut: '', timeIn: timeInVal, timeOut: timeOutVal });
+      // A night OUT from the pairing carries its own day (the next morning);
+      // inferDateOut's next-day step lands on the same day in PKT.
+      let dateOutVal = (!parsedOut && apiTimes.outDate) ? apiTimes.outDate
+        : inferDateOut({ dateIn: dateValue, dateOut: '', timeIn: timeInVal, timeOut: timeOutVal });
 
-      const rawStatus = record?.status || (apiTimes.hasData ? 'present' : 'leave');
+      const rawStatus = record?.status || (apiTimes.hasData ? (apiTimes.lonePunch ? 'missed_out' : 'present') : 'leave');
       let derivedStatus = rawStatus;
       if (apiTimes.hasData && (rawStatus === 'off_avail' || !record?.status)) {
         const dowKey = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(dateValue).getDay()];
@@ -941,7 +926,8 @@ export default function AttendanceList() {
         actualDateOut: dateOutVal || dateValue,
         timeIn: timeInVal || '-',
         timeOut: timeOutVal || '-',
-        status: derivedStatus
+        status: derivedStatus,
+        lonePunch: Boolean(apiTimes.lonePunch && !record?.status),
       }];
     });
 
