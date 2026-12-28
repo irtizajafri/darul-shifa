@@ -3212,6 +3212,25 @@ async function getConsultantPaymentHistory({
   const wantsUnpaid = paymentType !== 'Paid';
   const wantsPaid = paymentType !== 'Payable';
   const isIpd = opdIndoor === 'IPD';
+  // Date Wise Summary (owner, 2026-12-28): one line per day. Paid days go by
+  // the voucher's date; Un-Paid has no voucher yet, so its days go by the
+  // slip / admission date — and there (only in this view) the Voucher Date
+  // range picks which slips count, so a month shows that month's payable.
+  // Detail / Summary keep listing every un-paid row, as before.
+  const isDateWise = reportType === 'Date Wise';
+  const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
+  const slipDateRange = isDateWise && (isDay(dateFrom) || isDay(dateTo))
+    ? {
+      ...(isDay(dateFrom) ? { gte: new Date(`${dateFrom}T00:00:00+05:00`) } : {}),
+      ...(isDay(dateTo) ? { lte: new Date(`${dateTo}T23:59:59.999+05:00`) } : {}),
+    }
+    : null;
+  // Calendar day in Pakistan time — the day the Detail view prints.
+  const pktDayOf = (d) => {
+    if (!d) return '';
+    const t = new Date(d).getTime();
+    return Number.isNaN(t) ? '' : new Date(t + 5 * 3600 * 1000).toISOString().slice(0, 10);
+  };
 
   const voucherFilter = { entityType };
   if (dateFrom || dateTo) {
@@ -3233,7 +3252,10 @@ async function getConsultantPaymentHistory({
       const items = await prisma.clinicDischargeBillItem.findMany({
         // Every unpaid row of the consultant, as the voucher's picker lists
         // them — not only rows with a doctorFee split.
-        where: { doctorId: { in: doctorIds }, isPaid: false },
+        where: {
+          doctorId: { in: doctorIds }, isPaid: false,
+          ...(slipDateRange ? { admission: { createdAt: slipDateRange } } : {}),
+        },
         include: { admission: { select: { admissionNo: true, patientName: true, patientTitle: true, createdAt: true } } },
       });
       unpaidRows = items.map((i) => ({
@@ -3268,12 +3290,16 @@ async function getConsultantPaymentHistory({
   } else {
     if (wantsUnpaid) {
       const items = await prisma.clinicOpdVisitDoctor.findMany({
-        where: { doctorId: { in: doctorIds }, isPaid: false },
-        include: { visit: { select: { patientName: true, createdAt: true } } },
+        where: {
+          doctorId: { in: doctorIds }, isPaid: false,
+          ...(slipDateRange ? { visit: { createdAt: slipDateRange } } : {}),
+        },
+        include: { visit: { select: { patientName: true, createdAt: true, serialNo: true } } },
       });
       unpaidRows = items.map((i) => ({
         doctorId: i.doctorId,
         admitNo: '',
+        slipNo: i.visit?.serialNo || '',
         patName: i.visit?.patientName || '',
         opDate: i.visit?.createdAt || null,
         amount: Number(i.amount || 0),
@@ -3287,13 +3313,14 @@ async function getConsultantPaymentHistory({
           voucherExpenseEntry: { voucher: voucherFilter },
         },
         include: {
-          opdVisitDoctor: { include: { visit: { select: { patientName: true } } } },
+          opdVisitDoctor: { include: { visit: { select: { patientName: true, serialNo: true } } } },
           voucherExpenseEntry: { include: { voucher: { select: { voucherNo: true, voucherDate: true } } } },
         },
       });
       paidRows = links.map((l) => ({
         doctorId: l.opdVisitDoctor.doctorId,
         admitNo: '',
+        slipNo: l.opdVisitDoctor.visit?.serialNo || '',
         patName: l.opdVisitDoctor.visit?.patientName || '',
         opDate: l.voucherExpenseEntry.voucher.voucherDate,
         amount: Number(l.amount || 0),
@@ -3317,7 +3344,19 @@ async function getConsultantPaymentHistory({
       };
     });
     const total = consultants.reduce((s, c) => s + c.total, 0);
-    return { status, label, consultants, total };
+    if (!isDateWise) return { status, label, consultants, total };
+    // opDate is the voucher date on Paid rows and the slip / admission date
+    // on Un-Paid rows (see above).
+    const byDay = new Map();
+    for (const r of rows) {
+      const date = pktDayOf(r.opDate) || '';
+      if (!byDay.has(date)) byDay.set(date, { date, count: 0, total: 0 });
+      const d = byDay.get(date);
+      d.count += 1;
+      d.total += r.amount;
+    }
+    const days = [...byDay.values()].sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'));
+    return { status, label, consultants: [], days, count: rows.length, total };
   }
 
   const statusGroups = [];

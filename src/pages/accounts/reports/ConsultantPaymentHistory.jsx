@@ -24,6 +24,88 @@ const fmtDateShort = (d) => {
 const fmt2 = (n) =>
   Number(n || 0).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// 'YYYY-MM-DD' → "01-December-2026 Tuesday" (same as the Clinic Date Wise Summary).
+const fmtDayWithName = (key) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(key || '')) return '—';
+  const d = new Date(`${key}T00:00:00Z`);
+  return `${String(d.getUTCDate()).padStart(2, '0')}-${MONTHS_LONG[d.getUTCMonth()]}-${d.getUTCFullYear()} ${DAYS[d.getUTCDay()]}`;
+};
+// 'YYYY-MM-DD' → "01-Dec-2026"
+const fmtDayShort = (key) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(key || '')) return 'All';
+  const [y, m, d] = key.split('-');
+  return `${d}-${MONTHS_SHORT[Number(m) - 1]}-${y}`;
+};
+const printedAtText = (dt = new Date()) => {
+  const h = dt.getHours();
+  return `${String(dt.getDate()).padStart(2, '0')}-${MONTHS_SHORT[dt.getMonth()]}-${dt.getFullYear()} `
+    + `${String(h % 12 || 12).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}:${String(dt.getSeconds()).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
+};
+
+// Date Wise Summary — laid out like Clinic → Consultant Wise → Date Wise Summary.
+const DWS_CSS = `
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:Tahoma,Arial,sans-serif; font-size:11px; color:#000; background:#fff; padding:20px 26px; }
+  table { width:100%; border-collapse:collapse; }
+  table.dws-head td { padding:3px 6px; font-size:10.5px; }
+  table.dws-head .dws-title td { font-size:14px; font-weight:700; text-align:center; text-decoration:underline; padding-bottom:8px; }
+  table.dws-head .dws-info td { border-top:1px solid #bbb; border-bottom:1px solid #bbb; font-weight:700; }
+  table.dws-head .dws-range td { background:#f8e8e8; font-weight:700; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  table.dws-head .c { text-align:center; } table.dws-head .r { text-align:right; }
+  table.dws-table { margin-top:10px; }
+  .dws-table th { background:#1a3c6e; color:#fff; padding:5px 8px; text-align:left; font-size:10.5px; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  .dws-table th.num, .dws-table td.num { text-align:right; }
+  .dws-table td { padding:4px 8px; border-bottom:1px solid #ddd; font-size:10.5px; font-weight:700; }
+  .dws-table td.num { font-variant-numeric:tabular-nums; }
+  .dws-table tr.dws-status td { background:#c7c7c7; padding:5px 8px; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  .dws-table tr.dws-empty td { font-weight:400; color:#555; font-style:italic; }
+  .dws-table tr.dws-sub td { background:#dce8d4; border-top:1px solid #5a8a4a; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  .dws-table tr.dws-grand td { background:#eef2f8; border-top:2px solid #1a3c6e; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  .dws-sign { display:flex; justify-content:space-between; margin-top:40px; font-size:10.5px; }
+  .dws-sign div { text-align:center; min-width:140px; }
+  .dws-sign .line { border-top:1px solid #333; padding-top:2px; margin-bottom:2px; min-height:14px; }
+`;
+
+function dateWiseSummaryHtml({ data, printBy, meta }) {
+  const groups = data.statusGroups || [];
+  const dateBasis = { N: 'by slip date', Y: 'by voucher date' };
+  let body = '';
+  groups.forEach((g) => {
+    body += `<tr class="dws-status"><td colspan="3">${esc(g.label)} <span style="font-weight:400">(${dateBasis[g.status] || ''})</span></td></tr>`;
+    const days = g.days || [];
+    if (!days.length) body += `<tr class="dws-empty"><td colspan="3">No ${g.status === 'N' ? 'un-paid' : 'paid'} fees in these dates</td></tr>`;
+    days.forEach((d) => {
+      body += `<tr><td>${fmtDayWithName(d.date)}</td><td class="num">${d.count}</td><td class="num">${fmt2(d.total)}</td></tr>`;
+    });
+    if (groups.length > 1) body += `<tr class="dws-sub"><td>${esc(g.label)} Total</td><td class="num">${g.count || 0}</td><td class="num">${fmt2(g.total)}</td></tr>`;
+  });
+  const grandCount = groups.reduce((s, g) => s + (g.count || 0), 0);
+  return `<!DOCTYPE html><html><head><title>Consultant Date Wise Summary</title><style>${DWS_CSS}</style></head><body>
+    <table class="dws-head">
+      <tr class="dws-title"><td colspan="3">Consultant Date wise Summary</td></tr>
+      <tr class="dws-info"><td>Date &amp; Time: ${esc(printedAtText())}</td><td class="c">Printed By: ${esc(printBy || '')}</td><td class="r">${esc(meta.opdIndoor)} · ${esc(meta.paymentType)}</td></tr>
+      <tr class="dws-range"><td>Voucher Date: ${fmtDayShort(meta.dateFrom)}</td><td class="c">To:</td><td class="r">${fmtDayShort(meta.dateTo)}</td></tr>
+      <tr><td colspan="3">Consultant: ${esc(meta.consultantText)}</td></tr>
+    </table>
+    <table class="dws-table">
+      <thead><tr><th>Date</th><th class="num">Patients</th><th class="num">Amount</th></tr></thead>
+      <tbody>
+        ${body}
+        <tr class="dws-grand"><td>Grand Total</td><td class="num">${grandCount}</td><td class="num">${fmt2(data.grandTotal)}</td></tr>
+      </tbody>
+    </table>
+    <div class="dws-sign">
+      <div><div class="line">${esc(printBy || '')}</div>Prepared By:</div>
+      <div><div class="line">&nbsp;</div>Administrator</div>
+      <div><div class="line">&nbsp;</div>Receive By:</div>
+    </div>
+  </body></html>`;
+}
+
 const CPH_CSS = `
   * { margin:0; padding:0; box-sizing:border-box; }
   body { font-family:Arial,sans-serif; font-size:10.5px; color:#000; background:#fff; padding:24px 28px; }
@@ -41,10 +123,21 @@ const CPH_CSS = `
   .footer { margin-top:24px; display:flex; justify-content:space-between; font-size:10px; }
 `;
 
-function printConsultantPaymentHistory({ data, printBy, targetWindow }) {
+function printConsultantPaymentHistory({ data, printBy, targetWindow, meta }) {
   if (!data || !data.statusGroups.length) { targetWindow?.close(); toast.error('No data to print'); return; }
   const { reportType, statusGroups, grandTotal } = data;
+  if (reportType === 'Date Wise') {
+    const w = targetWindow && !targetWindow.closed ? targetWindow : openPrintWindow('width=1000,height=800');
+    w.document.write(dateWiseSummaryHtml({ data, printBy, meta }));
+    w.document.write('<script>window.onafterprint = () => window.close();</script>');
+    w.document.close();
+    w.focus();
+    w.print();
+    return;
+  }
   const isDetail = reportType === 'Detail';
+  // OPD rows have no Admit # — their first column shows the Slip # instead.
+  const isOpd = meta?.opdIndoor !== 'IPD';
 
   let bodyHTML = '';
   statusGroups.forEach((g) => {
@@ -58,7 +151,7 @@ function printConsultantPaymentHistory({ data, printBy, targetWindow }) {
         c.rows.forEach((r) => {
           bodyHTML += `
             <tr>
-              <td>${r.admitNo}</td>
+              <td>${isOpd ? (r.slipNo || '') : r.admitNo}</td>
               <td>${r.patName}</td>
               <td>${fmtDateShort(r.opDate)}</td>
               <td class="amt">${fmt2(r.amount)}</td>
@@ -78,7 +171,7 @@ function printConsultantPaymentHistory({ data, printBy, targetWindow }) {
   });
 
   const cols = isDetail
-    ? ['AdmitNo', 'PatName', 'OpDate', 'Amount', 'VOUNO']
+    ? [isOpd ? 'Slip #' : 'AdmitNo', 'PatName', 'OpDate', 'Amount', 'VOUNO']
     : ['Con Code', 'Cons Name', '# of Files', 'Amount', 'VOUNO'];
 
   const html = `<!DOCTYPE html><html><head><title>Consultant Payment History</title><style>${CPH_CSS}</style></head><body>
@@ -106,7 +199,12 @@ function printConsultantPaymentHistory({ data, printBy, targetWindow }) {
   win.print();
 }
 
-const REPORT_TYPES = ['Detail', 'Summary'];
+// value sent to the server → radio label
+const REPORT_TYPES = [
+  { value: 'Detail', label: 'Detail' },
+  { value: 'Summary', label: 'Summary' },
+  { value: 'Date Wise', label: 'Date Wise Summary' },
+];
 const OPD_INDOOR = ['OPD', 'IPD'];
 const PAYMENT_TYPES = ['Paid', 'Payable', 'Both'];
 
@@ -159,7 +257,14 @@ export default function ConsultantPaymentHistory() {
       const r = await fetch(`${ACCOUNTS_API}/consultant-payment-history?${params}`);
       const j = await r.json();
       if (!r.ok || j?.ok === false) throw new Error(j?.message || 'Failed');
-      printConsultantPaymentHistory({ data: j.data, printBy: user?.name || '', targetWindow: printWin });
+      const docText = (d) => (d ? `${d.code} — ${d.name}` : '');
+      const consultantText = !from && !to ? 'All'
+        : from && to && from.id === to.id ? docText(from)
+          : `${docText(from) || '(first)'}  To  ${docText(to) || '(last)'}`;
+      printConsultantPaymentHistory({
+        data: j.data, printBy: user?.name || '', targetWindow: printWin,
+        meta: { dateFrom, dateTo, opdIndoor, paymentType, consultantText },
+      });
     } catch (err) {
       if (!printWin.filled) printWin.close();
       toast.error(err.message);
@@ -256,9 +361,9 @@ export default function ConsultantPaymentHistory() {
               <div style={{ ...fieldLabelStyle, marginBottom: '0.6rem' }}>Report Type</div>
               <div style={radioGroupStyle}>
                 {REPORT_TYPES.map((t) => (
-                  <label key={t} style={radioLabelStyle}>
-                    <input type="radio" name="reportType" checked={reportType === t} onChange={() => setReportType(t)} />
-                    {t}
+                  <label key={t.value} style={radioLabelStyle}>
+                    <input type="radio" name="reportType" checked={reportType === t.value} onChange={() => setReportType(t.value)} />
+                    {t.label}
                   </label>
                 ))}
               </div>
