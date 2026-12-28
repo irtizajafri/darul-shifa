@@ -149,7 +149,10 @@ async function getBankStatementLines(req, res, next) {
 }
 
 async function getUnpresentedChequeList(req, res, next) {
-  try { success(res, await svc.getUnpresentedChequeList({ entityType: et(req) })); } catch (e) { next(e); }
+  try {
+    const { voucherFrom, voucherTo, chequeFrom, chequeTo } = req.query;
+    success(res, await svc.getUnpresentedChequeList({ entityType: et(req), voucherFrom, voucherTo, chequeFrom, chequeTo }));
+  } catch (e) { next(e); }
 }
 async function confirmChequeMatch(req, res, next) {
   try {

@@ -47,6 +47,7 @@ import GLBalanceReport from '../pages/accounts/reports/GLBalanceReport';
 import ConsultantPaymentHistory from '../pages/accounts/reports/ConsultantPaymentHistory';
 import SupplierPaymentHistory from '../pages/accounts/reports/SupplierPaymentHistory';
 import UnpresentedChequeList from '../pages/accounts/reports/UnpresentedChequeList';
+import UnpresentedChequeFilter from '../pages/accounts/reports/UnpresentedChequeFilter';
 import ChequeWiseVoucherSummary from '../pages/accounts/reports/ChequeWiseVoucherSummary';
 import AccountsReportView from '../pages/accounts/reports/AccountsReportView';
 import CashFlowStatement from '../pages/accounts/reports/CashFlowStatement';
@@ -318,7 +319,8 @@ export default function ProtectedRoutes() {
         <Route path="accounts/:entityType/reports/gl-balance-report" element={<PermissionGuard module="accounts" subModule="reports"><GLBalanceReport /></PermissionGuard>} />
         <Route path="accounts/:entityType/reports/consultant-payment-history" element={<PermissionGuard module="accounts" subModule="reports"><ConsultantPaymentHistory /></PermissionGuard>} />
         <Route path="accounts/:entityType/reports/supplier-payment-history" element={<PermissionGuard module="accounts" subModule="reports"><SupplierPaymentHistory /></PermissionGuard>} />
-        <Route path="accounts/:entityType/reports/un-presented-cheque-list" element={<PermissionGuard module="accounts" subModule="reports"><UnpresentedChequeList /></PermissionGuard>} />
+        <Route path="accounts/:entityType/reports/un-presented-cheque-list" element={<PermissionGuard module="accounts" subModule="reports"><UnpresentedChequeFilter /></PermissionGuard>} />
+        <Route path="accounts/:entityType/reports/un-presented-cheque-list/view" element={<PermissionGuard module="accounts" subModule="reports"><UnpresentedChequeList /></PermissionGuard>} />
         <Route path="accounts/:entityType/reports/cheque-wise-voucher-summary" element={<PermissionGuard module="accounts" subModule="reports"><ChequeWiseVoucherSummary /></PermissionGuard>} />
         <Route path="accounts/:entityType/reports/cash-flow-statement" element={<PermissionGuard module="accounts" subModule="reports"><CashFlowStatement /></PermissionGuard>} />
         <Route path="accounts/:entityType/reports/cash-in-hand-statement" element={<PermissionGuard module="accounts" subModule="reports"><CashInHandStatement /></PermissionGuard>} />
@@ -366,7 +368,8 @@ export default function ProtectedRoutes() {
       <Route path="accounts/:entityType/reports/gl-balance-report" element={<PermissionGuard module="accounts" subModule="reports"><GLBalanceReport /></PermissionGuard>} />
       <Route path="accounts/:entityType/reports/consultant-payment-history" element={<PermissionGuard module="accounts" subModule="reports"><ConsultantPaymentHistory /></PermissionGuard>} />
       <Route path="accounts/:entityType/reports/supplier-payment-history" element={<PermissionGuard module="accounts" subModule="reports"><SupplierPaymentHistory /></PermissionGuard>} />
-      <Route path="accounts/:entityType/reports/un-presented-cheque-list" element={<PermissionGuard module="accounts" subModule="reports"><UnpresentedChequeList /></PermissionGuard>} />
+      <Route path="accounts/:entityType/reports/un-presented-cheque-list" element={<PermissionGuard module="accounts" subModule="reports"><UnpresentedChequeFilter /></PermissionGuard>} />
+      <Route path="accounts/:entityType/reports/un-presented-cheque-list/view" element={<PermissionGuard module="accounts" subModule="reports"><UnpresentedChequeList /></PermissionGuard>} />
       <Route path="accounts/:entityType/reports/cheque-wise-voucher-summary" element={<PermissionGuard module="accounts" subModule="reports"><ChequeWiseVoucherSummary /></PermissionGuard>} />
       <Route path="accounts/:entityType/reports/cash-flow-statement" element={<PermissionGuard module="accounts" subModule="reports"><CashFlowStatement /></PermissionGuard>} />
       <Route path="accounts/:entityType/reports/cash-in-hand-statement" element={<PermissionGuard module="accounts" subModule="reports"><CashInHandStatement /></PermissionGuard>} />

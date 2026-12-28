@@ -3973,7 +3973,31 @@ async function matchBankStatementCheques(entityType) {
   return { autoMatched: autoMatchable.length };
 }
 
-async function getUnpresentedChequeList({ entityType }) {
+// Un-Presented Cheque List filter (owner, 2026-12-28): Voucher Date and
+// Cheque Date ranges, each optional (YYYY-MM-DD). No dates = the whole list,
+// as before. The dates are stored as plain days, so the stored day is
+// compared as text. A cheque with no Cheque Date is left out only while a
+// Cheque Date range is set.
+const storedDay = (d) => (d ? new Date(d).toISOString().slice(0, 10) : null);
+const inDayRange = (d, from, to) => {
+  if (!from && !to) return true;
+  const day = storedDay(d);
+  return !!day && (!from || day >= from) && (!to || day <= to);
+};
+function chequeListRange(q) {
+  const out = {};
+  for (const [key, label] of [['voucherFrom', 'Voucher Date From'], ['voucherTo', 'Voucher Date To'], ['chequeFrom', 'Cheque Date From'], ['chequeTo', 'Cheque Date To']]) {
+    const v = String(q[key] || '').trim();
+    if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw Object.assign(new Error(`${label} is not a valid date`), { status: 400 });
+    out[key] = v || null;
+  }
+  return out;
+}
+
+async function getUnpresentedChequeList({ entityType, ...dates }) {
+  const range = chequeListRange(dates);
+  const inRange = (r) => inDayRange(r.voucherDate, range.voucherFrom, range.voucherTo)
+    && inDayRange(r.chequeDate, range.chequeFrom, range.chequeTo);
   await matchBankStatementCheques(entityType);
   const { entries, ambiguous } = await computeChequeMatchGroups(entityType);
 
@@ -4011,8 +4035,9 @@ async function getUnpresentedChequeList({ entityType }) {
         amount: Math.round(g.reduce((s, r) => s + r.amount, 0) * 100) / 100,
         lines: g.length,
       }),
-    }),
-    needsReview: ambiguous.map((g) => ({
+    }).filter(inRange),
+    // A group needing confirmation shows when any of its cheques is in range.
+    needsReview: ambiguous.filter((g) => g.entries.some((e) => inRange({ voucherDate: e.voucher.voucherDate, chequeDate: e.chequeDate }))).map((g) => ({
       key: g.key,
       candidateEntries: g.entries.map((e) => ({
         id: e.id, voucherNo: e.voucher.voucherNo, chequeNo: e.chequeNo, chequeDate: e.chequeDate, payeeName: e.payeeName,

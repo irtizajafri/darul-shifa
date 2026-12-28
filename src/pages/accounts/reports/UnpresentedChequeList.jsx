@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, AlertCircle, RefreshCw } from 'lucide-react';
 import toast from 'react-hot-toast';
 import * as XLSX from 'xlsx';
@@ -17,9 +17,19 @@ const fmt2 = (n) =>
 const th = { padding: '0.6rem 0.9rem', textAlign: 'left', fontWeight: 700, color: '#1e293b', borderBottom: '1px solid #d8e2ea', fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.03em' };
 const td = { padding: '0.55rem 0.9rem', fontSize: '0.85rem', color: '#1e293b' };
 
+// The filter page (UnpresentedChequeFilter, owner 2026-12-28) sends the
+// ticked ranges in the address; none = the whole list.
+const RANGE_KEYS = ['voucherFrom', 'voucherTo', 'chequeFrom', 'chequeTo'];
+const rangeText = (from, to) => (from && to ? `${fmtDate(from)} – ${fmtDate(to)}` : 'All');
+
 export default function UnpresentedChequeList() {
   const { entityType } = useParams();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const range = Object.fromEntries(RANGE_KEYS.map((k) => [k, searchParams.get(k) || '']));
+  const rangeQuery = RANGE_KEYS.filter((k) => range[k]).map((k) => `&${k}=${encodeURIComponent(range[k])}`).join('');
+  const filtered = RANGE_KEYS.some((k) => range[k]);
+  const filterLine = `Voucher Date: ${rangeText(range.voucherFrom, range.voucherTo)} · Cheque Date: ${rangeText(range.chequeFrom, range.chequeTo)}`;
 
   const [data, setData] = useState({ unpresented: [], needsReview: [] });
   const [loading, setLoading] = useState(false);
@@ -28,15 +38,16 @@ export default function UnpresentedChequeList() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const r = await fetch(`${API}/un-presented-cheques?entityType=${entityType}`);
+      const r = await fetch(`${API}/un-presented-cheques?entityType=${entityType}${rangeQuery}`);
       const j = await r.json();
+      if (!r.ok || j?.ok === false) throw new Error(j?.message || 'Could not load the list');
       setData(j.data || { unpresented: [], needsReview: [] });
-    } catch {
-      toast.error('Could not load the list');
+    } catch (err) {
+      toast.error(err.message || 'Could not load the list');
     } finally {
       setLoading(false);
     }
-  }, [entityType]);
+  }, [entityType, rangeQuery]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -79,6 +90,7 @@ export default function UnpresentedChequeList() {
     printA4('Un-Presented Cheque List', `
       <h1>Un-Presented Cheque List</h1>
       <p class="brc-print-sub">${book} · As on ${esc(asOn)} · ${data.unpresented.length} cheque(s)</p>
+      <p class="brc-print-sub">${esc(filterLine)}</p>
       ${review}
       <table>
         <thead><tr><th>Voucher #</th><th>Voucher Date</th><th>Cheque #</th><th>Cheque Date</th><th>Description</th><th class="n">Amount</th></tr></thead>
@@ -90,7 +102,7 @@ export default function UnpresentedChequeList() {
   const handleExport = () => {
     if (!data.unpresented.length) { toast.error('No un-presented cheques to export'); return; }
     const aoa = [
-      ['Un-Presented Cheque List'], [`${book} · As on ${asOn}`], [],
+      ['Un-Presented Cheque List'], [`${book} · As on ${asOn}`], [filterLine], [],
       ['Voucher #', 'Voucher Date', 'Cheque #', 'Cheque Date', 'Description', 'Amount'],
       ...data.unpresented.map((e) => [e.voucherNo, fmtDate(e.voucherDate), e.chequeNo, e.chequeDate ? fmtDate(e.chequeDate) : '', descOf(e), Number(e.amount) || 0]),
       ['', '', '', '', 'Total', Math.round(totalUnpresented * 100) / 100],
@@ -111,7 +123,7 @@ export default function UnpresentedChequeList() {
       {/* Breadcrumb */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.78rem', color: '#64748b', marginBottom: '1.25rem' }}>
         <button onClick={() => navigate(-1)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', display: 'flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.78rem' }}>
-          <ArrowLeft size={13} /> Reports
+          <ArrowLeft size={13} /> Filters
         </button>
         <span>›</span>
         <span style={{ color: '#1e293b', fontWeight: 600 }}>Un-Presented Cheque List</span>
@@ -119,8 +131,11 @@ export default function UnpresentedChequeList() {
 
       {/* Title */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.5rem' }}>
-        <div style={{ fontWeight: 800, fontSize: '1.15rem', color: '#1e293b', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-          Un-Presented Cheque List
+        <div>
+          <div style={{ fontWeight: 800, fontSize: '1.15rem', color: '#1e293b', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+            Un-Presented Cheque List
+          </div>
+          <div style={{ fontSize: '0.78rem', color: '#475569', marginTop: '0.3rem' }}>{filterLine}</div>
         </div>
         <button
           onClick={load}
@@ -190,7 +205,7 @@ export default function UnpresentedChequeList() {
               <tr><td colSpan={6} style={{ ...td, textAlign: 'center', color: '#64748b' }}>Loading…</td></tr>
             )}
             {!loading && !data.unpresented.length && (
-              <tr><td colSpan={6} style={{ ...td, textAlign: 'center', color: '#64748b' }}>No un-presented cheques</td></tr>
+              <tr><td colSpan={6} style={{ ...td, textAlign: 'center', color: '#64748b' }}>{filtered ? 'No un-presented cheques in these dates' : 'No un-presented cheques'}</td></tr>
             )}
             {data.unpresented.map((e) => (
               <tr key={e.id} style={{ borderBottom: '1px solid #eef2f6' }}>
