@@ -31,6 +31,28 @@ function fmtDate(dt) {
 
 const fmt2 = (v) => Number(v || 0).toFixed(2);
 
+// ED Date order (owner, 2026-12-28): today's and coming ED dates first,
+// nearest on top; then the past ones, the most recent on top; rows without an
+// ED date last. Same ED date keeps the entry order. Screen, Print and Excel
+// all use this order (SNO follows it).
+function dayKeyOf(dt) {
+  if (!dt) return '';
+  const d = new Date(dt);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function sortByEdd(list) {
+  const today = dayKeyOf(new Date());
+  const groupOf = (key) => (!key ? 2 : key >= today ? 0 : 1);
+  return list
+    .map((r, i) => ({ r, i, key: dayKeyOf(r.edd) }))
+    .map((x) => ({ ...x, group: groupOf(x.key) }))
+    .sort((a, b) => (a.group - b.group)
+      || (a.group === 0 ? a.key.localeCompare(b.key) : a.group === 1 ? b.key.localeCompare(a.key) : 0)
+      || (a.i - b.i))
+    .map((x) => x.r);
+}
+
 export default function AntenatalReport() {
   const [searchParams] = useSearchParams();
   const sheetRef = useRef(null);
@@ -53,7 +75,7 @@ export default function AntenatalReport() {
     fetch(`${API}/reports/antenatal?${q}`)
       .then((r) => r.json())
       .then((j) => {
-        setRows(j.data?.rows || []);
+        setRows(sortByEdd(j.data?.rows || []));
         setTotalAmount(j.data?.totalAmount || 0);
         setLastRefresh(new Date());
       })
