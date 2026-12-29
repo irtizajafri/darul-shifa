@@ -18,6 +18,7 @@ import { api, fmt, fmtDate, fmtDateTime } from './fullSlipEditUtils';
 import { slipRate } from '../slipCharges';
 import './FullSlipEdit.scss';
 import { openPrintWindow } from '../../../utils/printRelay';
+import { medicineMoveNotes } from '../../../utils/pharmacyMoveNote';
 
 // Clinic > Transactions > Full Slip Edit — superadmin only (route is wrapped in
 // SuperAdminRoute). Edits an entire OPD slip of any department (General OPD,
@@ -243,6 +244,7 @@ export default function FullSlipEdit() {
         }),
       });
       toast.success('Slip updated');
+      medicineMoveNotes(data).forEach((note) => toast(note.text, { icon: note.warn ? '⚠️' : 'ℹ️', duration: 8000 }));
       await loadSlip(data.visit.id);
       setSavedOnce(true);
     } catch (err) {

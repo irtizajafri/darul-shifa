@@ -146,6 +146,8 @@ export default function PharmacyGD() {
         },
       });
       toast.success(`GD ${gd.code} saved`);
+      // Typed a child slip / a slip on an admission's bill → where it went.
+      if (gd.note) toast(gd.note, { icon: 'ℹ️', duration: 8000 });
       if (win) printGD(gd, userName, win);
       reset();
       loadList(filters);
@@ -322,7 +324,7 @@ export default function PharmacyGD() {
         </div>
       </section>
 
-      {picker && <PatientPickerModal mode={picker} onSelect={pickPatient} onClose={() => setPicker(null)} />}
+      {picker && <PatientPickerModal mode={picker} parentOnly onSelect={pickPatient} onClose={() => setPicker(null)} />}
     </div>
   );
 }

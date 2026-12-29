@@ -2005,6 +2005,13 @@ const addPanelOpdDistItem = opdBillHandler((req) => service.addPanelOpdDistItem(
 const updatePanelOpdDistItem = opdBillHandler((req) => service.updatePanelOpdDistItem(req.params.itemId, req.body || {}));
 const deletePanelOpdDistItem = opdBillHandler((req) => service.deletePanelOpdDistItem(req.params.itemId));
 const finalizePanelOpdDist = opdBillHandler((req) => service.finalizePanelOpdDist(req.params.billId, req.body || {}));
+// Panels > Transaction > OPD File Reopen (route needs the "OPD File Reopen" Admin option).
+const searchPanelOpdFilesForReopen = opdBillHandler((req) => service.searchPanelOpdFilesForReopen(req.query.q));
+const reopenPanelOpdStage = opdBillHandler((req) => service.reopenPanelOpdStage({
+  stage: req.body?.stage, opdBillId: req.body?.opdBillId, opdVisitId: req.body?.opdVisitId, reason: req.body?.reason,
+  changedBy: req.user?.name || req.body?.changedBy,
+}));
+const getPanelOpdStatusHistory = opdBillHandler(() => service.getPanelOpdStatusHistory());
 
 async function getPanelAdmitReport(req, res, next) {
   try {
@@ -2149,6 +2156,37 @@ async function updateAdmissionAdjustment(req, res, next) {
     // Advance Payment: the Super Admin, or Admin → "Advance Payment edit".
     const data = await service.updateAdmissionAdjustment(req.params.id, req.body, { isSuperAdmin: await hasAdminPower(req, 'advance-edit') });
     success(res, data, 'Admission updated');
+  } catch (err) {
+    if (err.status) return fail(res, err.status, err.message);
+    next(err);
+  }
+}
+
+// Admission → OPD Visits popup (owner, 2026-12-28): the panel patient's last
+// 7 days of OPD visits, and the ticked ones brought onto the admission's bill.
+async function listPanelVisitsForNewAdmission(req, res, next) {
+  try {
+    success(res, await service.listPanelVisitsForNewAdmission(req.query || {}));
+  } catch (err) {
+    if (err.status) return fail(res, err.status, err.message);
+    next(err);
+  }
+}
+
+async function getAdmissionPanelVisits(req, res, next) {
+  try {
+    success(res, await service.getAdmissionPanelVisits(req.params.id));
+  } catch (err) {
+    if (err.status) return fail(res, err.status, err.message);
+    next(err);
+  }
+}
+
+async function linkAdmissionPanelVisits(req, res, next) {
+  try {
+    const slipNos = Array.isArray(req.body?.slipNos) ? req.body.slipNos : [];
+    if (!slipNos.length) return fail(res, 400, 'Tick at least one OPD visit');
+    success(res, await service.linkAdmissionPanelVisits(req.params.id, slipNos), 'OPD visits added');
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
     next(err);
@@ -3199,6 +3237,9 @@ module.exports = {
   updatePanelOpdDistItem,
   deletePanelOpdDistItem,
   finalizePanelOpdDist,
+  searchPanelOpdFilesForReopen,
+  reopenPanelOpdStage,
+  getPanelOpdStatusHistory,
   previewDoctorStatementImport,
   confirmDoctorStatementImport,
   getDoctorStatement,
@@ -3258,6 +3299,9 @@ module.exports = {
   searchActiveAdmissionsForProvisionalBill,
   getAdmissionForAdjustment,
   updateAdmissionAdjustment,
+  listPanelVisitsForNewAdmission,
+  getAdmissionPanelVisits,
+  linkAdmissionPanelVisits,
   updateAdmissionStatus,
   getPendingFiles,
   getAdmissionWipeoutReport,

@@ -278,6 +278,7 @@ export const PERMISSIONS_MAP = {
           { key: 'cheque-posting-report', label: 'Panel Cheque Posting Report' },
           { key: 'medicine-report',  label: 'Medicine Report' },
           { key: 'opd-admit-report', label: 'OPD Admit Report' },
+          { key: 'opd-status-history', label: 'OPD Status History' },
           { key: 'doctor-wise-statement', label: 'Doctor Wise Statement' },
           { key: 'reprint',          label: 'Reprint Panel Bill/Form' },
           { key: 'update-rates',     label: 'Update Rates' },
@@ -539,6 +540,7 @@ export const ADMIN_POWERS = [
   { key: 'voucher-line-actions', label: 'Voucher Expense — line Edit / Print Slip / Remove', hint: 'The three buttons on each confirmed line of a voucher.' },
   { key: 'income-voucher-edit',  label: 'Income Voucher — Edit',                hint: 'Edit on Pending Income Vouchers and on Voucher Reprint (income).' },
   { key: 'bank-recon-reopen',    label: 'Bank Reconciliation — Reopen' },
+  { key: 'opd-file-reopen',      label: 'OPD File Reopen — Panels',             hint: 'Reopen a closed OPD Bill / Distribution OPD / Billing (OPD) slip bill; a reason is required.' },
 ];
 
 /** The Super Admin, or a user the Super Admin gave this Admin option. */

@@ -2,6 +2,9 @@ const express = require('express');
 const path = require('path');
 const multer = require('multer');
 const controller = require('./clinic.controller');
+const { requireAdminPower } = require('../../middleware/adminPower');
+// Panels > Transaction > OPD File Reopen — the Super Admin or the Admin option (owner, 2026-12-28).
+const opdFileReopen = requireAdminPower('opd-file-reopen', 'OPD File Reopen');
 const router = express.Router();
 
 const documentStorage = multer.diskStorage({
@@ -315,6 +318,9 @@ router.post('/panel-opd-dist/:billId/items', controller.addPanelOpdDistItem);
 router.patch('/panel-opd-dist/items/:itemId', controller.updatePanelOpdDistItem);
 router.delete('/panel-opd-dist/items/:itemId', controller.deletePanelOpdDistItem);
 router.put('/panel-opd-dist/:billId/finalize', controller.finalizePanelOpdDist);
+router.get('/panel-opd-reopen/search', opdFileReopen, controller.searchPanelOpdFilesForReopen);
+router.post('/panel-opd-reopen', opdFileReopen, controller.reopenPanelOpdStage);
+router.get('/panel-opd-status-history', controller.getPanelOpdStatusHistory);
 
 // Panels > Reports > Doctor Wise Statement — bulk import ("Statement of Consultant for Indoor Files")
 router.post('/doctor-statement/import/preview', controller.previewDoctorStatementImport);
@@ -357,6 +363,7 @@ router.get('/appointment/by-slip/:slipNo', controller.getAppointmentForSlip);
 router.post('/appointment/save', controller.saveAppointment);
 router.get('/reports/appointment', controller.getAppointmentReport);
 router.post('/admission', controller.createAdmission);
+router.get('/admission/panel-visits', controller.listPanelVisitsForNewAdmission);
 router.get('/admission/check-duplicate', controller.checkAdmissionNoDuplicate);
 router.get('/opd/by-serial/:serialNo', controller.getOpdVisitBySerial);
 router.get('/opd/search-for-admission', controller.searchOpdVisitsForAdmission);
@@ -365,6 +372,8 @@ router.get('/opd/search-for-admission', controller.searchOpdVisitsForAdmission);
 router.get('/admission/adjustment/search', controller.searchAdmissionsForAdjustment);
 router.get('/admission/adjustment/:id', controller.getAdmissionForAdjustment);
 router.put('/admission/adjustment/:id', controller.updateAdmissionAdjustment);
+router.get('/admission/adjustment/:id/panel-visits', controller.getAdmissionPanelVisits);
+router.post('/admission/adjustment/:id/link-visits', controller.linkAdmissionPanelVisits);
 
 // Admission Status Change
 router.put('/admission/status/:id', controller.updateAdmissionStatus);

@@ -6,6 +6,8 @@ const router = express.Router();
 
 router.get('/summary', c.getSummary);
 router.get('/medicines', c.searchMedicines);
+// GD picker: one parent slip per panel visit (owner, 2026-12-28).
+router.get('/panel-slips/search', c.searchParentSlips);
 router.get('/gd', c.listGDs);
 router.post('/gd', c.createGD);
 router.get('/gd/:id', c.getGD);

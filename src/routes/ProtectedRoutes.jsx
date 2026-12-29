@@ -102,6 +102,9 @@ import MedicineReport from '../pages/clinic/panels/MedicineReport';
 import MedicineIssuanceTransaction from '../pages/clinic/panels/MedicineIssuanceTransaction';
 import MedicineIssuanceFilter from '../pages/clinic/panels/MedicineIssuanceFilter';
 import OpdAdmitReport from '../pages/clinic/panels/OpdAdmitReport';
+import PanelOpdFileReopen from '../pages/clinic/panels/PanelOpdFileReopen';
+import OpdStatusHistoryFilter from '../pages/clinic/panels/OpdStatusHistoryFilter';
+import OpdStatusHistoryReport from '../pages/clinic/panels/OpdStatusHistoryReport';
 import DoctorWiseStatement from '../pages/clinic/panels/DoctorWiseStatement';
 import UpdateRatesPage from '../pages/clinic/parameters/UpdateRatesPage';
 import PatientsListFilter from '../pages/clinic/reports/PatientsListFilter';
@@ -460,6 +463,9 @@ export default function ProtectedRoutes() {
       <Route path="clinic/panels/opd-admit-report"  element={<PermissionGuard module="clinic" subModule="panels" tab="opd-admit-report"><OpdAdmitReportFilter /></PermissionGuard>} />
       <Route path="clinic/panels/reprint" element={<PermissionGuard module="clinic" subModule="panels" tab="reprint"><PanelReprint /></PermissionGuard>} />
       <Route path="clinic/panels/opd-admit-report/view" element={<PermissionGuard module="clinic" subModule="panels"><OpdAdmitReport /></PermissionGuard>} />
+      <Route path="clinic/panels/opd-file-reopen" element={<AdminRoute power="opd-file-reopen"><PanelOpdFileReopen /></AdminRoute>} />
+      <Route path="clinic/panels/opd-status-history" element={<PermissionGuard module="clinic" subModule="panels" tab="opd-status-history"><OpdStatusHistoryFilter /></PermissionGuard>} />
+      <Route path="clinic/panels/opd-status-history/view" element={<PermissionGuard module="clinic" subModule="panels"><OpdStatusHistoryReport /></PermissionGuard>} />
       <Route path="clinic/panels/doctor-wise-statement" element={<PermissionGuard module="clinic" subModule="panels" tab="doctor-wise-statement"><DoctorWiseStatementFilter /></PermissionGuard>} />
       <Route path="clinic/panels/doctor-wise-statement/view" element={<PermissionGuard module="clinic" subModule="panels"><DoctorWiseStatement /></PermissionGuard>} />
 

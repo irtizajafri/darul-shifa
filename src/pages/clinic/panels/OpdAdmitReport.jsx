@@ -15,6 +15,9 @@ import { useShallow } from 'zustand/react/shallow';
 
 const NO_COMPANY = '(company not set)';
 const VIEW_LABEL = { details: 'Details', headers: 'Headers', summary: 'Summary', withSlip: 'With Slip' };
+// Medicine lines (owner, 2026-12-28) are amounts, not slips — no slip count.
+const MEDICINE_DEPTS = new Set(['AL SHIFA', 'FAIR PRICE']);
+const deptSlip = (d) => (MEDICINE_DEPTS.has(d.dept) ? '' : d.slip);
 const fmt = (n) => Number(n || 0).toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtDate = (d) => {
   if (!d) return '—';
@@ -161,7 +164,7 @@ export default function OpdAdmitReport() {
         ? [a.patientName, a.employeeName || '', a.companyName || '', a.relation || '', fmtDate(a.date), '', a.slip, Number(a.amount || 0)]
         : [`${a.admissionNo} - ${a.patientName}`, a.employeeName || '', a.companyName || '', a.status || '', fmtDate(a.admitDate), fmtDate(a.dischargeDate), a.slip, Number(a.amount || 0)]);
       if (showDepts) a.depts.forEach((d) => {
-        aoa.push(['', '', '', d.dept, '', '', d.slip, Number(d.amount || 0)]);
+        aoa.push(['', '', '', d.dept, '', '', deptSlip(d), Number(d.amount || 0)]);
         if (showSlips) {
           d.slips.forEach((s) => aoa.push(['', '', '', `${s.slipNo ? String(s.slipNo).padStart(9, '0') : '—'} - ${s.patientName || a.patientName}`, '', '', '', Number(s.amount || 0)]));
         }
@@ -263,7 +266,7 @@ export default function OpdAdmitReport() {
                             <td className="oar-l" colSpan={3} />
                             <td className="oar-l oar-dept-lbl">{d.dept}</td>
                             <td colSpan={2} />
-                            <td className="oar-r">{d.slip}</td>
+                            <td className="oar-r">{deptSlip(d)}</td>
                             <td className="oar-r">{fmt(d.amount)}</td>
                           </tr>
                           {showSlips && d.slips.map((s, sidx) => (

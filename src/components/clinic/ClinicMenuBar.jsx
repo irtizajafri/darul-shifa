@@ -92,6 +92,7 @@ const menuItems = [
           { label: 'Distribution OPD', path: '/clinic/panels/distribution-opd', perm: { sub: 'panels', tab: 'distribution-opd' } },
           { label: 'Billing',          path: '/clinic/panels/billing',          perm: { sub: 'panels', tab: 'billing' } },
           { label: 'Lab Billing',      path: '/clinic/panels/lab-billing',      perm: { sub: 'panels', tab: 'lab-billing' } },
+          { label: 'OPD File Reopen',  path: '/clinic/panels/opd-file-reopen',  perm: { admin: 'opd-file-reopen' } },
         ],
       },
       {
@@ -103,6 +104,7 @@ const menuItems = [
           { label: 'Panel Cheque Posting Report', path: '/clinic/panels/cheque-posting-report', perm: { sub: 'panels', tab: 'cheque-posting-report' } },
           { label: 'Medicine Report',        path: '/clinic/panels/medicine-report', perm: { sub: 'panels', tab: 'medicine-report' } },
           { label: 'OPD Admit Report',       path: '/clinic/panels/opd-admit-report', perm: { sub: 'panels', tab: 'opd-admit-report' } },
+          { label: 'OPD Status History',     path: '/clinic/panels/opd-status-history', perm: { sub: 'panels', tab: 'opd-status-history' } },
           { label: 'Doctor Wise Statement',  path: '/clinic/panels/doctor-wise-statement', perm: { sub: 'panels', tab: 'doctor-wise-statement' } },
           { label: 'Reprint Panel Bill/Form', path: '/clinic/panels/reprint', perm: { sub: 'panels', tab: 'reprint' } },
         ],

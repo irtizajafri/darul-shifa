@@ -10,6 +10,7 @@ import './AdmissionAdjustment.scss';
 import './SlipTransfer.scss';
 import { useShallow } from 'zustand/react/shallow';
 import { API_BASE_URL } from '../../config';
+import { medicineMoveNotes } from '../../utils/pharmacyMoveNote';
 import { fullPatientName } from '../../utils/patientName';
 
 const API = `${API_BASE_URL}/api/clinic`;
@@ -167,6 +168,7 @@ export default function SlipTransfer() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.message || 'Could not transfer');
       toast.success(newAdmitNo ? 'Slip transferred' : 'Admission link removed');
+      medicineMoveNotes(json.data).forEach((note) => toast(note.text, { icon: note.warn ? '⚠️' : 'ℹ️', duration: 8000 }));
       setVisit(v => ({ ...v, admitNo: newAdmitNo || null }));
     } catch (e) {
       toast.error(e.message || 'Error transferring slip');

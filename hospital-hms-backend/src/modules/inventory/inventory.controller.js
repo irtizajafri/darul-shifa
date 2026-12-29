@@ -672,6 +672,16 @@ async function createGD(req, res, next) {
   }
 }
 
+// The day's parent slip per panel visit — the same list as the Pharmacy GD's.
+async function searchParentSlips(req, res, next) {
+  try {
+    return success(res, await require('../pharmacy/pharmacy.service').searchParentSlips(req.query.q));
+  } catch (err) {
+    if (err.status) return fail(res, err.status, err.message);
+    next(err);
+  }
+}
+
 async function createGDBatch(req, res, next) {
   try {
     const { departmentId, items, admissionNumber, opdSlipNo, patientName, comment, createdByName } = req.body || {};
@@ -1165,6 +1175,7 @@ module.exports = {
   ignoreGDHeader,
   createGD,
   createGDBatch,
+  searchParentSlips,
   listGINs,
   createGIN,
   updateGIN,

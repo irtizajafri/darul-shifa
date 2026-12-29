@@ -2157,16 +2157,277 @@ async function getVisitForSlipTransfer(source, id) {
   return visit;
 }
 
+// A slip's medicine follows its Admit # + Adjust Payment (owner,
+// 2026-12-28): Al Shifa Pharmacy (pharmacy.service syncSlipPharmacy) and the
+// Hospital Store / FAIR PRICE (inventory.service syncSlipInventory). Never
+// fails the slip's own save — what happened comes back for the screen.
+async function followSlipMedicine(serialNo) {
+  const run = async (store, fn) => {
+    try {
+      return await fn(serialNo);
+    } catch (e) {
+      console.warn(`[${store}] slip medicine move failed`, serialNo, e.message);
+      return { store, slipNo: serialNo, skipped: `Slip # ${serialNo}: its ${store} medicine could not be moved (${e.message})` };
+    }
+  };
+  const [pharmacy, inventory] = await Promise.all([
+    run('AL SHIFA', require('../pharmacy/pharmacy.service').syncSlipPharmacy),
+    run('FAIR PRICE', require('../inventory/inventory.service').syncSlipInventory),
+  ]);
+  return { pharmacy, inventory };
+}
+
+// ─── Admission ← the patient's panel OPD visits (owner, 2026-12-28) ─────────
+// A visit = one panel patient's active panel slips of one 08:00 day (parent +
+// child slips, pharmacy.service visit rules). On admission save the screen
+// lists the patient's visits of the last 7 days (+ the Arrived Slip #'s) in a
+// popup, all ticked; the ticked ones come onto the admission's bill: each slip
+// gets Admit # + Adjust Payment, so its tests come in, its OPD fee shows under
+// Pending Slips and its medicine (both stores) moves here. Unticked ones stay
+// on the OPD Bill. Can't come (listed with the reason): a visit whose OPD Bill
+// has something on it or is closed, whose Panels → Billing (OPD) bill is made,
+// another patient's, a non-Panel file; single slips already on another
+// admission or whose panel cheque has come in stay where they are.
+const PANEL_VISIT_DAYS = 7;
+const panelVisitHelpers = () => require('../pharmacy/pharmacy.service').visitHelpers;
+
+function isAdmissionPanelPatient(admission, v) {
+  const { nameKey } = panelVisitHelpers();
+  if (admission.panelEmployeeId) {
+    return Number(v.panelEmployeeId) === Number(admission.panelEmployeeId)
+      && Number(v.panelDependentId || 0) === Number(admission.panelDependentId || 0);
+  }
+  return !v.panelEmployeeId
+    && nameKey(v.patientName) === nameKey(admission.patientName)
+    && (!admission.panelCompanyId || Number(v.panelCompanyId) === Number(admission.panelCompanyId));
+}
+
+// Can this visit come onto the admission? { block } for the whole visit, or
+// per-slip reasons (slipWhy) and the empty OPD Bills that go once linked.
+async function checkVisitForAdmission(admission, members) {
+  const out = { block: null, slipWhy: new Map(), emptyBills: [], opdBill: 'none' };
+  if (admission.patientCategory !== 'panel') return { ...out, block: 'the admission is not a Panel file' };
+  if (!members.length || !isAdmissionPanelPatient(admission, members[0])) return { ...out, block: `Slip # ${members[0]?.serialNo || ''} is not this patient's slip` };
+  const ids = members.map((m) => m.id);
+  const [headers, cheques, bills] = await Promise.all([
+    prisma.clinicPanelOpdBillingHeader.findMany({ where: { opdVisitId: { in: ids } }, select: { opdVisitId: true } }),
+    prisma.clinicPanelChequeReceiptOpdItem.findMany({ where: { opdVisitId: { in: ids } }, select: { opdVisitId: true } }),
+    Promise.all(members.map((m) => findOpdBillForVisit({ ...m, paymentType: 'panel', adjustPayment: false }))),
+  ]);
+  // An OPD Bill opens just by picking the slip on the OPD Bill screen — one
+  // with nothing on it (open, no rows, nothing excluded, no Distribution,
+  // never closed / reopened) doesn't stop it and is removed once its own slip
+  // is on the admission. Anything on it: check that bill, then by hand.
+  const uniq = [...new Map(bills.filter(Boolean).map((b) => [b.id, b])).values()];
+  for (const b of uniq) {
+    if (await isOpdBillEmpty(b)) { out.emptyBills.push(b); continue; }
+    out.opdBill = b.closedAt ? 'closed' : 'has entries';
+    return { ...out, block: `OPD Bill (Slip # ${b.serialNo}) ${b.closedAt ? 'is closed' : 'has entries'} — check that bill, then link by hand (Full Slip Edit)` };
+  }
+  if (out.emptyBills.length) out.opdBill = 'open (empty)';
+  if (headers.length) return { ...out, block: 'a Panels → Billing (OPD) bill is made for this visit — check it, then link by hand (Full Slip Edit)' };
+  const chequeIds = new Set(cheques.map((c) => c.opdVisitId));
+  for (const m of members) {
+    const on = String(m.admitNo || '').trim();
+    if (on && on !== admission.admissionNo) out.slipWhy.set(m.serialNo, `already on Admission # ${on}`);
+    else if (chequeIds.has(m.id)) out.slipWhy.set(m.serialNo, 'its panel cheque has come in');
+  }
+  return out;
+}
+
+// Brings one visit (any of its slips) onto the admission's bill.
+async function linkVisitSlips(admission, slipNo) {
+  const no = String(slipNo || '').trim();
+  if (!no) return null;
+  const members = await require('../pharmacy/pharmacy.service').visitSlipsOf(no);
+  if (!members.length) return null; // not an active panel slip — nothing to bring
+  const out = { slipNo: no, linked: [], skipped: [], medicine: [], removedOpdBills: [] };
+  const check = await checkVisitForAdmission(admission, members);
+  if (check.block) return { ...out, skipped: members.map((m) => ({ slipNo: m.serialNo, why: check.block })) };
+  for (const m of members) {
+    const why = check.slipWhy.get(m.serialNo);
+    if (why) { out.skipped.push({ slipNo: m.serialNo, why }); continue; }
+    if (String(m.admitNo || '').trim() === admission.admissionNo && m.adjustPayment) { out.linked.push(m.serialNo); continue; }
+    await prisma.clinicOpdVisit.update({ where: { id: m.id }, data: { admitNo: admission.admissionNo, admitPatient: true, adjustPayment: true } });
+    out.linked.push(m.serialNo);
+    out.medicine.push(await followSlipMedicine(m.serialNo));
+  }
+  for (const b of check.emptyBills) {
+    if (members.some((m) => m.id === b.opdVisitId && out.linked.includes(m.serialNo)) && await isOpdBillEmpty(b)) {
+      await prisma.clinicPanelOpdBill.deleteMany({ where: { id: b.id, closedAt: null } });
+      out.removedOpdBills.push(b.serialNo);
+    }
+  }
+  return out;
+}
+
+// Several visits (the ticked ones) → one result for the screen.
+async function linkVisitsToAdmission(admission, slipNos) {
+  const out = { linked: [], skipped: [], medicine: [], removedOpdBills: [] };
+  const done = new Set();
+  for (const no of [...new Set((slipNos || []).map((x) => String(x || '').trim()).filter(Boolean))]) {
+    if (done.has(no)) continue;
+    const r = await linkVisitSlips(admission, no);
+    if (!r) { out.skipped.push({ slipNo: no, why: 'not an active panel slip' }); continue; }
+    [...r.linked, ...r.skipped.map((x) => x.slipNo)].forEach((s) => done.add(s));
+    out.linked.push(...r.linked);
+    out.skipped.push(...r.skipped);
+    out.medicine.push(...r.medicine);
+    out.removedOpdBills.push(...r.removedOpdBills);
+  }
+  return out;
+}
+
+// The popup's list: the patient's panel visits from 7 days before the admit
+// day (and the Arrived Slip #'s visit, if older), newest first, the Arrived
+// Slip #'s on top. `admission` may be unsaved (the form's fields).
+async function listPanelVisitsForAdmission(admission, at = new Date()) {
+  if (admission.patientCategory !== 'panel') return [];
+  if (!admission.panelEmployeeId && !String(admission.patientName || '').trim()) return [];
+  const { bizDayOf, bizStart, visitKey, pickParent } = panelVisitHelpers();
+  const from = new Date(bizStart(bizDayOf(at)).getTime() - PANEL_VISIT_DAYS * 86400000);
+  const arrivedNo = String(admission.arrivedSlipNo || '').trim();
+  const arrived = arrivedNo
+    ? await prisma.clinicOpdVisit.findUnique({ where: { serialNo: arrivedNo }, select: { createdAt: true, status: true, paymentType: true } })
+    : null;
+  const ranges = [{ createdAt: { gte: from } }];
+  if (arrived?.status === 'active' && new Date(arrived.createdAt) < from) {
+    const d = bizStart(bizDayOf(arrived.createdAt));
+    ranges.push({ createdAt: { gte: d, lt: new Date(d.getTime() + 86400000) } });
+  }
+  const who = admission.panelEmployeeId
+    ? { panelEmployeeId: Number(admission.panelEmployeeId) }
+    : { panelEmployeeId: null, patientName: { contains: String(admission.patientName).trim().split(/\s+/).pop(), mode: 'insensitive' } };
+  const slips = (await prisma.clinicOpdVisit.findMany({
+    where: { paymentType: { equals: 'panel', mode: 'insensitive' }, status: 'active', ...who, OR: ranges },
+    select: {
+      id: true, serialNo: true, status: true, paymentType: true, patientName: true, department: true, totalAmount: true, createdAt: true,
+      panelCompanyId: true, panelEmployeeId: true, panelDependentId: true, admitNo: true, adjustPayment: true,
+    },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+  })).filter((v) => isAdmissionPanelPatient(admission, v));
+
+  const groups = new Map();
+  slips.forEach((v) => { const k = visitKey(v); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(v); });
+  const medicine = await visitMedicineBySlip(slips.map((v) => v.serialNo));
+  const rows = [];
+  for (const [key, members] of groups) {
+    const parent = pickParent(members);
+    const check = await checkVisitForAdmission(admission, members);
+    const onThis = admission.admissionNo
+      && members.every((m) => String(m.admitNo || '').trim() === admission.admissionNo && m.adjustPayment);
+    rows.push({
+      key,
+      day: bizDayOf(parent.createdAt),
+      parentSlipNo: parent.serialNo,
+      parentDepartment: parent.department || 'General OPD',
+      slips: members.map((m) => ({
+        serialNo: m.serialNo, department: m.department || 'General OPD', amount: Number(m.totalAmount) || 0,
+        note: onThis ? null : (check.slipWhy.get(m.serialNo) || null),
+      })),
+      fees: Math.round(members.reduce((t, m) => t + (Number(m.totalAmount) || 0), 0) * 100) / 100,
+      medicine: Math.round(members.reduce((t, m) => t + (medicine.get(m.serialNo) || 0), 0) * 100) / 100,
+      opdBill: check.opdBill,
+      status: onThis ? 'linked' : (check.block ? 'blocked' : 'ok'),
+      why: onThis ? `already on Admission # ${admission.admissionNo}` : check.block,
+      arrived: !!arrivedNo && members.some((m) => m.serialNo === arrivedNo),
+    });
+  }
+  // The Arrived Slip # of another patient: said, so it isn't missed.
+  if (arrivedNo && !rows.some((r) => r.arrived) && arrived?.status === 'active' && String(arrived.paymentType || '').toLowerCase() === 'panel') {
+    rows.push({ key: `x|${arrivedNo}`, day: bizDayOf(arrived.createdAt), parentSlipNo: arrivedNo, parentDepartment: '', slips: [], fees: 0, medicine: 0, opdBill: '-', status: 'blocked', why: `Arrived Slip # ${arrivedNo} is not this patient's slip`, arrived: true });
+  }
+  return rows.sort((a, b) => (b.arrived - a.arrived) || b.day.localeCompare(a.day));
+}
+
+// Medicine on (or moved off) each slip: Al Shifa GINs less accepted returns,
+// and the Hospital Store bill lines of its GINs / returns (+ unlinked slip lines).
+async function visitMedicineBySlip(serials) {
+  const out = new Map();
+  if (!serials.length) return out;
+  const add = (slip, n) => { if (slip) out.set(slip, (out.get(slip) || 0) + (Number(n) || 0)); };
+  const mine = { OR: [{ opdSlipNo: { in: serials } }, { movedFromSlipNo: { in: serials } }] };
+  const slipOf = (r) => r.opdSlipNo || r.movedFromSlipNo;
+  const [phGins, phMrns, invGins, invMrns, stray] = await Promise.all([
+    prisma.pharmacyGIN.findMany({ where: mine, select: { opdSlipNo: true, movedFromSlipNo: true, totalAmount: true } }),
+    prisma.pharmacyMRN.findMany({ where: { ...mine, status: 'accepted' }, select: { opdSlipNo: true, movedFromSlipNo: true, totalAmount: true } }),
+    prisma.inventoryGIN.findMany({ where: mine, select: { id: true, opdSlipNo: true, movedFromSlipNo: true, ginItems: { select: { id: true } } } }),
+    prisma.inventoryMRN.findMany({ where: mine, select: { opdSlipNo: true, movedFromSlipNo: true, mrnItems: { select: { id: true } } } }),
+    prisma.inventorySalesInvoice.findMany({ where: { customerType: 'panel_opd', customerName: { in: serials }, ginId: null, ginItemId: null, mrnItemId: null }, select: { customerName: true, totalAmount: true } }),
+  ]);
+  phGins.forEach((g) => add(slipOf(g), g.totalAmount));
+  phMrns.forEach((m) => add(slipOf(m), -Number(m.totalAmount || 0)));
+  stray.forEach((l) => add(l.customerName, l.totalAmount));
+  const ginSlip = new Map(); const ginItemSlip = new Map(); const mrnItemSlip = new Map();
+  invGins.forEach((g) => { ginSlip.set(g.id, slipOf(g)); g.ginItems.forEach((i) => ginItemSlip.set(i.id, slipOf(g))); });
+  invMrns.forEach((m) => m.mrnItems.forEach((i) => mrnItemSlip.set(i.id, slipOf(m))));
+  if (ginSlip.size || mrnItemSlip.size) {
+    const lines = await prisma.inventorySalesInvoice.findMany({
+      where: { OR: [
+        ...(ginItemSlip.size ? [{ ginItemId: { in: [...ginItemSlip.keys()] } }] : []),
+        ...(ginSlip.size ? [{ ginId: { in: [...ginSlip.keys()] } }] : []),
+        ...(mrnItemSlip.size ? [{ mrnItemId: { in: [...mrnItemSlip.keys()] } }] : []),
+      ] },
+      select: { ginId: true, ginItemId: true, mrnItemId: true, totalAmount: true },
+    });
+    lines.forEach((l) => add((l.mrnItemId && mrnItemSlip.get(l.mrnItemId)) || (l.ginItemId && ginItemSlip.get(l.ginItemId)) || ginSlip.get(l.ginId), l.totalAmount));
+  }
+  return out;
+}
+
+// Admission → OPD Visits popup, for a saved admission (Admission Adjustment).
+// Admission form (not saved yet): its patient fields from the query string.
+async function listPanelVisitsForNewAdmission(q = {}) {
+  const at = resolveBackDate(q.backDate) || new Date();
+  return listPanelVisitsForAdmission({
+    patientCategory: q.patientCategory,
+    panelCompanyId: q.panelCompanyId ? Number(q.panelCompanyId) : null,
+    panelEmployeeId: q.panelEmployeeId ? Number(q.panelEmployeeId) : null,
+    panelDependentId: q.panelDependentId ? Number(q.panelDependentId) : null,
+    patientName: q.patientName,
+    arrivedSlipNo: q.arrivedSlipNo,
+  }, at);
+}
+
+async function getAdmissionPanelVisits(id) {
+  const admission = await prisma.clinicAdmission.findUnique({ where: { id: Number(id) } });
+  if (!admission) throw Object.assign(new Error('Admission not found'), { status: 404 });
+  return listPanelVisitsForAdmission(admission, admission.createdAt);
+}
+
+async function linkAdmissionPanelVisits(id, slipNos) {
+  const admission = await prisma.clinicAdmission.findUnique({ where: { id: Number(id) } });
+  if (!admission) throw Object.assign(new Error('Admission not found'), { status: 404 });
+  if (['closed', 'wipeout'].includes(admission.status)) throw Object.assign(new Error(`Admission # ${admission.admissionNo} file is ${admission.status === 'closed' ? 'closed' : 'wiped out'} — slips can't be added to its bill`), { status: 400 });
+  if (admission.patientCategory !== 'panel') throw Object.assign(new Error('Only a Panel file takes panel OPD visits'), { status: 400 });
+  return linkVisitsToAdmission(admission, slipNos);
+}
+
+// Nothing done on this OPD Bill yet (see checkVisitForAdmission).
+async function isOpdBillEmpty(bill) {
+  const b = await prisma.clinicPanelOpdBill.findUnique({ where: { id: bill.id } });
+  if (!b || b.closedAt || b.distImported || b.distClosedAt || b.pharmacyBillExcluded || b.diagnosticBillExcluded) return false;
+  const where = { opdBillId: b.id };
+  const counts = await Promise.all([
+    prisma.clinicPanelOpdBillItem.count({ where }),
+    prisma.clinicPanelOpdBillPharmacyItem.count({ where }),
+    prisma.clinicPanelOpdDistItem.count({ where }),
+    prisma.clinicPanelOpdStatusLog.count({ where }),
+  ]);
+  return counts.every((n) => n === 0);
+}
+
 async function transferSlipAdmission(source, id, admitNo) {
   const no = admitNo?.trim() || null;
 
   if (source === 'opd') {
     const visit = await prisma.clinicOpdVisit.findUnique({ where: { id: Number(id) } });
     if (!visit) throw Object.assign(new Error('Slip not found'), { status: 404 });
-    return prisma.clinicOpdVisit.update({
+    const updated = await prisma.clinicOpdVisit.update({
       where: { id: Number(id) },
       data: { admitNo: no, admitPatient: Boolean(no) },
     });
+    return { ...updated, ...(await followSlipMedicine(updated.serialNo)) };
   }
 
   if (source === 'pv') {
@@ -4172,10 +4433,16 @@ async function closePanelOpdBilling(opdVisitId, { closedBy } = {}) {
   const header = await prisma.clinicPanelOpdBillingHeader.findUnique({ where: { opdVisitId: Number(opdVisitId) } });
   if (!header) throw Object.assign(new Error('Billing header not found — open Billing first'), { status: 404 });
   if (header.closedAt) throw Object.assign(new Error('This bill is already saved (locked)'), { status: 400 });
-  return prisma.clinicPanelOpdBillingHeader.update({
+  const updated = await prisma.clinicPanelOpdBillingHeader.update({
     where: { opdVisitId: Number(opdVisitId) },
     data: { closedAt: new Date(), closedBy: closedBy || null, billingDate: header.billingDate || new Date() },
   });
+  const visit = await prisma.clinicOpdVisit.findUnique({ where: { id: Number(opdVisitId) }, select: { serialNo: true, patientName: true } });
+  await logPanelOpdStatus({
+    stage: 'billing', opdVisitId: Number(opdVisitId), serialNo: visit?.serialNo || '',
+    patientName: header.patientName || visit?.patientName || '', fromStatus: 'open', toStatus: 'closed', changedBy: closedBy || null,
+  });
+  return updated;
 }
 
 async function addPanelOpdBillingItem(opdVisitId, { description, qty, rate, date, remarks, mergeInto, dosage }) {
@@ -5331,7 +5598,18 @@ async function createAdmission(data, actor = null) {
       data: { status: 'occupied', vacatedAt: null },
     });
   }
-  return admission;
+  // The panel OPD visits ticked in the save popup come onto this bill
+  // (owner, 2026-12-28; none sent = none). Never fails the admission's save.
+  let arrivedSlips = null;
+  if (Array.isArray(data.linkVisitSlips) && data.linkVisitSlips.length) {
+    try {
+      arrivedSlips = await linkVisitsToAdmission(admission, data.linkVisitSlips);
+    } catch (e) {
+      console.warn('[admission] OPD visit link failed', admission.admissionNo, e.message);
+      arrivedSlips = { linked: [], skipped: data.linkVisitSlips.map((no) => ({ slipNo: no, why: `could not be added (${e.message}) — use Admission Adjustment → OPD Visits` })), medicine: [], removedOpdBills: [] };
+    }
+  }
+  return arrivedSlips ? { ...admission, arrivedSlips } : admission;
 }
 
 async function getAvailableBeds(roomCategoryId, excludeAdmissionId) {
@@ -7198,7 +7476,7 @@ async function getPanelOpdAdmitReport({ fromDate, toDate, panelCompanyId }) {
     prisma.clinicOpdVisit.findMany({
       where: visitWhere,
       orderBy: { createdAt: 'asc' },
-      select: { serialNo: true, patientName: true, department: true, totalAmount: true, createdAt: true, panelCompanyId: true, panelEmployeeId: true, panelDependentId: true },
+      select: { serialNo: true, patientName: true, department: true, totalAmount: true, createdAt: true, panelCompanyId: true, panelEmployeeId: true, panelDependentId: true, admitNo: true },
     }),
     prisma.clinicAntenatal.findMany({
       where: antWhere,
@@ -7207,8 +7485,16 @@ async function getPanelOpdAdmitReport({ fromDate, toDate, panelCompanyId }) {
     }),
   ]);
 
+  // A slip with the Admit # of an admission is on that admission's bill — the
+  // Admit side lists it under the admission (it picks slips by Admit #), so it
+  // is left out here, or it would count twice (owner, 2026-12-28).
+  const admitNos = [...new Set(visits.map((v) => String(v.admitNo || '').trim()).filter(Boolean))];
+  const admittedNos = new Set(admitNos.length
+    ? (await prisma.clinicAdmission.findMany({ where: { admissionNo: { in: admitNos } }, select: { admissionNo: true } })).map((a) => a.admissionNo)
+    : []);
   const slips = [
-    ...visits.map((v) => ({ ...v, dept: v.department || 'General OPD', slipNo: v.serialNo, amount: Number(v.totalAmount) || 0 })),
+    ...visits.filter((v) => !admittedNos.has(String(v.admitNo || '').trim()))
+      .map(({ admitNo, ...v }) => ({ ...v, dept: v.department || 'General OPD', slipNo: v.serialNo, amount: Number(v.totalAmount) || 0 })),
     ...antenatals.map((a) => ({ ...a, dept: 'Antenatal', slipNo: a.serialNo || a.antenatalNo, amount: Number(a.amount) || 0 })),
   ].sort((x, y) => new Date(x.createdAt) - new Date(y.createdAt));
 
@@ -7244,9 +7530,11 @@ async function getPanelOpdAdmitReport({ fromDate, toDate, panelCompanyId }) {
         slip: 0,
         amount: 0,
         deptMap: new Map(),
+        serials: [],
       });
     }
     const g = groups.get(key);
+    if (sl.department !== undefined) g.serials.push(sl.serialNo);
     g.slip += 1;
     g.amount += sl.amount;
     if (!g.deptMap.has(sl.dept)) g.deptMap.set(sl.dept, { dept: sl.dept, slip: 0, amount: 0, slips: [] });
@@ -7256,7 +7544,38 @@ async function getPanelOpdAdmitReport({ fromDate, toDate, panelCompanyId }) {
     d.slips.push({ slipNo: sl.slipNo, patientName: sl.patientName, amount: sl.amount });
   }
 
-  const admissions = [...groups.values()].map(({ deptMap, ...g }) => ({ ...g, depts: [...deptMap.values()] }));
+  // Medicine (owner, 2026-12-28), two lines kept apart — the same lines the
+  // panel bills read for the visit's slips:
+  //   AL SHIFA   — Al Shifa Pharmacy GINs, less accepted returns;
+  //   FAIR PRICE — the Hospital Store: Inventory GD "Panel Slip" → GIN →
+  //                Sales Invoice 'panel_opd' (MRN returns are minus lines).
+  // Medicine moved onto an admission is off its slip, so it isn't counted
+  // here and on the Admit side both.
+  const allSerials = [...new Set([...groups.values()].flatMap((g) => g.serials))];
+  const alShifaBySlip = new Map();
+  const fairPriceBySlip = new Map();
+  const [alShifaRows, fairPriceRows] = await Promise.all([
+    slipPharmacyRows(allSerials),
+    allSerials.length ? prisma.inventorySalesInvoice.findMany({
+      where: { customerType: 'panel_opd', customerName: { in: allSerials } },
+      select: { customerName: true, totalAmount: true },
+    }) : [],
+  ]);
+  alShifaRows.forEach((r) => alShifaBySlip.set(r.slipNo, (alShifaBySlip.get(r.slipNo) || 0) + Number(r.amount || 0)));
+  fairPriceRows.forEach((r) => fairPriceBySlip.set(r.customerName, (fairPriceBySlip.get(r.customerName) || 0) + Number(r.totalAmount || 0)));
+  const addMedicine = (g, dept, bySlip) => {
+    const slipsWithMed = [...new Set(g.serials)].map((no) => ({ slipNo: no, amount: Math.round((bySlip.get(no) || 0) * 100) / 100 })).filter((x) => Math.abs(x.amount) >= 0.005);
+    if (!slipsWithMed.length) return;
+    const amount = Math.round(slipsWithMed.reduce((t, x) => t + x.amount, 0) * 100) / 100;
+    g.deptMap.set(dept, { dept, slip: 0, amount, slips: slipsWithMed.map((x) => ({ slipNo: x.slipNo, patientName: g.patientName, amount: x.amount })) });
+    g.amount += amount;
+  };
+  for (const g of groups.values()) {
+    addMedicine(g, 'AL SHIFA', alShifaBySlip);
+    addMedicine(g, 'FAIR PRICE', fairPriceBySlip);
+  }
+
+  const admissions = [...groups.values()].map(({ deptMap, serials, ...g }) => ({ ...g, depts: [...deptMap.values()] }));
   const totals = admissions.reduce((t, g) => { t.slip += g.slip; t.amount += g.amount; return t; }, { admissionCount: admissions.length, slip: 0, amount: 0 });
   return { admissions, totals };
 }
@@ -7380,6 +7699,7 @@ async function getLivePanelAdmitRows({ dateType, fromDate, toDate, panelCompanyI
   const compName = new Map(companies.map((c) => [c.id, c.name]));
   const visitsByAdm = new Map();
   visits.forEach((v) => { if (!visitsByAdm.has(v.admitNo)) visitsByAdm.set(v.admitNo, []); visitsByAdm.get(v.admitNo).push(v); });
+  const medicine = await admissionMedicineTotals(rows);
 
   return rows.map((a) => {
     const depts = [{ dept: 'ADMIT', slip: 1, amount: 0, slips: [{ slipNo: a.serialNo || a.admissionNo, patientName: a.patientName, amount: 0 }] }];
@@ -7392,6 +7712,10 @@ async function getLivePanelAdmitRows({ dateType, fromDate, toDate, panelCompanyI
       d.amount += amount;
       d.slips.push({ slipNo: v.serialNo, patientName: v.patientName, amount });
     });
+    // The two medicine lines, apart (owner, 2026-12-28).
+    const med = medicine.get(a.id);
+    if (med && Math.abs(med.alShifa) >= 0.005) depts.push({ dept: 'AL SHIFA', slip: 0, amount: med.alShifa, slips: [] });
+    if (med && Math.abs(med.fairPrice) >= 0.005) depts.push({ dept: 'FAIR PRICE', slip: 0, amount: med.fairPrice, slips: [] });
     return {
       admissionNo: a.admissionNo,
       patientName: a.patientName,
@@ -7405,6 +7729,56 @@ async function getLivePanelAdmitRows({ dateType, fromDate, toDate, panelCompanyI
       depts,
     };
   });
+}
+
+// OPD / Admit Report (owner, 2026-12-28): each admission's medicine per
+// store, kept apart — AL SHIFA (Al Shifa Hospital Pharmacy: its GIN lines /
+// the Outside Store lines under that store) and FAIR PRICE (the Hospital
+// Store's sales invoices). Once D&R is opened, from the Discharge Bill's
+// Pharmacy rows (excluded rows left out; an old bill's one "Pharmacy" row,
+// from before the per-store split, was the Hospital Store's); before that,
+// the Provisional Bill's — nothing when its Pharmacy is excluded from the
+// bill. Other Outside Stores aren't either column.
+async function admissionMedicineTotals(adms) {
+  const out = new Map();
+  const ids = adms.map((a) => a.id);
+  if (!ids.length) return out;
+  const add = (id, key, amt) => {
+    const m = out.get(id) || { alShifa: 0, fairPrice: 0 };
+    m[key] = Math.round((m[key] + (Number(amt) || 0)) * 100) / 100;
+    out.set(id, m);
+  };
+  const [drRows, flags] = await Promise.all([
+    prisma.clinicDischargeBillItem.findMany({ where: { admissionId: { in: ids } }, select: { admissionId: true, source: true, description: true, amount: true, excluded: true } }),
+    prisma.clinicAdmission.findMany({ where: { id: { in: ids } }, select: { id: true, admissionNo: true, pharmacyBillExcluded: true } }),
+  ]);
+  const opened = new Set(drRows.map((r) => r.admissionId));
+  for (const r of drRows) {
+    if (r.source !== 'pharmacy' || r.excluded) continue;
+    const k = pharmacyStoreKey(r.description);
+    if (k === AL_SHIFA_PHARMACY_NAME) add(r.admissionId, 'alShifa', r.amount);
+    else if (k === HOSPITAL_PHARMACY_STORE_NAME || k === 'PHARMACY') add(r.admissionId, 'fairPrice', r.amount);
+  }
+  const prov = flags.filter((a) => !opened.has(a.id) && !a.pharmacyBillExcluded);
+  if (!prov.length) return out;
+  const [outside, invoices] = await Promise.all([
+    prisma.clinicProvisionalPharmacyItem.findMany({
+      where: { admissionId: { in: prov.map((a) => a.id) } },
+      select: { admissionId: true, amount: true, store: { select: { name: true } } },
+    }),
+    prisma.inventorySalesInvoice.findMany({
+      where: { customerType: 'admission', customerName: { in: prov.map((a) => a.admissionNo) } },
+      orderBy: { invoiceDate: 'asc' },
+    }),
+  ]);
+  outside.forEach((pi) => { if (pharmacyStoreKey(pi.store?.name) === AL_SHIFA_PHARMACY_NAME) add(pi.admissionId, 'alShifa', pi.amount); });
+  const idByNo = new Map(prov.map((a) => [a.admissionNo, a.id]));
+  const invByAdm = new Map();
+  invoices.forEach((si) => { if (!invByAdm.has(si.customerName)) invByAdm.set(si.customerName, []); invByAdm.get(si.customerName).push(si); });
+  for (const [no, lines] of invByAdm) {
+    effectiveAdmissionInvoiceLines(lines).forEach((si) => add(idByNo.get(no), 'fairPrice', si.totalAmount));
+  }
+  return out;
 }
 
 // Panels > Reports > Doctor Wise Statement — bulk import for the legacy
@@ -8660,13 +9034,22 @@ async function assertOpdBillOpen(billId) {
 // real slip first — see convertPatientVisitToOpdBill.
 async function searchPanelOpdBills(q) {
   const term = String(q || '').trim();
+  // A slip that became an admission (Admit # on it) is billed on that
+  // admission, not on an OPD Bill — hidden here, like the PatientVisit half
+  // below (owner, 2026-12-28). One whose OPD Bill is already open stays
+  // listed, so that bill can still be finished and closed.
+  const openBillVisitIds = (await prisma.clinicPanelOpdBill.findMany({ where: { closedAt: null }, select: { opdVisitId: true } }))
+    .map((b) => b.opdVisitId);
   const rows = await prisma.clinicOpdVisit.findMany({
     where: {
       paymentType: { equals: 'panel', mode: 'insensitive' },
       status: 'active',
       adjustPayment: false,
       department: { in: OPD_BILL_PRIMARY_DEPTS },
-      ...(term ? { OR: [{ serialNo: { contains: term, mode: 'insensitive' } }, { patientName: { contains: term, mode: 'insensitive' } }] } : {}),
+      AND: [
+        { OR: [{ admitNo: null }, ...(openBillVisitIds.length ? [{ id: { in: openBillVisitIds } }] : [])] },
+        ...(term ? [{ OR: [{ serialNo: { contains: term, mode: 'insensitive' } }, { patientName: { contains: term, mode: 'insensitive' } }] }] : []),
+      ],
     },
     orderBy: { id: 'desc' },
     take: 100,
@@ -9264,11 +9647,150 @@ async function setPanelOpdBillExcluded(billId, { pharmacy, diagnostic }) {
 }
 
 async function closePanelOpdBill(billId, { closedBy } = {}) {
-  await assertOpdBillOpen(billId);
-  return prisma.clinicPanelOpdBill.update({
+  const bill = await assertOpdBillOpen(billId);
+  const by = closedBy ? String(closedBy).trim() || null : null;
+  const updated = await prisma.clinicPanelOpdBill.update({
     where: { id: Number(billId) },
-    data: { closedAt: new Date(), closedBy: closedBy ? String(closedBy).trim() || null : null },
+    data: { closedAt: new Date(), closedBy: by },
   });
+  await logPanelOpdStatus({
+    stage: 'opd-bill', opdBillId: bill.id, opdVisitId: bill.opdVisitId, serialNo: bill.serialNo,
+    patientName: bill.patientName || '', fromStatus: 'open', toStatus: 'closed', changedBy: by,
+  });
+  return updated;
+}
+
+// ─── Panels > Transaction > OPD File Reopen (migration 112) ─────────────────
+// The OPD chain's three Close doors had no way back (owner, 2026-12-28).
+// Same idea as Admission Status Change for IPD files: a reason is required
+// and every close / reopen is logged (Panels > Reports > OPD Status History).
+// Who: the Super Admin or a user given the "OPD File Reopen" Admin option
+// (checked on the route). The IPD side (assertBillingNotClosed) is untouched.
+const PANEL_OPD_STAGES = { 'opd-bill': 'OPD Bill', distribution: 'Distribution OPD', billing: 'Billing (OPD)' };
+
+// A close must never fail because its history line could not be written
+// (e.g. migration 112 not run yet) — the line is skipped with a warning.
+async function logPanelOpdStatus(data) {
+  try {
+    await prisma.clinicPanelOpdStatusLog.create({ data });
+  } catch (err) {
+    console.warn('[panel-opd-status-log] not written:', err.message);
+  }
+}
+
+// Panel OPD files with at least one closed stage, newest close first. One row
+// per slip: its OPD Bill (+ Distribution OPD) and its Billing slip bill.
+async function searchPanelOpdFilesForReopen(q) {
+  const term = String(q || '').trim();
+  const has = (field) => ({ [field]: { contains: term, mode: 'insensitive' } });
+  const [closedBills, closedHeaders] = await Promise.all([
+    prisma.clinicPanelOpdBill.findMany({
+      where: { AND: [
+        { OR: [{ closedAt: { not: null } }, { distClosedAt: { not: null } }] },
+        ...(term ? [{ OR: [has('serialNo'), has('patientName')] }] : []),
+      ] },
+      select: { opdVisitId: true },
+      orderBy: { id: 'desc' },
+      take: 100,
+    }),
+    prisma.clinicPanelOpdBillingHeader.findMany({
+      where: {
+        closedAt: { not: null },
+        ...(term ? { OR: [has('patientName'), { opdVisit: has('serialNo') }, { opdVisit: has('patientName') }] } : {}),
+      },
+      select: { opdVisitId: true },
+      orderBy: { closedAt: 'desc' },
+      take: 100,
+    }),
+  ]);
+  const ids = [...new Set([...closedBills, ...closedHeaders].map((r) => r.opdVisitId))];
+  if (!ids.length) return [];
+  const [visits, bills, headers, cheques] = await Promise.all([
+    prisma.clinicOpdVisit.findMany({ where: { id: { in: ids } }, select: { id: true, serialNo: true, patientName: true, department: true, createdAt: true, admitNo: true } }),
+    prisma.clinicPanelOpdBill.findMany({ where: { opdVisitId: { in: ids } } }),
+    prisma.clinicPanelOpdBillingHeader.findMany({ where: { opdVisitId: { in: ids } }, select: { opdVisitId: true, patientName: true, closedAt: true, closedBy: true, billingDate: true } }),
+    prisma.clinicPanelChequeReceiptOpdItem.findMany({ where: { opdVisitId: { in: ids } }, select: { opdVisitId: true } }),
+  ]);
+  const billBy = new Map(bills.map((b) => [b.opdVisitId, b]));
+  const headerBy = new Map(headers.map((h) => [h.opdVisitId, h]));
+  const chequeIds = new Set(cheques.map((c) => c.opdVisitId));
+  const rows = visits.map((v) => {
+    const b = billBy.get(v.id);
+    const h = headerBy.get(v.id);
+    const lastClose = Math.max(
+      ...[b?.closedAt, b?.distClosedAt, h?.closedAt].filter(Boolean).map((d) => new Date(d).getTime()), 0,
+    );
+    return {
+      opdVisitId: v.id,
+      serialNo: v.serialNo,
+      patientName: h?.patientName || b?.patientName || v.patientName || '',
+      department: v.department,
+      slipDate: v.createdAt,
+      admitNo: v.admitNo || null,
+      opdBill: b ? { id: b.id, closedAt: b.closedAt, closedBy: b.closedBy, distClosedAt: b.distClosedAt, distClosedBy: b.distClosedBy } : null,
+      billing: h ? { closedAt: h.closedAt, closedBy: h.closedBy, billingDate: h.billingDate } : null,
+      chequeReceived: chequeIds.has(v.id),
+      lastClose,
+    };
+  });
+  return rows.sort((a, b) => b.lastClose - a.lastClose);
+}
+
+async function reopenPanelOpdStage({ stage, opdBillId, opdVisitId, reason, changedBy }) {
+  if (!PANEL_OPD_STAGES[stage]) throw Object.assign(new Error('Choose what to reopen'), { status: 400 });
+  const why = String(reason || '').trim();
+  if (!why) throw Object.assign(new Error('A reason is required'), { status: 400 });
+  const by = changedBy ? String(changedBy).trim() || null : null;
+
+  if (stage === 'billing') {
+    const header = await prisma.clinicPanelOpdBillingHeader.findUnique({
+      where: { opdVisitId: Number(opdVisitId) },
+      include: { opdVisit: { select: { serialNo: true, patientName: true } } },
+    });
+    if (!header) throw Object.assign(new Error('Billing of this slip not found'), { status: 404 });
+    if (!header.closedAt) throw Object.assign(new Error('This Billing is already open'), { status: 400 });
+    await prisma.$transaction([
+      // Billing Date stays — it may have been typed in the header.
+      prisma.clinicPanelOpdBillingHeader.update({ where: { opdVisitId: header.opdVisitId }, data: { closedAt: null, closedBy: null } }),
+      prisma.clinicPanelOpdStatusLog.create({ data: {
+        stage, opdVisitId: header.opdVisitId, serialNo: header.opdVisit?.serialNo || '',
+        patientName: header.patientName || header.opdVisit?.patientName || '',
+        fromStatus: 'closed', toStatus: 'open', reason: why, prevClosedAt: header.closedAt, prevClosedBy: header.closedBy, changedBy: by,
+      } }),
+    ]);
+    return { ok: true };
+  }
+
+  const bill = await prisma.clinicPanelOpdBill.findUnique({ where: { id: Number(opdBillId) } });
+  if (!bill) throw Object.assign(new Error('OPD Bill not found'), { status: 404 });
+  let data;
+  let prevClosedAt;
+  let prevClosedBy;
+  if (stage === 'distribution') {
+    if (!bill.distClosedAt) throw Object.assign(new Error('Distribution OPD of this file is already open'), { status: 400 });
+    // Discount / Other Income stay; the next Close File sets them again.
+    data = { distClosedAt: null, distClosedBy: null };
+    prevClosedAt = bill.distClosedAt;
+    prevClosedBy = bill.distClosedBy;
+  } else {
+    if (!bill.closedAt) throw Object.assign(new Error('This OPD Bill is already open'), { status: 400 });
+    if (bill.distClosedAt) throw Object.assign(new Error('Distribution OPD of this file is closed — reopen Distribution OPD first'), { status: 400 });
+    data = { closedAt: null, closedBy: null };
+    prevClosedAt = bill.closedAt;
+    prevClosedBy = bill.closedBy;
+  }
+  await prisma.$transaction([
+    prisma.clinicPanelOpdBill.update({ where: { id: bill.id }, data }),
+    prisma.clinicPanelOpdStatusLog.create({ data: {
+      stage, opdBillId: bill.id, opdVisitId: bill.opdVisitId, serialNo: bill.serialNo, patientName: bill.patientName || '',
+      fromStatus: 'closed', toStatus: 'open', reason: why, prevClosedAt, prevClosedBy, changedBy: by,
+    } }),
+  ]);
+  return { ok: true };
+}
+
+async function getPanelOpdStatusHistory() {
+  return prisma.clinicPanelOpdStatusLog.findMany({ orderBy: [{ changedAt: 'desc' }, { id: 'desc' }] });
 }
 
 // ─── Pharmacy Stores (Provisional Bill > Pharmacy > Outside Hospital Store) ───
@@ -10394,7 +10916,7 @@ async function finalizePanelOpdDist(billId, { discountAmount, otherIncome, chang
   if (balance > 0) {
     throw Object.assign(new Error(`The file cannot be closed — Balance Rs. ${balance.toFixed(2)} is still due. Tick "Goes to Other Income"`), { status: 400 });
   }
-  return prisma.clinicPanelOpdBill.update({
+  const updated = await prisma.clinicPanelOpdBill.update({
     where: { id: Number(billId) },
     data: {
       distDiscount: discountAmount != null ? Number(discountAmount) : null,
@@ -10403,6 +10925,11 @@ async function finalizePanelOpdDist(billId, { discountAmount, otherIncome, chang
       distClosedBy: changedBy ? String(changedBy).trim() || null : null,
     },
   });
+  await logPanelOpdStatus({
+    stage: 'distribution', opdBillId: updated.id, opdVisitId: updated.opdVisitId, serialNo: updated.serialNo,
+    patientName: updated.patientName || '', fromStatus: 'open', toStatus: 'closed', changedBy: updated.distClosedBy,
+  });
+  return updated;
 }
 
 // ─── Patient Visits ───────────────────────────────────────────────────────────
@@ -14921,7 +15448,9 @@ async function updateOpdVisitFull(id, payload = {}, { isSuperAdmin = false } = {
       after: fullEditSnapshot(after),
     },
   });
-  return { visit: after, totals, warnings };
+  // Admit # / Adjust Payment may have changed — the medicine follows.
+  const medicine = await followSlipMedicine(after.serialNo);
+  return { visit: after, totals, warnings, ...medicine };
 }
 
 async function getOpdVisitEditLogs(visitId) {
@@ -15358,6 +15887,9 @@ module.exports = {
   deletePanelOpdBillPharmacyItem,
   setPanelOpdBillExcluded,
   closePanelOpdBill,
+  searchPanelOpdFilesForReopen,
+  reopenPanelOpdStage,
+  getPanelOpdStatusHistory,
   searchPanelOpdDistributions,
   getPanelOpdDistDetail,
   addPanelOpdDistItem,
@@ -15418,6 +15950,9 @@ module.exports = {
   searchActiveAdmissionsForProvisionalBill,
   getAdmissionForAdjustment,
   updateAdmissionAdjustment,
+  listPanelVisitsForNewAdmission,
+  getAdmissionPanelVisits,
+  linkAdmissionPanelVisits,
   updateAdmissionStatus,
   getAdmissionWipeoutReport,
   getAdmissionStatusChangeHistory,

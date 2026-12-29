@@ -3,6 +3,7 @@ import { API_BASE_URL } from '../../config';
 // Al Shifa Hospital Pharmacy — its own API (/api/pharmacy), apart from Inventory.
 export const PHARMACY_NAME = 'AL SHIFA HOSPITAL PHARMACY';
 const API = `${API_BASE_URL}/api/pharmacy`;
+export const PHARMACY_API = API;
 export const CLINIC_API = `${API_BASE_URL}/api/clinic`;
 export const EMPLOYEES_API = `${API_BASE_URL}/api/employees`;
 // GD departments = Inventory → Master Setup → Departments (owner, 2026-11-17).

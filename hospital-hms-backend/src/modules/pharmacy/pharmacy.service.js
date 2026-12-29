@@ -16,8 +16,9 @@ const { fullPatientName } = require('../../utils/patientName');
 // makes, in the same save, the same Outside Store line on the Provisional
 // Bill that staff type by hand (store "AL SHIFA HOSPITAL PHARMACY"); from
 // there it is the hand-typed flow, nothing new. An accepted MRN adds a minus
-// "Return:" line for each GIN line still on the bill. Panel Slip # GINs
-// don't reach any bill yet.
+// "Return:" line for each GIN line still on the bill. Panel Slip # GINs are
+// read live by the clinic's panel bills; a slip on an admission's bill has
+// its medicine moved onto that admission (syncSlipPharmacy, 2026-12-28).
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const text = (v) => {
@@ -69,29 +70,154 @@ async function searchMedicines(q) {
   });
 }
 
+// ─── Panel visit → one parent slip (owner, 2026-12-28) ───────────────────────
+// A panel patient's visit is every active panel slip of the same patient in
+// one hospital business day (08:00 → 07:59 PKT) — the same patient match as
+// the clinic's slips (Panel Employee + Dependent, else Company + Patient
+// Name). Its medicine goes on ONE slip, the parent: the day's first General
+// OPD / Consultant OPD slip, else the first Emergency / Ambulance slip, else
+// the day's first slip. The GD picker shows only parents.
+const PRIMARY_DEPTS = ['General OPD', 'Consultant OPD'];
+const EXEMPT_DEPTS = ['Emergency', 'Ambulance'];
+const VISIT_SELECT = {
+  id: true, serialNo: true, status: true, paymentType: true, patientType: true, patientName: true, department: true, createdAt: true,
+  panelCompanyId: true, panelEmployeeId: true, panelDependentId: true, admitNo: true, adjustPayment: true,
+};
+// The business day is named for its 08:00 start (08:00 PKT = 03:00 UTC).
+const bizDayOf = (d) => new Date(new Date(d).getTime() - 3 * 3600000).toISOString().slice(0, 10);
+const bizStart = (day) => new Date(`${day}T03:00:00.000Z`);
+const nameKey = (s) => String(s || '').trim().replace(/\s+/g, ' ').toUpperCase();
+const whoOf = (v) => (v.panelEmployeeId ? `e${v.panelEmployeeId}:${v.panelDependentId || 0}` : `c${v.panelCompanyId || 0}:${nameKey(v.patientName)}`);
+const visitKey = (v) => `${bizDayOf(v.createdAt)}|${whoOf(v)}`;
+const isPanelVisit = (v) => String(v?.paymentType || '').toLowerCase() === 'panel';
+function pickParent(members) {
+  const sorted = [...members].sort((a, b) => (new Date(a.createdAt) - new Date(b.createdAt)) || (a.id - b.id));
+  return sorted.find((m) => PRIMARY_DEPTS.includes(m.department))
+    || sorted.find((m) => EXEMPT_DEPTS.includes(m.department))
+    || sorted[0];
+}
+// Active panel slips in the given business days whose patient is one of
+// `people` (slip rows), grouped by visit key.
+async function visitGroups(people) {
+  const days = [...new Set(people.map((p) => bizDayOf(p.createdAt)))];
+  if (!days.length) return new Map();
+  const empIds = [...new Set(people.map((p) => p.panelEmployeeId).filter(Boolean))];
+  const names = [...new Set(people.filter((p) => !p.panelEmployeeId).map((p) => String(p.patientName || '').trim()).filter(Boolean))];
+  const who = [
+    ...(empIds.length ? [{ panelEmployeeId: { in: empIds } }] : []),
+    ...names.map((n) => ({ panelEmployeeId: null, patientName: { equals: n, mode: 'insensitive' } })),
+  ];
+  if (!who.length) return new Map();
+  const rows = await prisma.clinicOpdVisit.findMany({
+    where: {
+      paymentType: { equals: 'panel', mode: 'insensitive' },
+      status: 'active',
+      OR: days.map((d) => ({ createdAt: { gte: bizStart(d), lt: new Date(bizStart(d).getTime() + 86400000) } })),
+      AND: [{ OR: who }],
+    },
+    select: VISIT_SELECT,
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+  });
+  const groups = new Map();
+  for (const r of rows) {
+    const k = visitKey(r);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(r);
+  }
+  return groups;
+}
+// The parent slip of this slip's visit (the slip itself when it is the
+// parent, or when it isn't an active panel slip — assertPatient says why).
+async function parentSlipOf(slip) {
+  const v = await prisma.clinicOpdVisit.findUnique({ where: { serialNo: slip }, select: VISIT_SELECT });
+  if (!v || !isPanelVisit(v) || v.status !== 'active') return v;
+  const members = (await visitGroups([v])).get(visitKey(v)) || [v];
+  return pickParent(members);
+}
+// Every active panel slip of this slip's visit (oldest first); [] when it
+// isn't an active panel slip.
+async function visitSlipsOf(slip) {
+  const v = await prisma.clinicOpdVisit.findUnique({ where: { serialNo: slip }, select: VISIT_SELECT });
+  if (!v || !isPanelVisit(v) || v.status !== 'active') return [];
+  const members = (await visitGroups([v])).get(visitKey(v)) || [v];
+  return [...members].sort((a, b) => (new Date(a.createdAt) - new Date(b.createdAt)) || (a.id - b.id));
+}
+// GD picker: parent slips only, each with the visit's other slips.
+async function searchParentSlips(q) {
+  const term = text(q);
+  const candidates = await prisma.clinicOpdVisit.findMany({
+    where: {
+      paymentType: { equals: 'panel', mode: 'insensitive' },
+      status: 'active',
+      ...(term ? { OR: [{ serialNo: { contains: term, mode: 'insensitive' } }, { patientName: { contains: term, mode: 'insensitive' } }] } : {}),
+    },
+    select: VISIT_SELECT,
+    orderBy: { id: 'desc' },
+    take: 60,
+  });
+  const groups = await visitGroups(candidates);
+  const seen = new Set();
+  const out = [];
+  for (const c of candidates) {
+    const k = visitKey(c);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    const members = groups.get(k) || [c];
+    const parent = pickParent(members);
+    out.push({
+      id: parent.id,
+      admissionNo: parent.serialNo, // same key name as the clinic's slip search — the picker's row shape
+      patientName: fullPatientName(parent.patientType, parent.patientName),
+      department: parent.department || '',
+      createdAt: parent.createdAt,
+      admitNo: parent.admitNo && parent.adjustPayment ? parent.admitNo : null,
+      slips: members.filter((m) => m.id !== parent.id).map((m) => ({ serialNo: m.serialNo, department: m.department || '' })),
+    });
+  }
+  return out;
+}
+
+// A slip carried on an admission's bill (Admit # + Adjust Payment) has its
+// medicine on that admission's Provisional Bill, not on the slip.
+const linkedAdmissionNo = (v) => (v && v.status === 'active' && v.adjustPayment && text(v.admitNo)) || null;
+
 // Same rules as Inventory's GD/GIN (assertAdmissionOpenForIssue /
 // assertPanelSlipOpenForIssue): a real admission whose file isn't closed or
 // wiped out; a real, active panel slip whose company cheque hasn't come in.
-async function assertPatient({ admissionNumber, opdSlipNo }, verb = 'issued') {
+// toParent (new GD only): a slip # goes to its visit's parent slip, and a
+// parent slip on an admission's bill goes to that admission
+// (movedFromSlipNo keeps the slip).
+async function assertPatient({ admissionNumber, opdSlipNo }, verb = 'issued', { toParent = false } = {}) {
   const adm = text(admissionNumber);
-  const slip = text(opdSlipNo);
+  let slip = text(opdSlipNo);
   if (adm && slip) throw fail(400, 'Choose either an Admission # or a Panel Slip #, not both');
   if (adm) {
     const a = await prisma.clinicAdmission.findUnique({ where: { admissionNo: adm }, select: { status: true, patientTitle: true, patientName: true } });
     if (!a) throw fail(400, `Admission # ${adm} not found`);
     if (a.status === 'closed' || a.status === 'wipeout') throw fail(400, `Admission # ${adm} file is ${a.status === 'closed' ? 'closed' : 'wiped out'} — no more medicine can be ${verb} on it`);
-    return { admissionNumber: adm, opdSlipNo: null, patientName: fullPatientName(a.patientTitle, a.patientName) };
+    return { admissionNumber: adm, opdSlipNo: null, movedFromSlipNo: null, patientName: fullPatientName(a.patientTitle, a.patientName) };
   }
   if (slip) {
-    const v = await prisma.clinicOpdVisit.findUnique({ where: { serialNo: slip }, select: { id: true, status: true, paymentType: true, patientType: true, patientName: true } });
+    const typed = slip;
+    let v = await prisma.clinicOpdVisit.findUnique({ where: { serialNo: slip }, select: VISIT_SELECT });
     if (!v) throw fail(400, `Slip # ${slip} not found`);
-    if (String(v.paymentType || '').toLowerCase() !== 'panel') throw fail(400, `Slip # ${slip} is not a panel slip`);
+    if (!isPanelVisit(v)) throw fail(400, `Slip # ${slip} is not a panel slip`);
     if (v.status !== 'active') throw fail(400, `Slip # ${slip} has been cancelled`);
+    if (toParent) {
+      v = (await parentSlipOf(slip)) || v;
+      slip = v.serialNo;
+    }
+    const linked = toParent ? linkedAdmissionNo(v) : null;
+    if (linked) {
+      const onAdm = await assertPatient({ admissionNumber: linked }, verb);
+      return { ...onAdm, movedFromSlipNo: slip, typedSlipNo: typed };
+    }
     const cheque = await prisma.clinicPanelChequeReceiptOpdItem.findUnique({ where: { opdVisitId: v.id }, select: { id: true } });
-    if (cheque) throw fail(400, `Slip # ${slip}: the panel cheque has come in (bill final) — no more medicine can be ${verb} on it`);
-    return { admissionNumber: null, opdSlipNo: slip, patientName: fullPatientName(v.patientType, v.patientName) };
+    const partOf = slip !== typed ? ` (the parent slip of Slip # ${typed}'s visit)` : '';
+    if (cheque) throw fail(400, `Slip # ${slip}${partOf}: the panel cheque has come in (bill final) — no more medicine can be ${verb} on it`);
+    return { admissionNumber: null, opdSlipNo: slip, movedFromSlipNo: null, typedSlipNo: typed, patientName: fullPatientName(v.patientType, v.patientName) };
   }
-  return { admissionNumber: null, opdSlipNo: null, patientName: null };
+  return { admissionNumber: null, opdSlipNo: null, movedFromSlipNo: null, patientName: null };
 }
 
 // ─── Provisional Bill (owner, 2026-12-16) ────────────────────────────────────
@@ -122,7 +248,8 @@ async function createGD({ requestDate, departmentId, admissionNumber, opdSlipNo,
   const dept = departmentId ? await prisma.inventoryDepartment.findUnique({ where: { id: Number(departmentId) }, select: { id: true, name: true, status: true } }) : null;
   if (!dept) throw fail(400, 'Select the Department');
   if (dept.status !== 'active') throw fail(400, `Department ${dept.name} is inactive`);
-  const patient = await assertPatient({ admissionNumber, opdSlipNo });
+  // A Panel Slip # goes to its visit's parent slip (owner, 2026-12-28).
+  const patient = await assertPatient({ admissionNumber, opdSlipNo }, 'issued', { toParent: true });
 
   const lines = (Array.isArray(items) ? items : []).map((it, i) => ({ medicineId: Number(it.medicineId), quantity: Number(it.quantity), i }));
   if (!lines.length) throw fail(400, 'Add at least one medicine');
@@ -133,7 +260,14 @@ async function createGD({ requestDate, departmentId, admissionNumber, opdSlipNo,
   const missing = lines.find((l) => !medById.has(l.medicineId));
   if (missing) throw fail(400, `Line ${missing.i + 1}: medicine not found in the Medicine List`);
 
-  return withCodeRetry(() => prisma.$transaction(async (tx) => {
+  // Where it really went, for the save message.
+  const typed = patient.typedSlipNo;
+  const via = typed && patient.movedFromSlipNo && patient.movedFromSlipNo !== typed ? ` (Slip # ${typed} is part of its visit)` : '';
+  const note = typed && patient.admissionNumber
+    ? `Slip # ${patient.movedFromSlipNo}${via} is on Admission # ${patient.admissionNumber}'s bill — this GD is on Admission # ${patient.admissionNumber}`
+    : typed && patient.opdSlipNo !== typed ? `Slip # ${typed} is part of Slip # ${patient.opdSlipNo}'s visit — this GD is on Slip # ${patient.opdSlipNo}` : null;
+
+  const gd = await withCodeRetry(() => prisma.$transaction(async (tx) => {
     const code = await nextCode(tx, 'pharmacyGD', 'gd', day);
     return tx.pharmacyGD.create({
       data: {
@@ -143,6 +277,7 @@ async function createGD({ requestDate, departmentId, admissionNumber, opdSlipNo,
         departmentName: dept.name,
         admissionNumber: patient.admissionNumber,
         opdSlipNo: patient.opdSlipNo,
+        movedFromSlipNo: patient.movedFromSlipNo,
         // A typed name wins; otherwise the admission's / slip's own name.
         patientName: text(patientName) || patient.patientName,
         comment: text(comment),
@@ -157,6 +292,7 @@ async function createGD({ requestDate, departmentId, admissionNumber, opdSlipNo,
       include: GD_INCLUDE,
     });
   }));
+  return note ? { ...gd, note } : gd;
 }
 
 function dateRangeWhere(field, from, to) {
@@ -219,8 +355,21 @@ const lineStatus = (requested, issued) => (issued + QTY_EPS >= requested ? 'issu
 async function createGIN({ gdId, issueDate, issuedToId, items, createdByName } = {}) {
   const day = isIsoDate(issueDate) ? issueDate : pktToday();
   if (day > pktToday()) throw fail(400, 'Issue Date can\'t be in the future');
-  const gd = await prisma.pharmacyGD.findUnique({ where: { id: Number(gdId) }, include: { items: true } });
+  let gd = await prisma.pharmacyGD.findUnique({ where: { id: Number(gdId) }, include: { items: true } });
   if (!gd) throw fail(404, 'Select the GD to issue against');
+  // A slip GD whose slip went onto (or off) an admission's bill since: its
+  // medicine moves first, so this GIN bills where the slip is billed (owner,
+  // 2026-12-28).
+  const gdSlip = gd.opdSlipNo || gd.movedFromSlipNo;
+  if (gdSlip) {
+    const v = await prisma.clinicOpdVisit.findUnique({ where: { serialNo: gdSlip }, select: VISIT_SELECT });
+    const target = linkedAdmissionNo(v);
+    if (v?.status === 'active' && (target ? gd.admissionNumber !== target : gd.admissionNumber != null)) {
+      const r = await syncSlipPharmacy(gdSlip);
+      if (r.skipped) throw fail(400, r.skipped);
+      gd = await prisma.pharmacyGD.findUnique({ where: { id: gd.id }, include: { items: true } });
+    }
+  }
   if (gd.status === 'closed') throw fail(400, `GD ${gd.code} is fully issued`);
   if (day < gd.requestDate.toISOString().slice(0, 10)) throw fail(400, 'Issue Date can\'t be before the GD\'s Request Date');
   // The patient's file / slip must still be open now, as in Inventory.
@@ -272,7 +421,7 @@ async function createGIN({ gdId, issueDate, issuedToId, items, createdByName } =
         code, gdId: gd.id, issueDate: new Date(`${day}T00:00:00Z`),
         issuedToId: issuedTo.id, issuedToName: issuedTo.name,
         departmentId: gd.departmentId, departmentName: gd.departmentName,
-        admissionNumber: gd.admissionNumber, opdSlipNo: gd.opdSlipNo, patientName: gd.patientName,
+        admissionNumber: gd.admissionNumber, opdSlipNo: gd.opdSlipNo, movedFromSlipNo: gd.movedFromSlipNo, patientName: gd.patientName,
         totalAmount: round2(ginLines.reduce((s, l) => s + l.amount, 0)),
         createdByName: text(createdByName),
         // Its lines go onto the Provisional Bill below, in this transaction.
@@ -373,6 +522,7 @@ async function returnableFor({ admissionNumber, opdSlipNo } = {}) {
   const adm = text(admissionNumber);
   const slip = text(opdSlipNo);
   if (!adm && !slip) throw fail(400, 'Enter an Admission # or a Slip #');
+  await followSlipLinks({ admissionNumber: adm, opdSlipNo: adm ? null : slip });
   const gins = await prisma.pharmacyGIN.findMany({
     where: adm ? { admissionNumber: adm } : { opdSlipNo: slip },
     include: { items: { orderBy: { id: 'asc' } } },
@@ -400,6 +550,7 @@ async function createMRN({ admissionNumber, opdSlipNo, reason, items, requestedB
   const adm = text(admissionNumber);
   const slip = text(opdSlipNo);
   if (!adm && !slip) throw fail(400, 'Enter an Admission # or a Slip #');
+  await followSlipLinks({ admissionNumber: adm, opdSlipNo: adm ? null : slip });
   // As for a GIN: the file / panel slip must still be open.
   await assertPatient({ admissionNumber: adm, opdSlipNo: adm ? null : slip }, 'returned');
   const day = pktToday();
@@ -427,7 +578,7 @@ async function createMRN({ admissionNumber, opdSlipNo, reason, items, requestedB
       data: {
         code: await nextCode(tx, 'pharmacyMRN', 'mrn', day),
         returnDate: new Date(`${day}T00:00:00Z`),
-        admissionNumber: first.admissionNumber, opdSlipNo: first.opdSlipNo, patientName: first.patientName,
+        admissionNumber: first.admissionNumber, opdSlipNo: first.opdSlipNo, movedFromSlipNo: first.movedFromSlipNo, patientName: first.patientName,
         departmentId: first.departmentId, departmentName: first.departmentName,
         reason: text(reason), status: 'pending', totalAmount: round2(total),
         requestedByName: text(requestedByName),
@@ -501,6 +652,137 @@ async function verifyMRN(id, { action, note, verifiedByName } = {}) {
     }
     return tx.pharmacyMRN.findUnique({ where: { id: mrnId }, include: MRN_INCLUDE });
   });
+}
+
+// ─── Slip on an admission's bill → its medicine follows (owner, 2026-12-28) ──
+// A panel slip given an Admit # with Adjust Payment is billed on that
+// admission's Provisional Bill, so its GDs / GINs / MRNs move there too:
+// Admission # set, the Slip # kept in movedFromSlipNo, each GIN line given
+// the same AL SHIFA line a GIN on the admission makes, each accepted return
+// its minus line. Link taken off → they move back onto the slip (their bill
+// lines go); Admit # changed → on to the new admission. Not changed: a
+// closed / wiped-out file's bill, a slip whose panel cheque has come in, a
+// cancelled slip. Safe to run any number of times (only rows not where the
+// link says are touched). If the admission's Discharge Bill was already
+// opened, its Pharmacy rows don't refresh by themselves — drOpened says so.
+async function syncSlipPharmacy(serialNo) {
+  const slip = text(serialNo);
+  const result = { store: 'AL SHIFA', slipNo: slip, to: null, from: [], moved: { gd: 0, gin: 0, mrn: 0 }, amount: 0, drOpened: [], skipped: null };
+  if (!slip) return result;
+  const v = await prisma.clinicOpdVisit.findUnique({ where: { serialNo: slip }, select: VISIT_SELECT });
+  if (!v) return result;
+  const own = { OR: [{ opdSlipNo: slip }, { movedFromSlipNo: slip }] };
+  const [gds, gins, mrns] = await Promise.all([
+    prisma.pharmacyGD.findMany({ where: own, select: { id: true, admissionNumber: true } }),
+    prisma.pharmacyGIN.findMany({ where: own, include: { items: { orderBy: { id: 'asc' } } }, orderBy: { id: 'asc' } }),
+    prisma.pharmacyMRN.findMany({ where: own, include: { items: { orderBy: { id: 'asc' } } }, orderBy: { id: 'asc' } }),
+  ]);
+  if (!gds.length && !gins.length && !mrns.length) return result;
+  const target = linkedAdmissionNo(v);
+  result.to = target;
+  const misplaced = (r) => (target ? r.admissionNumber !== target : r.admissionNumber != null);
+  const mGds = gds.filter(misplaced);
+  const mGins = gins.filter(misplaced);
+  const mMrns = mrns.filter(misplaced);
+  if (!mGds.length && !mGins.length && !mMrns.length) return result;
+  const skip = (why) => ({ ...result, skipped: why });
+  if (v.status !== 'active') return skip(`Slip # ${slip} is cancelled — its medicine was left where it is`);
+
+  const leaving = [...new Set([...mGds, ...mGins, ...mMrns].map((r) => r.admissionNumber).filter(Boolean))];
+  result.from = leaving;
+  const admNos = [...new Set([...leaving, ...(target ? [target] : [])])];
+  const adms = await prisma.clinicAdmission.findMany({ where: { admissionNo: { in: admNos } }, select: { id: true, admissionNo: true, status: true } });
+  const admBy = new Map(adms.map((a) => [a.admissionNo, a]));
+  if (target && !admBy.has(target)) return skip(`Admission # ${target} not found — Slip # ${slip}'s medicine stays where it is`);
+  for (const no of admNos) {
+    const a = admBy.get(no);
+    if (a && isClosedFile(a.status)) return skip(`Admission # ${no} file is ${a.status === 'closed' ? 'closed' : 'wiped out'} — Slip # ${slip}'s medicine can't move ${no === target ? 'onto' : 'off'} its bill`);
+  }
+  // Rows leaving or reaching the slip itself change the slip's panel bill.
+  const touchesSlip = !target || [...mGds, ...mGins, ...mMrns].some((r) => r.admissionNumber == null);
+  if (touchesSlip) {
+    const cheque = await prisma.clinicPanelChequeReceiptOpdItem.findUnique({ where: { opdVisitId: v.id }, select: { id: true } });
+    if (cheque) return skip(`Slip # ${slip}: the panel cheque has come in (bill final) — its medicine can't move`);
+  }
+  const accepted = mMrns.filter((m) => m.status === 'accepted');
+  let store = null;
+  if (target && (mGins.length || accepted.length)) {
+    try { store = await alShifaStore(prisma); } catch (e) { return skip(e.message); }
+  }
+  const tgt = target ? admBy.get(target) : null;
+  const pktDay = (d) => new Date(`${PKT_DAY.format(new Date(d))}T00:00:00Z`);
+
+  await prisma.$transaction(async (tx) => {
+    const ginItemIds = mGins.flatMap((g) => g.items.map((i) => i.id));
+    const mrnItemIds = mMrns.flatMap((m) => m.items.map((i) => i.id));
+    // Their lines on the admission they leave (or a stale copy) go first.
+    if (ginItemIds.length) await tx.clinicProvisionalPharmacyItem.deleteMany({ where: { sourceGinItemId: { in: ginItemIds } } });
+    if (mrnItemIds.length) await tx.clinicProvisionalPharmacyItem.deleteMany({ where: { sourceMrnItemId: { in: mrnItemIds } } });
+    const data = target
+      ? { admissionNumber: target, opdSlipNo: null, movedFromSlipNo: slip }
+      : { admissionNumber: null, opdSlipNo: slip, movedFromSlipNo: null };
+    if (mGds.length) await tx.pharmacyGD.updateMany({ where: { id: { in: mGds.map((r) => r.id) } }, data });
+    if (mGins.length) await tx.pharmacyGIN.updateMany({ where: { id: { in: mGins.map((r) => r.id) } }, data: { ...data, billedAt: target ? new Date() : null } });
+    if (mMrns.length) await tx.pharmacyMRN.updateMany({ where: { id: { in: mMrns.map((r) => r.id) } }, data });
+    if (!target) return;
+    // The same lines createGIN / verifyMRN make on an admission.
+    const ginLines = mGins.flatMap((g) => g.items.map((it) => ({
+      admissionId: tgt.id, storeId: store.id, medicine: it.medicineName, qty: it.quantity,
+      rate: Number(it.rate), amount: Number(it.amount), medDate: g.issueDate,
+      remarks: `GIN ${g.code}`, createdByName: g.createdByName, sourceGinItemId: it.id,
+    })));
+    if (ginLines.length) await tx.clinicProvisionalPharmacyItem.createMany({ data: ginLines });
+    // A return counts only while its GIN line is on this bill (as verifyMRN).
+    const returnItems = accepted.flatMap((m) => m.items.map((it) => ({ m, it })));
+    if (returnItems.length) {
+      const onBill = new Set((await tx.clinicProvisionalPharmacyItem.findMany({
+        where: { admissionId: tgt.id, sourceGinItemId: { in: returnItems.map((r) => r.it.ginItemId) } },
+        select: { sourceGinItemId: true },
+      })).map((r) => r.sourceGinItemId));
+      const minus = returnItems.filter((r) => onBill.has(r.it.ginItemId)).map(({ m, it }) => ({
+        admissionId: tgt.id, storeId: store.id, medicine: `Return: ${it.medicineName}`, qty: -it.quantity,
+        rate: Number(it.rate), amount: -Number(it.amount), medDate: m.verifiedAt ? pktDay(m.verifiedAt) : m.returnDate,
+        remarks: `MRN ${m.code}`, createdByName: m.verifiedByName, sourceMrnItemId: it.id,
+      }));
+      if (minus.length) await tx.clinicProvisionalPharmacyItem.createMany({ data: minus });
+    }
+  });
+
+  result.moved = { gd: mGds.length, gin: mGins.length, mrn: mMrns.length };
+  result.amount = round2(mGins.reduce((t, g) => t + Number(g.totalAmount || 0), 0) - accepted.reduce((t, m) => t + Number(m.totalAmount || 0), 0));
+  // Discharge Bill already opened → its Pharmacy rows need a hand update.
+  const touched = adms.filter((a) => a.admissionNo === target || leaving.includes(a.admissionNo));
+  if (touched.length) {
+    const opened = await prisma.clinicDischargeBillItem.groupBy({ by: ['admissionId'], where: { admissionId: { in: touched.map((a) => a.id) } } });
+    const openedIds = new Set(opened.map((o) => o.admissionId));
+    result.drOpened = touched.filter((a) => openedIds.has(a.id)).map((a) => a.admissionNo);
+  }
+  return result;
+}
+
+// Before an MRN reads / writes a patient's GINs: slips whose link moved
+// their medicine (above) are brought up to date, and a Slip # whose
+// medicine now sits on an admission points there.
+async function followSlipLinks({ admissionNumber, opdSlipNo }) {
+  const adm = text(admissionNumber);
+  const slip = text(opdSlipNo);
+  if (slip) {
+    const v = await prisma.clinicOpdVisit.findUnique({ where: { serialNo: slip }, select: VISIT_SELECT });
+    const linked = linkedAdmissionNo(v);
+    if (!linked) return;
+    const r = await syncSlipPharmacy(slip);
+    if (r.skipped) throw fail(400, r.skipped);
+    throw fail(400, `Slip # ${slip} is on Admission # ${linked}'s bill — its medicine is there now; enter Admission # ${linked}`);
+  }
+  if (adm) {
+    const slips = (await prisma.clinicOpdVisit.findMany({
+      where: { admitNo: adm, adjustPayment: true, status: 'active', paymentType: { equals: 'panel', mode: 'insensitive' } },
+      select: { serialNo: true },
+    })).map((x) => x.serialNo);
+    if (!slips.length) return;
+    const behind = await prisma.pharmacyGIN.findMany({ where: { opdSlipNo: { in: slips } }, select: { opdSlipNo: true }, distinct: ['opdSlipNo'] });
+    for (const b of behind) await syncSlipPharmacy(b.opdSlipNo);
+  }
 }
 
 // ─── Summary reports (owner, 2026-11-27) ─────────────────────────────────────
@@ -579,6 +861,9 @@ async function reportLines({ from, to } = {}) {
 }
 
 module.exports = {
-  searchMedicines, createGD, listGDs, getGD, createGIN, listGINs, getGIN, getSummary,
+  searchMedicines, searchParentSlips, parentSlipOf, visitSlipsOf, createGD, listGDs, getGD, createGIN, listGINs, getGIN, getSummary,
   returnableFor, createMRN, listMRNs, pendingMRNs, verifyMRN, reportLines,
+  syncSlipPharmacy,
+  // Panel visit grouping, for the clinic's Admission → OPD Visits popup.
+  visitHelpers: { bizDayOf, bizStart, nameKey, whoOf, visitKey, pickParent },
 };

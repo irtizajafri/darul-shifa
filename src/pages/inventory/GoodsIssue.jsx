@@ -25,8 +25,9 @@ import { API_BASE_URL } from '../../config';
 const CLINIC_API = `${API_BASE_URL}/api/clinic`;
 
 // ── Admission Lookup Modal — pick an admitted patient to fill Admission Number ─
-// mode 'slip' — same picker for the GD's "Panel Slip": active panel OPD slips
-// (Clinic's Panel Billing slip search), newest first.
+// mode 'slip' — same picker for the GD's "Panel Slip": one row per panel
+// visit, its parent slip (the day's first General / Consultant OPD slip;
+// owner, 2026-12-28), the visit's other slips shown under it, newest first.
 function AdmissionSearchModal({ onSelect, onClose, mode = 'admission' }) {
   const isSlip = mode === 'slip';
   const [q, setQ] = useState('');
@@ -36,7 +37,7 @@ function AdmissionSearchModal({ onSelect, onClose, mode = 'admission' }) {
 
   function runSearch(term) {
     fetch(isSlip
-      ? `${CLINIC_API}/opd-panel-billing/search?q=${encodeURIComponent(term)}`
+      ? `${API_BASE_URL}/api/inventory/panel-slips/search?q=${encodeURIComponent(term)}`
       : `${CLINIC_API}/admission/adjustment/search?q=${encodeURIComponent(term)}`)
       .then((r) => r.json())
       .then((j) => setRows(j.data || []))
@@ -86,9 +87,19 @@ function AdmissionSearchModal({ onSelect, onClose, mode = 'admission' }) {
               <tbody className="divide-y divide-slate-100">
                 {rows.map((r) => (
                   <tr key={r.id} onClick={() => onSelect(r)} className="cursor-pointer hover:bg-blue-50">
-                    <td className="px-4 py-2 font-medium">{r.admissionNo}</td>
-                    <td className="px-4 py-2">{r.patientName}</td>
-                    {isSlip && <td className="px-4 py-2 text-slate-500">{r.createdAt ? formatDate(r.createdAt) : ''}</td>}
+                    <td className="px-4 py-2 font-medium align-top">
+                      {r.admissionNo}
+                      {isSlip && r.department && <div className="text-[11px] font-normal text-slate-500">{r.department}</div>}
+                    </td>
+                    <td className="px-4 py-2 align-top">
+                      {r.patientName}
+                      {isSlip && r.slips?.length > 0 && (
+                        <div className="text-[11px] text-slate-500">
+                          Also on this visit: {r.slips.map((x) => `${x.serialNo}${x.department ? ` (${x.department})` : ''}`).join(', ')}
+                        </div>
+                      )}
+                    </td>
+                    {isSlip && <td className="px-4 py-2 text-slate-500 align-top">{r.createdAt ? formatDate(r.createdAt) : ''}</td>}
                   </tr>
                 ))}
                 {!rows.length && (
@@ -482,6 +493,8 @@ export default function GoodsIssue() {
       setGdComment('');
       setShowGDForm(false);
       setCreatedGDHeader(result);
+      // Typed a slip that isn't its visit's parent → where the GD went.
+      if (result?.note) toast(result.note, { icon: 'ℹ️', duration: 8000 });
       if (andPrint && result) printGDDocument(result, { printedBy: result.createdByName || user?.name || user?.email || '', generatedAt: new Date().toLocaleString('en-PK', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true }), targetWindow: printWin });
       else printWin?.close();
     } catch (err) {

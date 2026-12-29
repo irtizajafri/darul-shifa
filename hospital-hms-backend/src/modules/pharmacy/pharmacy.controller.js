@@ -18,6 +18,7 @@ const userName = (req, fallback) => req.user?.name || req.user?.email || fallbac
 module.exports = {
   getSummary:      wrap(() => service.getSummary()),
   searchMedicines: wrap((req) => service.searchMedicines(req.query.q)),
+  searchParentSlips: wrap((req) => service.searchParentSlips(req.query.q)),
   createGD:        wrap((req) => service.createGD(req.body || {})),
   listGDs:         wrap((req) => service.listGDs(req.query)),
   getGD:           wrap((req) => service.getGD(req.params.id)),

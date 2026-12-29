@@ -24,6 +24,14 @@ import AutoNumberField from '../../components/clinic/AutoNumberField';
 import { API_BASE_URL } from '../../config';
 import { fullPatientName, moveTitleOutOfName } from '../../utils/patientName';
 import { ADMISSION_CATEGORIES as CATEGORIES } from './admissionCategories';
+import { arrivedSlipsNotes } from '../../utils/pharmacyMoveNote';
+import PanelVisitsModal from '../../components/clinic/PanelVisitsModal';
+
+// Panel OPD visits the server put on this admission's bill (the ones ticked
+// in the OPD Visits popup), and the slips it left off, with why.
+function showArrivedSlips(arrived) {
+  arrivedSlipsNotes(arrived).forEach((n) => toast(n.text, { icon: n.warn ? '⚠️' : 'ℹ️', duration: 9000 }));
+}
 
 function fullName(emp) {
   return [emp.firstName, emp.middleName, emp.lastName].filter(Boolean).join(' ');
@@ -433,8 +441,9 @@ export default function Admission() {
     fetchAvailableBeds,
     fetchNextSerialNo,
     createAdmission,
+    fetchPanelVisitsForAdmission,
     checkAdmissionNoDuplicate,
-  } = useClinicStore(useShallow((s) => ({ doctors: s.doctors, fetchDoctors: s.fetchDoctors, roomCategories: s.roomCategories, fetchRoomCategories: s.fetchRoomCategories, surgeryTypes: s.surgeryTypes, fetchSurgeryTypes: s.fetchSurgeryTypes, searchEmployees: s.searchEmployees, fetchOpdPatientByMrNo: s.fetchOpdPatientByMrNo, fetchOpdVisitBySerial: s.fetchOpdVisitBySerial, searchOpdVisitsForAdmission: s.searchOpdVisitsForAdmission, fetchAvailableBeds: s.fetchAvailableBeds, fetchNextSerialNo: s.fetchNextSerialNo, createAdmission: s.createAdmission, checkAdmissionNoDuplicate: s.checkAdmissionNoDuplicate })));
+  } = useClinicStore(useShallow((s) => ({ doctors: s.doctors, fetchDoctors: s.fetchDoctors, roomCategories: s.roomCategories, fetchRoomCategories: s.fetchRoomCategories, surgeryTypes: s.surgeryTypes, fetchSurgeryTypes: s.fetchSurgeryTypes, searchEmployees: s.searchEmployees, fetchOpdPatientByMrNo: s.fetchOpdPatientByMrNo, fetchOpdVisitBySerial: s.fetchOpdVisitBySerial, searchOpdVisitsForAdmission: s.searchOpdVisitsForAdmission, fetchAvailableBeds: s.fetchAvailableBeds, fetchNextSerialNo: s.fetchNextSerialNo, createAdmission: s.createAdmission, checkAdmissionNoDuplicate: s.checkAdmissionNoDuplicate, fetchPanelVisitsForAdmission: s.fetchPanelVisitsForAdmission })));
   const { user } = useAuthStore();
   const printedBy = user?.name || user?.username || user?.email || '';
 
@@ -442,6 +451,28 @@ export default function Admission() {
   const [numKey, setNumKey] = useState(0); // bumps after a save — the auto Slip # / Admission # fields show the next numbers
   const [availableBeds, setAvailableBeds] = useState([]);
   const [saving, setSaving] = useState(false);
+  // OPD Visits popup on save (owner, 2026-12-28): { rows, resolve }.
+  const [visitPick, setVisitPick] = useState(null);
+  const pickingRef = useRef(false); // one popup at a time (double-click on Save)
+
+  // Panel file: the patient's OPD visits of the last 7 days, all ticked —
+  // the ticked ones are billed on this admission. Resolves to the ticked
+  // visits' slip numbers, [] when there is nothing to show, null on Cancel.
+  async function pickPanelVisits() {
+    if (form.patientCategory !== 'panel') return [];
+    if (pickingRef.current) return null;
+    pickingRef.current = true;
+    let rows = [];
+    try {
+      rows = (await fetchPanelVisitsForAdmission(form)) || [];
+    } catch (err) {
+      pickingRef.current = false;
+      toast.error(`OPD visits could not be loaded (${err.message}) — add them after saving from Admission Adjustment → OPD Visits`, { duration: 8000 });
+      return [];
+    }
+    if (!rows.length) { pickingRef.current = false; return []; }
+    return new Promise((resolve) => setVisitPick({ rows, resolve: (v) => { pickingRef.current = false; resolve(v); } }));
+  }
   // After save: the deposit slip (A6) + Admission Form (A4) viewer.
   const [printViewer, setPrintViewer] = useState(null);
   const [showEmpModal, setShowEmpModal] = useState(false);
@@ -740,10 +771,13 @@ export default function Admission() {
     if (!form.patientName.trim()) return toast.error('Patient Name is required');
     const formErr = validateAdmissionForm(form);
     if (formErr) return toast.error(formErr);
+    const linkVisitSlips = await pickPanelVisits();
+    if (linkVisitSlips === null) return; // Cancel in the OPD Visits popup — nothing saved
     setSaving(true);
     try {
-      await createAdmission({ ...form, referralPatient: form.referralPatient === 'yes', createdByUserId: user?.id ?? null, createdByName: printedBy });
+      const created = await createAdmission({ ...form, linkVisitSlips, referralPatient: form.referralPatient === 'yes', createdByUserId: user?.id ?? null, createdByName: printedBy });
       toast.success('Admission saved successfully');
+      showArrivedSlips(created?.arrivedSlips);
       setNumKey((k) => k + 1);
       setForm(EMPTY);
       setAvailableBeds([]);
@@ -765,10 +799,13 @@ export default function Admission() {
     if (!form.patientName.trim()) return toast.error('Patient Name is required');
     const formErr = validateAdmissionForm(form);
     if (formErr) return toast.error(formErr);
+    const linkVisitSlips = await pickPanelVisits();
+    if (linkVisitSlips === null) return; // Cancel in the OPD Visits popup — nothing saved
     setSaving(true);
     try {
-      const created = await createAdmission({ ...form, referralPatient: form.referralPatient === 'yes', createdByUserId: user?.id ?? null, createdByName: printedBy });
+      const created = await createAdmission({ ...form, linkVisitSlips, referralPatient: form.referralPatient === 'yes', createdByUserId: user?.id ?? null, createdByName: printedBy });
       toast.success('Admission saved');
+      showArrivedSlips(created?.arrivedSlips);
       setNumKey((k) => k + 1);
       // The numbers the server gave on save (auto numbering) go on the prints.
       const savedForm = { ...form, admissionNo: created.admissionNo || form.admissionNo, serialNo: created.serialNo || form.serialNo };
@@ -840,6 +877,14 @@ export default function Admission() {
           searchOpdVisitsForAdmission={searchOpdVisitsForAdmission}
           onSelect={handleArrivedSlipSelect}
           onClose={() => setShowArrivedSlipModal(false)}
+        />
+      )}
+      {visitPick && (
+        <PanelVisitsModal
+          patientName={fullPatientName(form.patientTitle, form.patientName)}
+          rows={visitPick.rows}
+          onConfirm={(slipNos) => { visitPick.resolve(slipNos); setVisitPick(null); }}
+          onCancel={() => { visitPick.resolve(null); setVisitPick(null); }}
         />
       )}
 

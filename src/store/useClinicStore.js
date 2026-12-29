@@ -608,6 +608,17 @@ export const useClinicStore = create((set) => ({
     return request('/admission', { method: 'POST', body: JSON.stringify({ ...payload, backDate: getBackDate() }) });
   },
 
+  // Admission → the panel patient's OPD visits of the last 7 days (popup on
+  // save), and for a saved admission (Admission Adjustment → OPD Visits).
+  fetchPanelVisitsForAdmission: async ({ patientCategory, panelCompanyId, panelEmployeeId, panelDependentId, patientName, arrivedSlipNo }) => {
+    const q = new URLSearchParams();
+    Object.entries({ patientCategory, panelCompanyId, panelEmployeeId, panelDependentId, patientName, arrivedSlipNo, backDate: getBackDate() })
+      .forEach(([k, v]) => { if (v != null && String(v).trim() !== '') q.set(k, String(v).trim()); });
+    return request(`/admission/panel-visits?${q.toString()}`);
+  },
+  fetchAdmissionPanelVisits: async (id) => request(`/admission/adjustment/${id}/panel-visits`),
+  linkAdmissionPanelVisits: async (id, slipNos) => request(`/admission/adjustment/${id}/link-visits`, { method: 'POST', body: JSON.stringify({ slipNos }) }),
+
   checkAdmissionNoDuplicate: async (admissionNo) => {
     return request(`/admission/check-duplicate?admissionNo=${encodeURIComponent(admissionNo || '')}`);
   },
@@ -1179,6 +1190,10 @@ export const useClinicStore = create((set) => ({
   updatePanelOpdDistItem: async (itemId, payload) => request(`/panel-opd-dist/items/${itemId}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   deletePanelOpdDistItem: async (itemId) => request(`/panel-opd-dist/items/${itemId}`, { method: 'DELETE' }),
   finalizePanelOpdDist: async (billId, payload) => request(`/panel-opd-dist/${billId}/finalize`, { method: 'PUT', body: JSON.stringify(payload) }),
+  // Panels > Transaction > OPD File Reopen / Reports > OPD Status History (migration 112)
+  searchPanelOpdFilesForReopen: async (q) => request(`/panel-opd-reopen/search?q=${encodeURIComponent(q || '')}`),
+  reopenPanelOpdStage: async (payload) => request('/panel-opd-reopen', { method: 'POST', body: JSON.stringify(payload) }),
+  fetchPanelOpdStatusHistory: async () => request('/panel-opd-status-history'),
 
   fetchDischargeBillDetail: async (admissionId) => {
     return request(`/discharge-bill/${admissionId}`);

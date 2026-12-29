@@ -1,18 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
-import { CLINIC_API } from './pharmacyApi';
+import { CLINIC_API, PHARMACY_API } from './pharmacyApi';
 
 // Pick an admitted patient (Admission #) or an active panel OPD slip — the
-// same lists Inventory's GD uses.
-export default function PatientPickerModal({ mode = 'admission', onSelect, onClose }) {
+// same lists Inventory's GD uses. parentOnly (GD, owner 2026-12-28): one row
+// per panel visit — its parent slip (the day's first General / Consultant
+// OPD slip), with the visit's other slips shown under it.
+export default function PatientPickerModal({ mode = 'admission', parentOnly = false, onSelect, onClose }) {
   const isSlip = mode === 'slip';
+  const parents = isSlip && parentOnly;
   const [q, setQ] = useState('');
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const timer = useRef(null);
 
   const run = (term) => {
-    fetch(isSlip
+    fetch(parents
+      ? `${PHARMACY_API}/panel-slips/search?q=${encodeURIComponent(term)}`
+      : isSlip
       ? `${CLINIC_API}/opd-panel-billing/search?q=${encodeURIComponent(term)}`
       : `${CLINIC_API}/admission/adjustment/search?q=${encodeURIComponent(term)}`)
       .then((r) => r.json())
@@ -68,8 +73,21 @@ export default function PatientPickerModal({ mode = 'admission', onSelect, onClo
               <tbody className="divide-y divide-slate-100">
                 {rows.map((r) => (
                   <tr key={r.id} onClick={() => onSelect(r)} className="cursor-pointer hover:bg-emerald-50">
-                    <td className="px-4 py-2 font-medium">{r.admissionNo}</td>
-                    <td className="px-4 py-2">{r.patientName}</td>
+                    <td className="px-4 py-2 font-medium align-top">
+                      {r.admissionNo}
+                      {parents && r.department && <div className="text-[11px] font-normal text-slate-500">{r.department}</div>}
+                    </td>
+                    <td className="px-4 py-2 align-top">
+                      {r.patientName}
+                      {parents && r.slips?.length > 0 && (
+                        <div className="text-[11px] text-slate-500">
+                          Also on this visit: {r.slips.map((x) => `${x.serialNo}${x.department ? ` (${x.department})` : ''}`).join(', ')}
+                        </div>
+                      )}
+                      {parents && r.admitNo && (
+                        <div className="text-[11px] font-semibold text-amber-700">On Admission # {r.admitNo}'s bill — the GD goes there</div>
+                      )}
+                    </td>
                   </tr>
                 ))}
                 {!rows.length && (

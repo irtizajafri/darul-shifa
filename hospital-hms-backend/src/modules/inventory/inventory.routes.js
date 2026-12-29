@@ -64,6 +64,8 @@ router.get('/gd/headers', controller.listGDHeaders);
 router.patch('/gd/headers/:id/ignore', controller.ignoreGDHeader);
 router.post('/gd', controller.createGD);
 router.post('/gd/batch', controller.createGDBatch);
+// GD's Panel Slip picker: one parent slip per panel visit (owner, 2026-12-28).
+router.get('/panel-slips/search', controller.searchParentSlips);
 
 router.get('/gin', controller.listGINs);
 router.post('/gin', controller.createGIN);

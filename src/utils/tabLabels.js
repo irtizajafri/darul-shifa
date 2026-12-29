@@ -47,6 +47,7 @@ const PATH_OVERRIDES = {
   '/admin/reserved-numbers': 'Reserved Numbers',
   '/clinic/transactions/month-status': 'File & Month Status',
   '/clinic/transactions/reserved-numbers': 'Reserved Numbers',
+  '/clinic/panels/opd-file-reopen': 'OPD File Reopen',
   // Renamed report (owner, 2026-11-21); the path keeps its old key.
   '/accounts/non-corporate/reports/slip-refund-statement': 'Slip & Admission Refunds',
   '/accounts/corporate/reports/slip-refund-statement': 'Slip & Admission Refunds',
