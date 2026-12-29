@@ -2742,7 +2742,7 @@ export default function Reports() {
       const tsAllRows = registerRows.flatMap(r => {
         const punched = (r.timestampRows || []).filter(ts => ts.timeIn || ts.timeOut);
         if (!punched.length) return [];
-        return punched.map(ts => [r.name, ts.date, ts.timeIn || '--', ts.timeOut || '--', '']);
+        return punched.map(ts => [r.code || '', r.name, ts.date, ts.timeIn || '--', ts.timeOut || '--', '']);
       });
 
       const pdfMargin   = 40;
@@ -2751,20 +2751,21 @@ export default function Reports() {
         startY,
         margin: { left: pdfMargin, right: pdfMargin },
         tableWidth: usableWidth,
-        head: [['Employee Name', 'Date', 'Time IN', 'Time OUT', 'Sign']],
-        body: tsAllRows.length > 0 ? tsAllRows : [['No data', '', '', '', '']],
+        head: [['Emp Code', 'Employee Name', 'Date', 'Time IN', 'Time OUT', 'Sign']],
+        body: tsAllRows.length > 0 ? tsAllRows : [['', 'No data', '', '', '', '']],
         styles: { fontSize: 9, cellPadding: 5 },
         headStyles: { fillColor: [15, 118, 110], fontStyle: 'bold' },
         columnStyles: {
-          0: { cellWidth: usableWidth * 0.35 },
-          1: { cellWidth: usableWidth * 0.14, halign: 'center' },
-          2: { cellWidth: usableWidth * 0.12, halign: 'center' },
-          3: { cellWidth: usableWidth * 0.12, halign: 'center' },
-          4: { cellWidth: usableWidth * 0.27, halign: 'center' },
+          0: { cellWidth: usableWidth * 0.12 },
+          1: { cellWidth: usableWidth * 0.29 },
+          2: { cellWidth: usableWidth * 0.13, halign: 'center' },
+          3: { cellWidth: usableWidth * 0.11, halign: 'center' },
+          4: { cellWidth: usableWidth * 0.11, halign: 'center' },
+          5: { cellWidth: usableWidth * 0.24, halign: 'center' },
         },
         alternateRowStyles: { fillColor: [240, 253, 250] },
         didDrawCell: (data) => {
-          if (data.section === 'body' && data.column.index === 4) {
+          if (data.section === 'body' && data.column.index === 5) {
             const { x, y, width, height } = data.cell;
             const pad = 4;
             pdf.setDrawColor(100, 100, 100);
@@ -2984,6 +2985,7 @@ export default function Reports() {
           const punched = (r.timestampRows || []).filter(ts => ts.timeIn || ts.timeOut);
           if (!punched.length) return [];
           return punched.map(ts => ({
+            'Emp Code': r.code || '',
             'Employee Name': r.name,
             'Date': ts.date,
             'Time IN': ts.timeIn || '--',
@@ -3657,6 +3659,7 @@ export default function Reports() {
                           <thead>
                             <tr style={{ background: '#0f766e', color: '#fff' }}>
                               <th style={{ ...thStyle, textAlign: 'left' }}>#</th>
+                              <th style={{ ...thStyle, textAlign: 'left' }}>Emp Code</th>
                               <th style={{ ...thStyle, textAlign: 'left' }}>Employee Name</th>
                               <th style={thStyle}>Date</th>
                               <th style={thStyle}>Time IN</th>
@@ -3670,6 +3673,7 @@ export default function Reports() {
                               if (!punched.length) return [];
                               return punched.map((ts, tsIdx) => ({
                                 key: `${r.code}-${ts.date}-${tsIdx}`,
+                                empCode: r.code,
                                 empName: r.name,
                                 date: ts.date,
                                 timeIn: ts.timeIn,
@@ -3678,6 +3682,7 @@ export default function Reports() {
                             }).map((row, idx) => (
                               <tr key={row.key} style={{ background: idx % 2 === 0 ? '#fff' : '#f0fdfa' }}>
                                 <td style={{ ...tdStyle, textAlign: 'left', color: '#94a3b8' }}>{idx + 1}</td>
+                                <td style={{ ...tdStyle, textAlign: 'left', fontFamily: 'monospace' }}>{row.empCode || '—'}</td>
                                 <td style={{ ...tdStyle, textAlign: 'left', fontWeight: 500 }}>{row.empName}</td>
                                 <td style={{ ...tdStyle, fontFamily: 'monospace' }}>{row.date}</td>
                                 <td style={{ ...tdStyle, color: row.timeIn ? '#0f766e' : '#94a3b8', fontFamily: 'monospace', fontWeight: 600 }}>{row.timeIn || '--'}</td>
