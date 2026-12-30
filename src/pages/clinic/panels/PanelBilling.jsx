@@ -2583,7 +2583,7 @@ function BillingCoveringPagePrintTemplate({ data }) {
             <tbody>
               <tr>
                 <td className="pnbr-cov-colL">
-                  {/* Row for row with the right column below (7 rows; 5 on an
+                  {/* Row for row with the right column below (7 rows; 4 on an
                       OPD slip bill), so every horizontal rule lines up across
                       the whole box. */}
                   <table>
@@ -2594,7 +2594,8 @@ function BillingCoveringPagePrintTemplate({ data }) {
                       <tr><td className="l">Patients Name:</td><td className="v">{admission.patientName}</td></tr>
                       {/* OPD slip bill: no Visit Date (owner, 2026-12-29). */}
                       {!isOpd && <tr><td className="l">D.O.A</td><td className="v">{fmtDate(admission.admitDate)}</td></tr>}
-                      <tr><td className="l">Diagnosis:</td><td className="v">{admission.diagnosis || '—'}</td></tr>
+                      {/* OPD slip bill: no Diagnosis either (owner, 2026-12-30). */}
+                      {!isOpd && <tr><td className="l">Diagnosis:</td><td className="v">{admission.diagnosis || '—'}</td></tr>}
                       {/* Blank — keeps the rules level with the right column's 7 rows. */}
                       {!isOpd && <tr><td className="l">&nbsp;</td><td className="v" /></tr>}
                     </tbody>
@@ -2606,15 +2607,16 @@ function BillingCoveringPagePrintTemplate({ data }) {
                       <tr><td className="l">Bill No:</td><td className="v">{billNo(admission)}</td></tr>
                       <tr><td className="l">Date:</td><td className="v">{admission.billDate ? formatBillDate(admission.billDate) : fmtDate(new Date())}</td></tr>
                       {/* OPD slip bill prints no Slip No, Billing Date or Entitled
-                          For (owner, 2026-12-29) — a blank row here keeps
-                          Relation level with Patients Name. */}
+                          For (owner, 2026-12-29); Consultant takes the Slip No
+                          row (owner, 2026-12-30) so Relation stays level with
+                          Patients Name and no blank row is left. */}
                       {isOpd
-                        ? <tr><td className="l">&nbsp;</td><td className="v" /></tr>
+                        ? <tr><td className="l">Consultant:</td><td className="v">{admission.consultantName || '—'}</td></tr>
                         : <tr><td className="l">Admit No:</td><td className="v">{`P-${admission.admissionNo}`}</td></tr>}
                       {/* Relation sits level with Patients Name (owner, 2026-10-21); DOD below it. */}
                       <tr><td className="l">Relation:</td><td className="v">{relationText(admission, employee)}</td></tr>
                       {!isOpd && <tr><td className="l">DOD</td><td className="v">{fmtDate(admission.dischargeDate)}</td></tr>}
-                      <tr><td className="l">Consultant:</td><td className="v">{admission.consultantName || '—'}</td></tr>
+                      {!isOpd && <tr><td className="l">Consultant:</td><td className="v">{admission.consultantName || '—'}</td></tr>}
                       {!isOpd && <tr><td className="l">Entitled For:</td><td className="v">{admission.entitledFor || '—'}</td></tr>}
                     </tbody>
                   </table>
@@ -2670,12 +2672,19 @@ function DiagnosticBillPrintTemplate({ data }) {
         <div className="pnbr-diag-title">DIAGNOSTIC BILL</div>
         <table className="pnbr-diag-hdr">
           <tbody>
-            <tr>
-              <td className="l">{isOpd ? 'Slip #' : 'Admission #'}</td><td className="v">{admission.admissionNo}</td>
-              <td className="l">Patient Name:</td><td className="v">{admission.patientName}</td>
-            </tr>
-            {/* OPD slip bill: no Visit / Billing date, and no date on the
-                test lines (owner, 2026-12-29). */}
+            {/* OPD slip bill: Patient Name only — no Slip # (owner,
+                2026-12-30), no Visit / Billing date and no date on the test
+                lines (owner, 2026-12-29). */}
+            {isOpd ? (
+              <tr>
+                <td className="l">Patient Name:</td><td className="v" style={{ width: '100%' }}>{admission.patientName}</td>
+              </tr>
+            ) : (
+              <tr>
+                <td className="l">Admission #</td><td className="v">{admission.admissionNo}</td>
+                <td className="l">Patient Name:</td><td className="v">{admission.patientName}</td>
+              </tr>
+            )}
             {!isOpd && (
               <tr>
                 <td className="l">Admission date</td><td className="v">{fmtDate(admission.admitDate)}</td>
@@ -2730,14 +2739,24 @@ function MedicineBillPrintTemplate({ data }) {
         <div className="pnbr-med-title">PHARMACY BILL</div>
         <table className="pnbr-med-hdr">
           <tbody>
-            <tr>
-              <td className="l">{isOpd ? 'Slip #' : 'Admission #'}</td><td className="v">{admission.admissionNo}</td>
-              <td className="l">Patient Name</td><td className="v">{admission.patientName}</td>
-            </tr>
-            <tr>
-              <td className="l">{isOpd ? 'Visit date' : 'Admission date'}</td><td className="v">{fmtDdMmYyyyNum(admission.admitDate)}</td>
-              <td className="l">{isOpd ? 'Billing date' : 'Discharge date'}</td><td className="v">{admission.dischargeDate ? fmtDdMonYyyy(admission.dischargeDate) : '—'}</td>
-            </tr>
+            {/* OPD slip bill: Patient Name only — no Slip #, Visit date or
+                Billing date (owner, 2026-12-30). Admission bill unchanged. */}
+            {isOpd ? (
+              <tr>
+                <td className="l">Patient Name</td><td className="v" style={{ width: '100%' }}>{admission.patientName}</td>
+              </tr>
+            ) : (
+              <>
+                <tr>
+                  <td className="l">Admission #</td><td className="v">{admission.admissionNo}</td>
+                  <td className="l">Patient Name</td><td className="v">{admission.patientName}</td>
+                </tr>
+                <tr>
+                  <td className="l">Admission date</td><td className="v">{fmtDdMmYyyyNum(admission.admitDate)}</td>
+                  <td className="l">Discharge date</td><td className="v">{admission.dischargeDate ? fmtDdMonYyyy(admission.dischargeDate) : '—'}</td>
+                </tr>
+              </>
+            )}
           </tbody>
         </table>
 
