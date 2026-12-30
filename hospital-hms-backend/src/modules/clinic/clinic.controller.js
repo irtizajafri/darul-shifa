@@ -2670,15 +2670,27 @@ async function getConsultantStatement(req, res, next) {
 async function getRevenueDashboard(req, res, next) {
   try {
     const { period, year, month, department, subDept, consultant, paymentType } = req.query;
-    const data = await service.getRevenueDashboard({ period, year, month, department, subDept, consultant, paymentType });
+    // CC on the day the bank paid — this screen only (owner, 2026-12-30).
+    const data = await service.getRevenueDashboard({ period, year, month, department, subDept, consultant, paymentType, ccByBank: true });
     success(res, data);
   } catch (err) { next(err); }
+}
+
+// One Month view (built in the browser): CC slips to take out + bank lines to add.
+async function getRevenueDashboardCcBank(req, res, next) {
+  try {
+    const data = await service.getRevenueDashboardCcBank({ fromDate: req.query.fromDate, toDate: req.query.toDate });
+    success(res, data);
+  } catch (err) {
+    if (err.status) return fail(res, err.status, err.message);
+    next(err);
+  }
 }
 
 async function getDailyDepartmentStatement(req, res, next) {
   try {
     // Dashboard popup = the Patients List of that business day.
-    const data = await service.getDailyStatementFromPatientList(req.query.date, req.query.paymentType);
+    const data = await service.getDailyStatementFromPatientList(req.query.date, req.query.paymentType, { ccByBank: true });
     success(res, data);
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
@@ -3326,6 +3338,7 @@ module.exports = {
   getBillComparisons,
   getConsultantStatement,
   getRevenueDashboard,
+  getRevenueDashboardCcBank,
   getDailyDepartmentStatement,
   getDepartmentDoctorPerformance,
   getAdmissionWiseReport,

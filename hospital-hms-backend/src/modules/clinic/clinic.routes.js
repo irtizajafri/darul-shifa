@@ -432,6 +432,7 @@ router.get('/consultant-statement', controller.getConsultantStatement);
 
 // Inquiries
 router.get('/inquiries/revenue-dashboard', controller.getRevenueDashboard);
+router.get('/inquiries/revenue-dashboard/cc-bank', controller.getRevenueDashboardCcBank);
 router.get('/inquiries/daily-department-statement', controller.getDailyDepartmentStatement);
 
 // Reports

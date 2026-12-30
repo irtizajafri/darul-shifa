@@ -6213,14 +6213,15 @@ async function receivePanelCheque({ panelCompanyId, billingMonth, billingYear, c
   if (!compId) throw Object.assign(new Error('Panel Company is required'), { status: 400 });
   if (!m || !y) throw Object.assign(new Error('Billing Month/Year is required'), { status: 400 });
   if (!chequeNo?.trim()) throw Object.assign(new Error('Cheque # is required'), { status: 400 });
-  if (!chequeDate) throw Object.assign(new Error('Cheque Date is required'), { status: 400 });
+  // The screen calls this date "Deposit Date" (owner, 2026-12-30).
+  if (!chequeDate) throw Object.assign(new Error('Deposit Date is required'), { status: 400 });
   const ids = Array.isArray(admissionIds) ? [...new Set(admissionIds.map(Number).filter(Boolean))] : [];
   const opdIds = Array.isArray(opdVisitIds) ? [...new Set(opdVisitIds.map(Number).filter(Boolean))] : [];
   if (!ids.length && !opdIds.length) throw Object.assign(new Error('Select at least one bill'), { status: 400 });
   const received = Number(receivedAmount);
   if (!Number.isFinite(received) || received < 0) throw Object.assign(new Error('Amount must be a valid number'), { status: 400 });
   const chequeDt = new Date(chequeDate);
-  if (Number.isNaN(chequeDt.getTime())) throw Object.assign(new Error('Cheque Date is not valid'), { status: 400 });
+  if (Number.isNaN(chequeDt.getTime())) throw Object.assign(new Error('Deposit Date is not valid'), { status: 400 });
   // Optional (Bank Reconciliation, 077): the bank it went into and when.
   const bankId = bankAccountId ? Number(bankAccountId) : null;
   if (bankId && !(await prisma.accBankAccount.findUnique({ where: { id: bankId }, select: { id: true } }))) throw Object.assign(new Error('Bank Account not found'), { status: 400 });
@@ -12452,6 +12453,207 @@ function revenueRowRule(paymentType) {
   if (lower.includes('discount')) return { paymentTypes: [], keep: (r) => (Number(r.discount) || 0) > 0, amountOf: (r) => Number(r.discount) || 0 };
   return { paymentTypes: list, keep: () => true, amountOf: revenueAmountOf };
 }
+// Patients a dashboard row stands for: the row + its Administrative Expense
+// line (as the Patients List counts them); a CC bank line says its own.
+const revenuePatientsOf = (r) => (r._patients != null ? Number(r._patients) || 0 : 1 + (Number(r.adminExpense) > 0 ? 1 : 0));
+
+// ─── Revenue Dashboard: CC on the day the bank paid (owner, 2026-12-30) ─────
+// "cc ki jo amount jo total arhi hai wo nhi aye jo bank paid on waly din
+// amount wo ayegi": a CC slip Credit Pending can settle leaves its own day —
+// amount AND patient count (owner chose B) — and comes back on each Bank
+// Received's Bank Paid On date as the Amount Credited by Bank (bank charges
+// not shown). Not settled yet = not counted anywhere. Only the Revenue
+// Dashboard and its day popup ask for this (ccByBank); Accounts Inquiry's
+// Cash GL calls getRevenueDashboard without it and stays as it was. Old Excel
+// rows and cancelled / wiped slips can never be settled, so they keep their
+// own day.
+const REV_CC_TYPES = ['cc', 'c card', 'credit card'];
+const isRevCcType = (pt) => REV_CC_TYPES.includes(String(pt || '').trim().toLowerCase());
+const revCcWhere = (field) => ({ OR: REV_CC_TYPES.map((t) => ({ [field]: { equals: t, mode: 'insensitive' } })) });
+const REV_DEAD_ADMISSION = ['wipeout', 'cancelled', 'canceled'];
+const CC_SETTLEMENT_FK = { opd: 'visitId', adv: 'admissionId', rcv: 'admissionPaymentId', bal: 'opdBalancePaymentId' };
+
+// The tick choice moves CC to the bank's day: All, or a list with CC in it —
+// not Discount (a CC slip's discount stays on its own day).
+function ccMovesToBankDay(paymentType) {
+  const list = String(paymentType || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+  if (list.includes('discount')) return false;
+  return !list.length || list.includes('all') || list.some(isRevCcType);
+}
+
+// Patients List row id → its Credit Pending row (pendingTx.service SOURCES
+// keys): opd_<visit>_<n> → opd-<visit>, adm_ → adv-, admpay_ → rcv-,
+// opdbalpay_ → bal-. Excel and Antenatal rows have none.
+function ccSlipKeyOfRow(id) {
+  const s = String(id || '');
+  let m = /^opd_(\d+)_\d+$/.exec(s);
+  if (m) return `opd-${m[1]}`;
+  if ((m = /^adm_(\d+)$/.exec(s))) return `adv-${m[1]}`;
+  if ((m = /^admpay_(\d+)$/.exec(s))) return `rcv-${m[1]}`;
+  if ((m = /^opdbalpay_(\d+)$/.exec(s))) return `bal-${m[1]}`;
+  return null;
+}
+const ccSlipKeyOfSettlement = (s) => {
+  for (const [p, fk] of Object.entries(CC_SETTLEMENT_FK)) if (s[fk]) return `${p}-${s[fk]}`;
+  return null;
+};
+
+// Which of these slips are card money Credit Pending can settle — the same
+// rows its list (pendingTx.service listCreditPending) shows.
+async function ccSettleableKeys(keys) {
+  const ids = { opd: [], adv: [], rcv: [], bal: [] };
+  for (const k of keys) {
+    const [p, n] = String(k).split('-');
+    if (ids[p] && Number(n) > 0) ids[p].push(Number(n));
+  }
+  const none = Promise.resolve([]);
+  const [opd, adv, rcv, bal] = await Promise.all([
+    ids.opd.length ? prisma.clinicOpdVisit.findMany({
+      where: { AND: [{ id: { in: ids.opd } }, { status: 'active' }, revCcWhere('paymentType')] }, select: { id: true },
+    }) : none,
+    ids.adv.length ? prisma.clinicAdmission.findMany({
+      where: { AND: [{ id: { in: ids.adv } }, revCcWhere('patientCategory'), { advancePayment: { gt: 0 } }, { status: { notIn: REV_DEAD_ADMISSION } }] }, select: { id: true },
+    }) : none,
+    ids.rcv.length ? prisma.clinicAdmissionPayment.findMany({
+      where: { AND: [{ id: { in: ids.rcv } }, revCcWhere('paymentType'), { admission: { status: { notIn: REV_DEAD_ADMISSION } } }] }, select: { id: true },
+    }) : none,
+    ids.bal.length ? prisma.clinicOpdBalancePayment.findMany({
+      where: { AND: [{ id: { in: ids.bal } }, revCcWhere('paymentType'), { visit: { status: 'active' } }] }, select: { id: true },
+    }) : none,
+  ]);
+  const [excelAdm, excelPay] = await Promise.all([
+    idsMatching('ClinicAdmission', ADMISSION_IS_EXCEL_ROW, adv.map((x) => x.id)),
+    idsMatching('ClinicAdmissionPayment', PAYMENT_IS_EXCEL_ROW, rcv.map((x) => x.id)),
+  ]);
+  return new Set([
+    ...opd.map((x) => `opd-${x.id}`),
+    ...adv.filter((x) => !excelAdm.has(x.id)).map((x) => `adv-${x.id}`),
+    ...rcv.filter((x) => !excelPay.has(x.id)).map((x) => `rcv-${x.id}`),
+    ...bal.map((x) => `bal-${x.id}`),
+  ]);
+}
+
+// Every Bank Received with Bank Paid On in [fromDate, toDate) (no dates =
+// all), as Patients List-shaped rows on that day: one per row of the slip
+// (its department / sub dept / doctor), the credited amount shared by those
+// rows' amounts; the slip's patients count on its first Bank Received only.
+async function ccBankLines({ fromDate, toDate } = {}) {
+  const receivedDate = {};
+  if (fromDate) receivedDate.gte = new Date(`${fromDate}T00:00:00Z`);
+  if (toDate) receivedDate.lt = new Date(`${toDate}T00:00:00Z`);
+  const list = await prisma.clinicCcSettlement.findMany({
+    where: fromDate || toDate ? { receivedDate } : {},
+    select: {
+      id: true, receivedDate: true, receivedAmount: true,
+      visitId: true, admissionId: true, admissionPaymentId: true, opdBalancePaymentId: true,
+      visit: { select: { createdAt: true, department: true } },
+      admission: { select: { createdAt: true } },
+      admissionPayment: { select: { receivedAt: true } },
+      opdBalancePayment: { select: { receivedAt: true, visit: { select: { department: true } } } },
+    },
+    orderBy: [{ receivedDate: 'asc' }, { id: 'asc' }],
+  });
+  const keyed = list.map((s) => ({ s, key: ccSlipKeyOfSettlement(s) })).filter((x) => x.key);
+  if (!keyed.length) return [];
+  const settleable = await ccSettleableKeys([...new Set(keyed.map((x) => x.key))]);
+  const mine = keyed.filter((x) => settleable.has(x.key));
+  if (!mine.length) return [];
+
+  // First Bank Received of each slip (a second one only comes if the slip
+  // grew after the first) — that one carries the patient count.
+  const or = [];
+  for (const [p, fk] of Object.entries(CC_SETTLEMENT_FK)) {
+    const ids = [...new Set(mine.filter((x) => x.key.startsWith(`${p}-`)).map((x) => x.s[fk]))];
+    if (ids.length) or.push({ [fk]: { in: ids } });
+  }
+  const every = await prisma.clinicCcSettlement.findMany({
+    where: { OR: or },
+    select: { id: true, visitId: true, admissionId: true, admissionPaymentId: true, opdBalancePaymentId: true },
+    orderBy: [{ receivedDate: 'asc' }, { id: 'asc' }],
+  });
+  const firstId = new Map();
+  for (const s of every) {
+    const k = ccSlipKeyOfSettlement(s);
+    if (k && !firstId.has(k)) firstId.set(k, s.id);
+  }
+
+  // The slips' own Patients List rows, read over the days they were made.
+  const madeAt = (s) => s.visit?.createdAt || s.admission?.createdAt || s.admissionPayment?.receivedAt || s.opdBalancePayment?.receivedAt;
+  const times = mine.map((x) => new Date(madeAt(x.s)).getTime()).filter(Number.isFinite);
+  const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
+  const rowsByKey = new Map();
+  if (times.length) {
+    const lo = times.reduce((a, b) => Math.min(a, b));
+    const hi = times.reduce((a, b) => Math.max(a, b));
+    const slipRows = await getPatientVisits({
+      fromDate: isoDay(lo - 2 * 86400000), toDate: isoDay(hi + 2 * 86400000),
+      fromTime: '08:00:00', toTime: '07:59:59', paymentTypes: ['C Card'],
+    });
+    for (const r of slipRows) {
+      const k = ccSlipKeyOfRow(r.id);
+      if (!k || !settleable.has(k)) continue;
+      if (!rowsByKey.has(k)) rowsByKey.set(k, []);
+      rowsByKey.get(k).push(r);
+    }
+  }
+
+  const r2 = (n) => Math.round(n * 100) / 100;
+  const lines = [];
+  for (const { s, key } of mine) {
+    const bankDay = s.receivedDate.toISOString().slice(0, 10);
+    const amount = r2(Number(s.receivedAmount) || 0);
+    const first = firstId.get(key) === s.id;
+    const base = {
+      businessDay: bankDay, visitDate: bankDay, paymentType: 'C Card', balance: 0, discount: 0, adminExpense: 0,
+      settlementId: s.id, ccSlipKey: key, _source: 'cc-bank',
+    };
+    const rows = rowsByKey.get(key) || [];
+    const weights = rows.map(receivedPlusBalance);
+    const total = weights.reduce((a, b) => a + b, 0);
+    if (!(total > 0)) {
+      lines.push({
+        ...base, id: `ccbank_${s.id}`, received: amount, _patients: first ? 1 : 0,
+        department: s.visit?.department || s.opdBalancePayment?.visit?.department || 'Admission', subDepartment: null, doctor: null,
+      });
+      continue;
+    }
+    let left = amount;
+    rows.forEach((r, i) => {
+      const part = i === rows.length - 1 ? r2(left) : r2(amount * (weights[i] / total));
+      left = r2(left - part);
+      lines.push({
+        ...base, id: `ccbank_${s.id}_${i}`, received: part, _patients: first ? revenuePatientsOf(r) : 0,
+        department: r.department, subDepartment: r.subDepartment, doctor: r.doctor,
+        serialNo: r.serialNo, patientName: r.patientName,
+      });
+    });
+  }
+  return lines;
+}
+
+// The dashboard's rows with CC on the bank's day: every row of a slip Credit
+// Pending can settle comes out, the Bank Received lines of [fromDate, toDate)
+// go in.
+async function ccRowsByBankDay(rows, { fromDate, toDate } = {}) {
+  const ccKeys = [...new Set(rows.filter((r) => isRevCcType(r.paymentType)).map((r) => ccSlipKeyOfRow(r.id)).filter(Boolean))];
+  const [movedKeys, lines] = await Promise.all([
+    ccKeys.length ? ccSettleableKeys(ccKeys) : Promise.resolve(new Set()),
+    ccBankLines({ fromDate, toDate }),
+  ]);
+  const left = rows.filter((r) => !movedKeys.has(ccSlipKeyOfRow(r.id)));
+  return { rows: left.concat(lines), movedKeys, lines };
+}
+
+// For the One Month view, which builds its days in the browser from the
+// Patients List: the slips to take out (Credit Pending keys) and the bank
+// lines to add, for business days fromDate → toDate (toDate not included).
+async function getRevenueDashboardCcBank({ fromDate, toDate } = {}) {
+  const iso = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ''));
+  if (!iso(fromDate) || !iso(toDate)) throw Object.assign(new Error('From and To dates are required'), { status: 400 });
+  const rows = await getPatientVisits({ fromDate, toDate, fromTime: '08:00:00', toTime: '07:59:59', paymentTypes: ['C Card'] });
+  const { movedKeys, lines } = await ccRowsByBankDay(rows, { fromDate, toDate });
+  return { movedKeys: [...movedKeys], lines };
+}
 
 // ─── Revenue Dashboard (Inquiries) ───────────────────────────────────────────
 
@@ -12460,7 +12662,7 @@ function revenueRowRule(paymentType) {
 // same patient count as the list — instead of their own SQL totals, which
 // counted Adjust Payment slips as received and skipped cancelled slips,
 // Antenatal and admission payments. Filters work like the One Month view's.
-async function getRevenueDashboardFromPatientList({ period, year, month, department, subDept, consultant, paymentType }) {
+async function getRevenueDashboardFromPatientList({ period, year, month, department, subDept, consultant, paymentType, ccByBank = false }) {
   const byDay  = period === 'monthly_daily';
   const byYear = period === 'multi_year';
   const keyField = byDay ? 'date' : byYear ? 'year' : 'month';
@@ -12492,7 +12694,11 @@ async function getRevenueDashboardFromPatientList({ period, year, month, departm
   } else {
     range = { fromDate: firstOf(year, 1), toDate: firstOf(year + 1, 1), fromTime: '08:00:00', toTime: '07:59:59' };
   }
-  const rows = await getPatientVisits({ ...range, paymentTypes });
+  let rows = await getPatientVisits({ ...range, paymentTypes });
+  // Revenue Dashboard only: CC on the day the bank paid (see ccRowsByBankDay).
+  if (ccByBank && ccMovesToBankDay(paymentType)) {
+    rows = (await ccRowsByBankDay(rows, { fromDate: range.fromDate, toDate: range.toDate })).rows;
+  }
 
   const matches = (value, filter) => !filter || filter === 'ALL' || String(value || '').toLowerCase().includes(String(filter).toLowerCase());
   const kept = rows.filter((r) => r.businessDay && rule.keep(r)
@@ -12513,7 +12719,7 @@ async function getRevenueDashboardFromPatientList({ period, year, month, departm
       if (!out.has(k)) out.set(k, blank(field, k));
       const b = out.get(k);
       // + its Administrative Expense line, same as Patients List's count
-      const n = 1 + (Number(r.adminExpense) > 0 ? 1 : 0);
+      const n = revenuePatientsOf(r);
       const amt = rule.amountOf(r);
       const pt = String(r.paymentType || '').toLowerCase();
       b.totalPatients += n;
@@ -12891,11 +13097,13 @@ async function getRevenueDashboardMonthlyLegacy({ period, year, month, departmen
   return { period, year, month, data, summary: { totalPatients, totalAmount, dailyAvg, prognosis, lastYearAmount, daysWithData }, trendData };
 }
 
-async function getRevenueDashboard({ period, year, month, department, subDept, consultant, paymentType }) {
+// ccByBank: CC on the day the bank paid — the Revenue Dashboard's own route
+// only; Accounts Inquiry calls this without it.
+async function getRevenueDashboard({ period, year, month, department, subDept, consultant, paymentType, ccByBank = false }) {
   year   = parseInt(year)  || new Date().getFullYear();
   month  = parseInt(month) || (new Date().getMonth() + 1);
   period = period || 'monthly_daily';
-  const args = { period, year, month, department, subDept, consultant, paymentType };
+  const args = { period, year, month, department, subDept, consultant, paymentType, ccByBank };
 
   // Every view reads the Patients List, so the dashboard and the list can
   // never disagree. To put the daily view back on its old SQL, swap the line
@@ -13031,20 +13239,23 @@ async function getDailyDepartmentStatement(date) {
 // by the same canonical department names as before.
 // paymentType = the dashboard's radio (Cash / Panel / …; 'ALL' or empty =
 // every type) — same Patients List filter the calendar itself uses.
-async function getDailyStatementFromPatientList(date, paymentType) {
+// ccByBank: the dashboard's popup — CC on the day the bank paid, like its cells.
+async function getDailyStatementFromPatientList(date, paymentType, { ccByBank = false } = {}) {
   if (!date) throw Object.assign(new Error('Date is required'), { status: 400 });
   const next = new Date(`${date}T00:00:00Z`);
   next.setUTCDate(next.getUTCDate() + 1);
+  const nextDay = next.toISOString().slice(0, 10);
   const rule = revenueRowRule(paymentType);
-  const rows = (await getPatientVisits({ fromDate: date, toDate: next.toISOString().slice(0, 10), fromTime: '08:00:00', toTime: '07:59:59', paymentTypes: rule.paymentTypes }))
-    .filter(rule.keep);
+  let all = await getPatientVisits({ fromDate: date, toDate: nextDay, fromTime: '08:00:00', toTime: '07:59:59', paymentTypes: rule.paymentTypes });
+  if (ccByBank && ccMovesToBankDay(paymentType)) all = (await ccRowsByBankDay(all, { fromDate: date, toDate: nextDay })).rows;
+  const rows = all.filter(rule.keep);
   const map = new Map();
   for (const r of rows) {
     const key = r._source === 'antenatal' ? 'Antenatal' : canonicalRevenueDept(r.department || (r._source === 'admission' || r._source === 'admission-payment' ? 'Admission' : ''));
     if (!map.has(key)) map.set(key, { department: key, count: 0, amount: 0, discount: 0, cancel: 0 });
     const e = map.get(key);
     // + its Administrative Expense line — Patients List counts that line too
-    e.count += 1 + (Number(r.adminExpense) > 0 ? 1 : 0);
+    e.count += revenuePatientsOf(r);
     e.amount += rule.amountOf(r);
     e.discount += Number(r.discount) || 0;
     if (r.cancelled) e.cancel += 1;
@@ -15978,6 +16189,7 @@ module.exports = {
   getConsultantStatement,
   opdDoctorFeeReceived,
   getRevenueDashboard,
+  getRevenueDashboardCcBank,
   getDailyDepartmentStatement,
   getBalanceSlips,
   receiveBalancePayment,

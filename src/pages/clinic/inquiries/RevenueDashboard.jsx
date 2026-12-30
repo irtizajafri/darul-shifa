@@ -57,6 +57,27 @@ const isLaterPaidType = (pt) => ['panel', 'cc', 'c card', 'credit card'].include
 const revenueAmountOf = (r, isDiscount) => (isDiscount ? Number(r.discount || 0)
   : isLaterPaidType(r.paymentType) ? Number(r.received || 0) + Number(r.balance || 0)
   : Number(r.received || 0));
+// Patients a row stands for: the row + its Administrative Expense line (as
+// the Patients List counts them); a CC bank line says its own.
+const patientsOf = (r) => (r._patients != null ? Number(r._patients) || 0 : 1 + (Number(r.adminExpense) > 0 ? 1 : 0));
+// CC on the day the bank paid (owner, 2026-12-30) — same as the server's
+// ccMovesToBankDay / ccSlipKeyOfRow: All or a choice with CC in it (not
+// Discount); a Patients List row id → its Credit Pending slip key.
+const CC_TYPES = ['cc', 'c card', 'credit card'];
+const ccMovesToBankDay = (payType) => {
+  const list = String(payType || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+  if (list.includes('discount')) return false;
+  return !list.length || list.includes('all') || list.some((t) => CC_TYPES.includes(t));
+};
+const ccSlipKeyOfRow = (id) => {
+  const s = String(id || '');
+  let m = /^opd_(\d+)_\d+$/.exec(s);
+  if (m) return `opd-${m[1]}`;
+  if ((m = /^adm_(\d+)$/.exec(s))) return `adv-${m[1]}`;
+  if ((m = /^admpay_(\d+)$/.exec(s))) return `rcv-${m[1]}`;
+  if ((m = /^opdbalpay_(\d+)$/.exec(s))) return `bal-${m[1]}`;
+  return null;
+};
 
 const fmtN = (n) => Number(n || 0).toLocaleString('en', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
 const fmtA = (n) => Number(n || 0).toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -347,10 +368,22 @@ export default function RevenueDashboard() {
         const isDiscount = payType === 'Discount';
         if (payType !== 'ALL' && !isDiscount) params.set('paymentTypes', payType);
         const amountOf = (r) => revenueAmountOf(r, isDiscount);
+        // CC slips leave their own day and come back on the day the bank
+        // paid (Credit Pending → Bank Received), as the server does it.
+        const ccOn = ccMovesToBankDay(payType);
+        const ccReq = ccOn
+          ? fetch(`${API}/inquiries/revenue-dashboard/cc-bank?${new URLSearchParams({ fromDate, toDate })}`)
+            .then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.message || 'Failed to load CC bank receipts'); return j.data; })
+          : Promise.resolve(null);
 
         const res  = await fetch(`${API}/patient-visits?${params}`);
         const json = await res.json();
-        const rows = Array.isArray(json.data) ? json.data : [];
+        let rows = Array.isArray(json.data) ? json.data : [];
+        const cc = await ccReq;
+        if (cc) {
+          const moved = new Set(cc.movedKeys || []);
+          rows = rows.filter((r) => !moved.has(ccSlipKeyOfRow(r.id))).concat(Array.isArray(cc.lines) ? cc.lines : []);
+        }
 
         const filtered = rows.filter(r => {
           if (isDiscount && !(Number(r.discount || 0) > 0)) return false;
@@ -391,7 +424,7 @@ export default function RevenueDashboard() {
           const amt = amountOf(r);
           const m   = modeOf(r.paymentType);
           // + its Administrative Expense line, same as Patients List's count
-          const n   = 1 + (Number(r.adminExpense) > 0 ? 1 : 0);
+          const n   = patientsOf(r);
           d.totalPatients += n;
           d.totalAmount += amt;
           d[`${m}Patients`] += n;
@@ -400,7 +433,7 @@ export default function RevenueDashboard() {
 
         const data = Object.values(dayMap);
 
-        const totalPatients = filtered.reduce((n, r) => n + 1 + (Number(r.adminExpense) > 0 ? 1 : 0), 0);
+        const totalPatients = filtered.reduce((n, r) => n + patientsOf(r), 0);
         const totalAmount   = filtered.reduce((s, r) => s + amountOf(r), 0);
         const daysWithData  = data.filter(d => d.totalAmount > 0).length;
         const dailyAvg      = daysWithData > 0 ? totalAmount / daysWithData : 0;
