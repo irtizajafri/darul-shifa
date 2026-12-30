@@ -146,6 +146,7 @@ export default function EmployeeDetail() {
         ['Appointment Date', formatDate(emp.appointmentDate), 'Joining Date', formatDate(emp.joiningDate)],
         ['Weekly Holiday', emp.weeklyHoliday || '-', 'Working Days', emp.workingDays || '-'],
         ['Duty Type', emp.dutyType || '-', 'Disbursement', emp.disbursement || '-'],
+        ['Contractor', emp.isContractor ? 'Yes' : 'No', '', ''],
         ['Basic Salary', emp.basicSalary ? `PKR ${Number(emp.basicSalary).toLocaleString()}` : '-', 'Total Salary', `PKR ${totalSalary.toLocaleString()}`],
         ['Emergency Contact', emp.emergencyContact || '-', 'Emergency Phone', emp.emergencyPhone || '-'],
         ['Emergency Relation', emp.emergencyRelation || '-', 'Notes', emp.notes || '-']
@@ -330,6 +331,7 @@ export default function EmployeeDetail() {
                 <p><strong>Designation:</strong> {emp.designation}</p>
                 <p><strong>Department:</strong> {emp.department}</p>
                 <p><strong>Status:</strong> {emp.status}</p>
+                <p><strong>Contractor:</strong> {emp.isContractor ? 'Yes' : 'No'}</p>
                 <p><strong>Appointment Date:</strong> {formatDate(emp.appointmentDate)}</p>
                 <p><strong>Joining Date:</strong> {formatDate(emp.joiningDate)}</p>
                 <p><strong>EOBI:</strong> {emp.hasEobi ? 'Yes' : 'No'}</p>

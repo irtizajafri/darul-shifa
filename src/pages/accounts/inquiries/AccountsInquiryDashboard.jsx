@@ -358,7 +358,7 @@ export default function AccountsInquiryDashboard() {
     const daysInMonth = new Date(year, month, 0).getDate();
     const firstDay    = new Date(year, month-1, 1).getDay();
 
-    const cellData = rawData.map(d => ({ date: d.date, ...pickFields(d, voucherType), expenseCount: d.cashPatients, expenseAmount: d.cashAmount, incomeCount: d.panelPatients, incomeAmount: d.panelAmount }));
+    const cellData = rawData.map(d => ({ date: d.date, ...pickFields(d, voucherType), expenseCount: d.cashPatients, expenseAmount: d.cashAmount, incomeCount: d.panelPatients, incomeAmount: d.panelAmount, chequeAmount: d.chequeAmount || 0 }));
     const withAmt = cellData.filter(d => d.amount > 0);
     const minAmt  = withAmt.length > 1 ? Math.min(...withAmt.map(d => d.amount)) : -1;
     const maxAmt  = withAmt.length > 1 ? Math.max(...withAmt.map(d => d.amount)) : -1;
@@ -367,7 +367,7 @@ export default function AccountsInquiryDashboard() {
     for (let i = 0; i < firstDay; i++) cells.push(null);
     for (let d = 1; d <= daysInMonth; d++) {
       const ds = `${year}-${String(month).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
-      const dd = cellData.find(x => x.date === ds) || { count:0, amount:0, expenseCount:0, expenseAmount:0, incomeCount:0, incomeAmount:0 };
+      const dd = cellData.find(x => x.date === ds) || { count:0, amount:0, expenseCount:0, expenseAmount:0, incomeCount:0, incomeAmount:0, chequeAmount:0 };
       cells.push({ day: d, dateStr: ds, ...dd });
     }
     while (cells.length % 7 !== 0) cells.push(null);
@@ -382,12 +382,13 @@ export default function AccountsInquiryDashboard() {
           amount: acc.amount + (c.amount || 0),
           incomeAmount: acc.incomeAmount + (c.incomeAmount || 0),
           expenseAmount: acc.expenseAmount + (c.expenseAmount || 0),
+          chequeAmount: acc.chequeAmount + (c.chequeAmount || 0),
         };
-      }, { count: 0, amount: 0, incomeAmount: 0, expenseAmount: 0 });
+      }, { count: 0, amount: 0, incomeAmount: 0, expenseAmount: 0, chequeAmount: 0 });
       weeks.push({ days: week, total: wTotal });
     }
 
-    const colTotals = Array.from({ length: 7 }, () => ({ count:0, amount:0, incomeAmount:0, expenseAmount:0 }));
+    const colTotals = Array.from({ length: 7 }, () => ({ count:0, amount:0, incomeAmount:0, expenseAmount:0, chequeAmount:0 }));
     for (const { days } of weeks) {
       days.forEach((cell, di) => {
         if (!cell) return;
@@ -395,12 +396,17 @@ export default function AccountsInquiryDashboard() {
         colTotals[di].amount += cell.amount || 0;
         colTotals[di].incomeAmount += cell.incomeAmount || 0;
         colTotals[di].expenseAmount += cell.expenseAmount || 0;
+        colTotals[di].chequeAmount += cell.chequeAmount || 0;
       });
     }
     const grandColTotal = colTotals.reduce((acc, c) => ({
       count: acc.count + c.count, amount: acc.amount + c.amount,
       incomeAmount: acc.incomeAmount + c.incomeAmount, expenseAmount: acc.expenseAmount + c.expenseAmount,
-    }), { count:0, amount:0, incomeAmount:0, expenseAmount:0 });
+      chequeAmount: acc.chequeAmount + c.chequeAmount,
+    }), { count:0, amount:0, incomeAmount:0, expenseAmount:0, chequeAmount:0 });
+    // Panel cheques received (Deposit Date) — own line, own colour, never part
+    // of the Cash GL In figure (owner, 2026-12-30). Only when there is one.
+    const chqLine = (amt) => (amt > 0 ? <div className="aid-cell-chq">Chq {fmtN(amt)}</div> : null);
 
     const cellClass = (cell) => {
       if (!cell) return 'aid-cell aid-cell--blank';
@@ -436,29 +442,26 @@ export default function AccountsInquiryDashboard() {
                   {cell && (
                     <>
                       <div className="aid-cell-day">{cell.day}</div>
-                      {(cell.incomeAmount > 0 || cell.expenseAmount > 0) && (
+                      {(cell.incomeAmount > 0 || cell.expenseAmount > 0 || cell.chequeAmount > 0) && (
                         <div className="aid-cell-fin">
                           <div className="aid-cell-inc">In {fmtN(cell.incomeAmount)}</div>
                           <div className="aid-cell-exp">Exp {fmtN(cell.expenseAmount)}</div>
-                          <div className={`aid-cell-diff ${(cell.incomeAmount - cell.expenseAmount) >= 0 ? 'aid-cell-diff--profit' : 'aid-cell-diff--loss'}`}>
-                            {(cell.incomeAmount - cell.expenseAmount) >= 0 ? '+' : ''}{fmtN(cell.incomeAmount - cell.expenseAmount)}
-                          </div>
+                          {chqLine(cell.chequeAmount)}
+                          {/* No In − Exp line in any cell / total (owner, 2026-12-30). */}
                         </div>
                       )}
                     </>
                   )}
                 </div>
               ))}
-              <div className={`aid-cell aid-cell--week-total ${(week.total.incomeAmount + week.total.expenseAmount) === 0 ? 'aid-cell--zero' : ''}`}>
-                {(week.total.incomeAmount > 0 || week.total.expenseAmount > 0) && (
+              <div className={`aid-cell aid-cell--week-total ${(week.total.incomeAmount + week.total.expenseAmount + week.total.chequeAmount) === 0 ? 'aid-cell--zero' : ''}`}>
+                {(week.total.incomeAmount > 0 || week.total.expenseAmount > 0 || week.total.chequeAmount > 0) && (
                   <>
                     <div className="aid-cell-wk-label">Wk Total</div>
                     <div className="aid-cell-fin">
                       <div className="aid-cell-inc">In {fmtN(week.total.incomeAmount)}</div>
                       <div className="aid-cell-exp">Exp {fmtN(week.total.expenseAmount)}</div>
-                      <div className={`aid-cell-diff ${(week.total.incomeAmount - week.total.expenseAmount) >= 0 ? 'aid-cell-diff--profit' : 'aid-cell-diff--loss'}`}>
-                        {(week.total.incomeAmount - week.total.expenseAmount) >= 0 ? '+' : ''}{fmtN(week.total.incomeAmount - week.total.expenseAmount)}
-                      </div>
+                      {chqLine(week.total.chequeAmount)}
                     </div>
                   </>
                 )}
@@ -472,9 +475,7 @@ export default function AccountsInquiryDashboard() {
                 <div className="aid-cell-fin">
                   <div className="aid-cell-inc">In {fmtN(ct.incomeAmount)}</div>
                   <div className="aid-cell-exp">Exp {fmtN(ct.expenseAmount)}</div>
-                  <div className={`aid-cell-diff ${(ct.incomeAmount - ct.expenseAmount) >= 0 ? 'aid-cell-diff--profit' : 'aid-cell-diff--loss'}`}>
-                    {(ct.incomeAmount - ct.expenseAmount) >= 0 ? '+' : ''}{fmtN(ct.incomeAmount - ct.expenseAmount)}
-                  </div>
+                  {chqLine(ct.chequeAmount)}
                 </div>
               </div>
             ))}
@@ -483,9 +484,7 @@ export default function AccountsInquiryDashboard() {
               <div className="aid-cell-fin">
                 <div className="aid-cell-inc">In {fmtN(grandColTotal.incomeAmount)}</div>
                 <div className="aid-cell-exp">Exp {fmtN(grandColTotal.expenseAmount)}</div>
-                <div className={`aid-cell-diff ${(grandColTotal.incomeAmount - grandColTotal.expenseAmount) >= 0 ? 'aid-cell-diff--profit' : 'aid-cell-diff--loss'}`}>
-                  {(grandColTotal.incomeAmount - grandColTotal.expenseAmount) >= 0 ? '+' : ''}{fmtN(grandColTotal.incomeAmount - grandColTotal.expenseAmount)}
-                </div>
+                {chqLine(grandColTotal.chequeAmount)}
               </div>
             </div>
           </div>
@@ -496,6 +495,7 @@ export default function AccountsInquiryDashboard() {
           <span className="aid-leg aid-leg--min">Lowest</span>
           <span className="aid-leg aid-leg--panel">Income</span>
           <span className="aid-leg aid-leg--cash">Expense</span>
+          <span className="aid-leg aid-leg--chq">Panel Cheque</span>
         </div>
       </div>
     );

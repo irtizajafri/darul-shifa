@@ -66,6 +66,8 @@ model Employee {
   weeklyHoliday       String?
   workingDays         String?
   disbursement        String?
+  // Contractor: salary not paid through Voucher Expense (115).
+  isContractor        Boolean      @default(false)
   salaryMonthly       Float        @default(0)
   allowances          Json?        @default("[]")
   incentive           Float?       @default(0)

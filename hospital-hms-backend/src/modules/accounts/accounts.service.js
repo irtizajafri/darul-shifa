@@ -492,6 +492,10 @@ const SYSTEM_HEAD_DEFS = [
   { sourceType: 'employee-manual', name: 'Employees (Manual Amount)' },
   { sourceType: 'vendor',          name: 'Vendors / Suppliers' },
   { sourceType: 'doctor',          name: 'Doctors / Consultants' },
+  // Names only (owner, 2026-12-30) — like Employees (Manual Amount): a click
+  // fills the payee name and the Amount is typed; no visits popup, nothing
+  // marked paid.
+  { sourceType: 'doctor-manual',   name: 'Doctors / Consultants (Manual Amount)' },
   // No payee list of its own — just a single Link-to-Account target. When an
   // Advance/Loan is created (Employee Management), the backend looks up
   // whichever Sub Account is linked to this head (see
@@ -1017,8 +1021,15 @@ async function setSalaryLockOverride(active, userId, userName) {
 // before this feature was adopted (or before an employee joined) as a fake
 // "unpaid" gap and lock the whole system on day one. The real use case this
 // guards against is a recent 1-2 month miss, not historical reconstruction.
+// The lock never looks before this month (owner, 2026-12-30): salaries
+// before November 2026 were not paid through Voucher Expense, so September /
+// October would otherwise count as unpaid for everyone.
+const SALARY_LOCK_START = { month: '11', year: '2026' };
+const salaryLockStartKey = () => `${SALARY_LOCK_START.year}-${SALARY_LOCK_START.month}`;
+
 async function getGlobalOldestUnpaidSalaryMonth(lookbackMonths = 3) {
-  const employees = await prisma.employee.findMany({ where: { status: 'Active' }, select: { empCode: true } });
+  // Contractors are paid outside Voucher Expense (115) — never counted.
+  const employees = await prisma.employee.findMany({ where: { status: 'Active', isContractor: false }, select: { empCode: true } });
   if (!employees.length) return null;
   const empCodes = employees.map((e) => e.empCode);
 
@@ -1028,6 +1039,7 @@ async function getGlobalOldestUnpaidSalaryMonth(lookbackMonths = 3) {
   let oldestGap = null;
   for (let i = 0; i < lookbackMonths; i++) {
     const m = String(cursor.getMonth() + 1).padStart(2, '0');
+    if (`${cursor.getFullYear()}-${m}` < salaryLockStartKey()) break;
     const y = String(cursor.getFullYear());
     const paidRows = await prisma.employeeSalaryPayment.findMany({
       where: { salaryMonth: m, salaryYear: y, empCode: { in: empCodes } },
@@ -1048,21 +1060,23 @@ async function getGlobalOldestUnpaidSalaryMonth(lookbackMonths = 3) {
 async function getSalaryCeilingMonth() {
   const [setting, last] = await Promise.all([getSalaryLockSetting(), Promise.resolve(getPrevMonthYear())]);
   const monthName = (m, y) => new Date(Number(y), Number(m) - 1, 1).toLocaleString('default', { month: 'long' });
+  // Shown on the List Attachments panel: "checking from November 2026".
+  const lockStart = `${monthName(SALARY_LOCK_START.month, SALARY_LOCK_START.year)} ${SALARY_LOCK_START.year}`;
 
   if (setting.isOverrideActive) {
-    return { month: last.month, year: last.year, monthName: monthName(last.month, last.year), locked: false, overrideActive: true, oldestUnpaid: null };
+    return { month: last.month, year: last.year, monthName: monthName(last.month, last.year), locked: false, overrideActive: true, oldestUnpaid: null, lockStart };
   }
 
   const oldest = await getGlobalOldestUnpaidSalaryMonth();
   if (!oldest) {
-    return { month: last.month, year: last.year, monthName: monthName(last.month, last.year), locked: false, overrideActive: false, oldestUnpaid: null };
+    return { month: last.month, year: last.year, monthName: monthName(last.month, last.year), locked: false, overrideActive: false, oldestUnpaid: null, lockStart };
   }
   const oldestDate = new Date(Number(oldest.year), Number(oldest.month) - 1, 1);
   const lastDate = new Date(Number(last.year), Number(last.month) - 1, 1);
   if (oldestDate.getTime() < lastDate.getTime()) {
-    return { month: oldest.month, year: oldest.year, monthName: monthName(oldest.month, oldest.year), locked: true, overrideActive: false, oldestUnpaid: oldest };
+    return { month: oldest.month, year: oldest.year, monthName: monthName(oldest.month, oldest.year), locked: true, overrideActive: false, oldestUnpaid: oldest, lockStart };
   }
-  return { month: last.month, year: last.year, monthName: monthName(last.month, last.year), locked: false, overrideActive: false, oldestUnpaid: null };
+  return { month: last.month, year: last.year, monthName: monthName(last.month, last.year), locked: false, overrideActive: false, oldestUnpaid: null, lockStart };
 }
 
 // Missing Salary Report — same "paid via a real voucher?" check Voucher
@@ -1071,7 +1085,8 @@ async function getSalaryCeilingMonth() {
 async function getEmployeesDueForSalary(month, year) {
   const [employees, paidRows] = await Promise.all([
     prisma.employee.findMany({
-      where: { status: 'Active' },
+      // Contractors are paid outside Voucher Expense (115).
+      where: { status: 'Active', isContractor: false },
       orderBy: { firstName: 'asc' },
     }),
     prisma.employeeSalaryPayment.findMany({
@@ -1116,7 +1131,9 @@ async function getPayeeEntriesBySubAccount(subAccountId, entityType) {
     const checkedNames = checkedEntries.map((e) => e.name);
     const checkedKeys = new Set(checkedNames.map(payeeNameKey));
     const rows = await prisma.employee.findMany({
-      where: { status: 'Active' },
+      // Contractors' salary is not paid through Voucher Expense (115) — they
+      // stay on the employee-manual head below for one-off payments.
+      where: { status: 'Active', isContractor: false },
       select: { id: true, firstName: true, lastName: true, empCode: true },
       orderBy: { firstName: 'asc' },
     });
@@ -1224,6 +1241,30 @@ async function getPayeeEntriesBySubAccount(subAccountId, entityType) {
     return { type: 'doctor', headName: head.name, headId: head.id, entries: filteredEntries, allEntries: allDoctors, checkedNames };
   }
 
+  // Same doctor source as above, but names only (owner, 2026-12-30): for
+  // payments that aren't against visits (old dues, bonus…). Voucher Expense
+  // opens no popup for this type, so the Amount is typed and no visit / slip
+  // is marked paid. The "ADMINSTRATIVE EXP" payee is left out — its admin
+  // charges are paid only through its own popup (109).
+  if (head.sourceType === 'doctor-manual') {
+    const checkedEntries = await prisma.accPayeeEntry.findMany({
+      where: { payeeHeadId: head.id, subAccountId: Number(subAccountId) },
+      select: { name: true },
+    });
+    const checkedNames = checkedEntries.map((e) => e.name);
+    const rows = await prisma.clinicDoctor.findMany({
+      where: { status: 'active', adminExpensePayee: false },
+      select: { id: true, name: true, code: true },
+      orderBy: { name: 'asc' },
+    });
+    const allDoctors = rows.map((d) => ({ id: d.id, name: cleanPayeeName(d.name), code: d.code }));
+    const checkedKeys = new Set(checkedNames.map(payeeNameKey));
+    const filteredEntries = checkedNames.length > 0
+      ? allDoctors.filter((d) => checkedKeys.has(payeeNameKey(d.name)))
+      : allDoctors;
+    return { type: 'doctor-manual', headName: head.name, headId: head.id, entries: filteredEntries, allEntries: allDoctors, checkedNames };
+  }
+
   if (head.sourceType === 'inventory') {
     if (!head.inventorySubcategoryId) return { type: 'inventory', headName: head.name, headId: head.id, entries: [], checkedNames: [] };
     const rows = await prisma.inventoryItem.findMany({
@@ -1300,7 +1341,9 @@ async function getSupplierList() {
 async function getDoctorList() {
   const rows = await prisma.clinicDoctor.findMany({
     where: { status: 'active' },
-    select: { id: true, name: true, code: true },
+    // adminExpensePayee: List Attachments leaves that payee out of the
+    // Doctors (Manual Amount) tick list.
+    select: { id: true, name: true, code: true, adminExpensePayee: true },
     orderBy: { name: 'asc' },
   });
   return rows.map((r) => ({ ...r, name: cleanPayeeName(r.name) }));
@@ -4403,7 +4446,7 @@ async function getAccountsInquiryDashboard({ entityType, period, year, month }) 
   // counts with patient counts for the calendar's "In" badge) — it exists purely
   // so the summary bar can show a real patient headcount alongside the amounts.
   function bumpKey(key, count, amount, isExpense, clinicPatientCount = 0) {
-    if (!map.has(key)) map.set(key, { key, totalCount: 0, totalAmount: 0, expenseCount: 0, expenseAmount: 0, incomeCount: 0, incomeAmount: 0, clinicPatients: 0 });
+    if (!map.has(key)) map.set(key, { key, totalCount: 0, totalAmount: 0, expenseCount: 0, expenseAmount: 0, incomeCount: 0, incomeAmount: 0, clinicPatients: 0, chequeCount: 0, chequeAmount: 0 });
     const e = map.get(key);
     e.totalCount += count;
     e.totalAmount += amount;
@@ -4444,16 +4487,24 @@ async function getAccountsInquiryDashboard({ entityType, period, year, month }) 
   // panel/insurance company's cheque, keyed by that cheque's own Cheque Date
   // (same convention as Voucher's own voucherDate driving the calendar, not
   // when it was entered into the system).
-  if (entityType === 'corporate') {
-    const chequeWhere = {};
-    if (dateFrom && dateTo) chequeWhere.chequeDate = { gte: dateFrom, lte: dateTo };
-    const cheques = await prisma.clinicPanelChequeReceipt.findMany({
-      where: chequeWhere,
-      select: { chequeDate: true, receivedAmount: true },
-    });
-    for (const c of cheques) {
-      bump(c.chequeDate, Number(c.receivedAmount) || 0, false);
-    }
+  //
+  // Both books also get the same cheques as a separate "Chq" figure (owner,
+  // 2026-12-30) — shown on its own line in the calendar, on the cheque's
+  // Deposit Date (chequeDate). It is NOT added to Cash GL's Income; Corporate's
+  // Income keeps it as before, so there it shows how much of In is cheques.
+  const chequeWhere = {};
+  if (dateFrom && dateTo) chequeWhere.chequeDate = { gte: dateFrom, lte: dateTo };
+  const cheques = await prisma.clinicPanelChequeReceipt.findMany({
+    where: chequeWhere,
+    select: { chequeDate: true, receivedAmount: true },
+  });
+  for (const c of cheques) {
+    const amount = Number(c.receivedAmount) || 0;
+    if (entityType === 'corporate') bump(c.chequeDate, amount, false);
+    else bumpKey(bucketKey(c.chequeDate), 0, 0, false);
+    const e = map.get(bucketKey(c.chequeDate));
+    e.chequeCount += 1;
+    e.chequeAmount += amount;
   }
 
   const toRow = (e, keyField) => ({
@@ -4462,6 +4513,7 @@ async function getAccountsInquiryDashboard({ entityType, period, year, month }) 
     cashPatients: e.expenseCount, cashAmount: e.expenseAmount,
     panelPatients: e.incomeCount, panelAmount: e.incomeAmount,
     clinicPatients: e.clinicPatients,
+    chequeCount: e.chequeCount || 0, chequeAmount: e.chequeAmount || 0,
     ccPatients: 0, ccAmount: 0,
   });
 

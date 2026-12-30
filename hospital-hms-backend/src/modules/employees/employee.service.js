@@ -490,6 +490,8 @@ async function create(payload) {
     weeklyHoliday: normalizeString(payload.weeklyHoliday, { emptyToNull: true }),
     workingDays: normalizeString(payload.workingDays, { emptyToNull: true }),
     disbursement: normalizeString(payload.disbursement, { emptyToNull: true }),
+    // Contractor: salary not paid through Voucher Expense (115).
+    isContractor: normalizeBoolean(payload.isContractor, false),
     salaryMonthly: normalizeNumber(payload.basicSalary, 0),
     allowances: normalizeJsonArray(payload.allowances, []),
     incentive: normalizeNumber(payload.incentive, 0),
@@ -547,6 +549,8 @@ async function update(id, payload) {
   setIfDefined(data, 'weeklyHoliday', normalizeString(payload.weeklyHoliday, { emptyToNull: true }));
   setIfDefined(data, 'workingDays', normalizeString(payload.workingDays, { emptyToNull: true }));
   setIfDefined(data, 'disbursement', normalizeString(payload.disbursement, { emptyToNull: true }));
+  // Only when the form sends it — a partial update must not clear the tick.
+  if (payload.isContractor !== undefined) data.isContractor = normalizeBoolean(payload.isContractor, false);
 
   if (payload.salaryMonthly !== undefined) {
     data.salaryMonthly = normalizeNumber(payload.salaryMonthly, 0);

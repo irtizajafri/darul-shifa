@@ -122,6 +122,7 @@ export default function AddEmployee({ edit }) {
           leaveEncashmentRate: existing.leaveEncashmentRate ?? 0,
           leaveEncashmentPastLeaves: existing.leaveEncashmentPastLeaves ?? 0,
           hasEobi: Boolean(existing.hasEobi),
+          isContractor: Boolean(existing.isContractor),
           hasSocialSecurity: Boolean(existing.hasSocialSecurity),
           hasHealthCard: Boolean(existing.hasHealthCard),
           hasOtherBenefit: Boolean(existing.hasOtherBenefit),
@@ -155,6 +156,7 @@ export default function AddEmployee({ edit }) {
           leaveEncashmentRate: 0,
           leaveEncashmentPastLeaves: 0,
           hasEobi: false,
+          isContractor: false,
           hasSocialSecurity: false,
           hasHealthCard: false,
           hasOtherBenefit: false,
@@ -991,6 +993,15 @@ export default function AddEmployee({ edit }) {
                   <label><input type="radio" value="Bank" {...register('disbursement')} /> Bank</label>
                   <label><input type="radio" value="Cheque" {...register('disbursement')} /> Cheque</label>
                 </div>
+              </div>
+              {/* Contractor (owner, 2026-12-30): salary not paid through
+                  Voucher Expense — left out of its Employee salary list, the
+                  Missing Salary report and the salary-month lock. */}
+              <div className="col-span-2">
+                <label className="flex items-center gap-2 text-sm font-medium">
+                  <input type="checkbox" {...register('isContractor')} /> Contractor
+                  <span style={{ fontWeight: 400, fontSize: '0.8rem', color: '#64748b' }}>(salary not paid through Voucher Expense — not shown in Voucher Expense salary list or Missing Salary report)</span>
+                </label>
               </div>
               <Input label="Basic Salary" type="number" {...register('basicSalary', { required: true, valueAsNumber: true })} error={errors.basicSalary?.message} />
               <div className="col-span-2 allowance-section">

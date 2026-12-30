@@ -25,7 +25,10 @@ const cleanName = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const nameKey = (s) => cleanName(s).replace(/\s+(null|undefined)$/i, '').toLowerCase();
 const empName = (emp) => emp.fullName || cleanName(`${emp.firstName ?? ''} ${emp.lastName ?? ''}`);
 // Heads whose Sub Account link carries a tick list, and where that list comes from.
-const LIST_SOURCE = { vendor: 'suppliers', employee: 'employees', 'employee-manual': 'employees', doctor: 'doctors' };
+const LIST_SOURCE = { vendor: 'suppliers', employee: 'employees', 'employee-manual': 'employees', doctor: 'doctors', 'doctor-manual': 'doctors' };
+// Doctors (Manual Amount) never offers the "ADMINSTRATIVE EXP" payee — its
+// admin charges are paid only through its own popup (109).
+const doctorsFor = (sourceType, list) => (sourceType === 'doctor-manual' ? list.filter((d) => !d.adminExpensePayee) : list);
 
 // Matches a "Utility provider" payee entry's free-text name to the Utilities
 // Bill module's utility bucket, so we know which actual-bill date to show.
@@ -42,6 +45,7 @@ const SOURCE_BADGE = {
   'employee-manual': { label: 'HR Module (Manual)', color: '#6366f1' },
   vendor:    { label: 'Inventory Module', color: '#f59e0b' },
   doctor:    { label: 'Clinic Module',    color: '#10b981' },
+  'doctor-manual': { label: 'Clinic Module (Manual)', color: '#059669' },
   inventory: { label: 'Inventory Items',  color: '#0ea5e9' },
   surgery:   { label: 'Surgery/Anesthesia', color: '#ec4899' },
   'ipd-consultant': { label: 'IPD Consultant', color: '#d946ef' },
@@ -273,7 +277,7 @@ export default function ListAttachments() {
       };
       if (source === 'employees') setEmployeeModal({ ...modal, allEmployees: [...all, ...extras] });
       else if (source === 'suppliers') setSupplierModal({ ...modal, allSuppliers: [...all, ...extras] });
-      else setDoctorModal({ ...modal, allDoctors: [...all, ...extras] });
+      else setDoctorModal({ ...modal, allDoctors: [...doctorsFor(head.sourceType, all), ...extras] });
     } catch {
       toast.error('Could not load the list');
     }
@@ -500,9 +504,10 @@ export default function ListAttachments() {
     if (head.sourceType === 'slip-admission-refund') {
       return <p className="list-attach__empty">No payee list — only an Account link is needed. Attach a Sub Account with "Link to Account"; when a Slip Refund or Admission Refund is processed in Clinic, its voucher posts to this account (this book — {entityType === 'corporate' ? 'Corporate' : 'Cash GL'} — for its slips/admissions).</p>;
     }
-    if (head.sourceType === 'doctor') {
-      if (linkedDoctors.length === 0) return <p className="list-attach__empty">No doctors found in Clinic module</p>;
-      return linkedDoctors.map((d) => (
+    if (head.sourceType === 'doctor' || head.sourceType === 'doctor-manual') {
+      const docs = doctorsFor(head.sourceType, linkedDoctors);
+      if (docs.length === 0) return <p className="list-attach__empty">No doctors found in Clinic module</p>;
+      return docs.map((d) => (
         <div key={d.id} className="list-attach__entry-row"><span>{d.code} — {d.name}</span></div>
       ));
     }
@@ -848,11 +853,11 @@ export default function ListAttachments() {
                   const checkedKeys = new Set((Array.isArray(j?.data) ? j.data : []).map((en) => nameKey(en.name)));
                   setEmployeeModal({ headId: head.id, subAccountId: v, headName: head.name, allEmployees: linkedEmployees, checked: checkedKeys });
                 }
-                if (head.sourceType === 'doctor' && v) {
+                if ((head.sourceType === 'doctor' || head.sourceType === 'doctor-manual') && v) {
                   const r = await fetch(`${API}/payee-entries?headId=${head.id}&subAccountId=${v}`);
                   const j = await r.json();
                   const checkedNames = new Set((Array.isArray(j?.data) ? j.data : []).map((en) => nameKey(en.name)));
-                  setDoctorModal({ headId: head.id, subAccountId: v, headName: head.name, allDoctors: linkedDoctors, checked: checkedNames });
+                  setDoctorModal({ headId: head.id, subAccountId: v, headName: head.name, allDoctors: doctorsFor(head.sourceType, linkedDoctors), checked: checkedNames });
                 }
               }}
               getLabel={codeNameLabel}
@@ -978,6 +983,12 @@ export default function ListAttachments() {
               <span>🔒 Locked — not every employee's <strong>{salaryLock.monthName} {salaryLock.year}</strong> is paid yet; the next month is not available until it is complete</span>
             ) : (
               <span>✅ All caught up — <strong>{salaryLock.monthName} {salaryLock.year}</strong> is being checked</span>
+            )}
+            {/* Lock start month + contractors (owner, 2026-12-30). */}
+            {salaryLock.lockStart && (
+              <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: 2 }}>
+                Months before {salaryLock.lockStart} are not checked. Contractor employees are not counted.
+              </div>
             )}
           </div>
           <button

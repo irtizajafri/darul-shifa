@@ -37,8 +37,8 @@ async function summary() {
 //                   2026-12-17). No saved payslip → null (the screen says
 //                   "Payslip save nahi" and shows the monthly salary +
 //                   allowances, monthlySalary, only as a guide).
-// Active employees, plus anyone paid for that month even if no longer
-// Active. An unpaid employee with no salary set (0) is left out. A month that
+// Active employees (not contractors, 115), plus anyone paid for that month
+// even if no longer Active or a contractor. An unpaid employee with no salary set (0) is left out. A month that
 // has not started yet gives no rows.
 const pad2 = (m) => String(m || '').padStart(2, '0');
 const nameOf = (e) => `${e.firstName || ''} ${e.lastName || ''}`.replace(/\s+(null|undefined)$/i, '').replace(/\s+/g, ' ').trim();
@@ -66,7 +66,9 @@ async function salaryStatus(month, year) {
 
   const [employees, lines] = await Promise.all([
     prisma.employee.findMany({
-      where: { OR: [{ status: 'Active' }, { empCode: { in: [...paidBy.keys(), ...draftBy.keys()] } }] },
+      // Contractors (115) are paid outside Voucher Expense — left out unless
+      // this month was paid / drafted for them anyway (history stays true).
+      where: { OR: [{ status: 'Active', isContractor: false }, { empCode: { in: [...paidBy.keys(), ...draftBy.keys()] } }] },
       include: { department: { select: { name: true } } },
       orderBy: { firstName: 'asc' },
     }),

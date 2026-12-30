@@ -56,7 +56,7 @@ function sumRows(rows) {
 export default function PanelChequeReceived() {
   const { fetchPanelChequeSummary } = useClinicStore(useShallow((s) => ({ fetchPanelChequeSummary: s.fetchPanelChequeSummary })));
   const [fromDate, setFromDate] = useFilterState('fromDate', firstOfMonthIso());
-  const [toDate, setToDate] = useFilterState('toDate', todayIso(), { follows: fromDate });
+  const [toDate, setToDate] = useFilterState('toDate', todayIso());
   const [monthRows, setMonthRows] = useState([]);
   const [companyRows, setCompanyRows] = useState([]);
   const [searched, setSearched] = useState(false);
@@ -240,12 +240,14 @@ function ChequeReceiveModal({ target, onClose, onSaved }) {
   const [loading, setLoading] = useState(true);
   const [checked, setChecked] = useState(() => new Set());
   const [chequeNo, setChequeNo] = useState('');
+  // One date — the Deposit Date (owner, 2026-12-30). It is saved as the
+  // cheque's date (Accounts Inquiry shows the cheque on it) and, when a bank
+  // is picked, as that bank's deposit date too.
   const [chequeDate, setChequeDate] = useState(todayIso());
   const [amuont, setAmuont] = useState('');
-  // Optional (Bank Reconciliation): which bank the cheque went into, and when.
+  // Optional (Bank Reconciliation): which bank the cheque went into.
   const banks = useAllBanks();
   const [bankAccountId, setBankAccountId] = useState('');
-  const [depositDate, setDepositDate] = useState('');
   const [saving, setSaving] = useState(false);
 
   useModalKeys({ active: true, onEsc: onClose });
@@ -284,7 +286,7 @@ function ChequeReceiveModal({ target, onClose, onSaved }) {
   async function handleSave() {
     if (!checkedRows.length) return toast.error('Select at least one bill');
     if (!chequeNo.trim()) return toast.error('Cheque # is required');
-    if (!chequeDate) return toast.error('Cheque Date is required');
+    if (!chequeDate) return toast.error('Deposit Date is required');
     if (amuont === '' || Number.isNaN(receivedAmount) || receivedAmount < 0) return toast.error('Amount must be a valid number');
     setSaving(true);
     try {
@@ -300,7 +302,7 @@ function ChequeReceiveModal({ target, onClose, onSaved }) {
         createdByUserId: user?.id != null ? String(user.id) : null,
         createdByName: user?.name || user?.username || user?.email || null,
         bankAccountId: bankAccountId ? Number(bankAccountId) : null,
-        depositDate: bankAccountId && depositDate ? depositDate : null,
+        depositDate: bankAccountId ? chequeDate : null,
       });
       toast.success('Cheque received');
       onSaved();
@@ -352,7 +354,7 @@ function ChequeReceiveModal({ target, onClose, onSaved }) {
               <input value={chequeNo} onChange={(e) => setChequeNo(e.target.value)} />
             </div>
             <div className="pcr-modal-fg">
-              <label>Chq Date :</label>
+              <label>Deposit Date :</label>
               <input type="date" value={chequeDate} onChange={(e) => setChequeDate(e.target.value)} />
             </div>
             <div className="pcr-modal-fg">
@@ -366,12 +368,6 @@ function ChequeReceiveModal({ target, onClose, onSaved }) {
                 {banks.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
               </select>
             </div>
-            {bankAccountId && (
-              <div className="pcr-modal-fg">
-                <label>Deposit Date :</label>
-                <input type="date" value={depositDate} onChange={(e) => setDepositDate(e.target.value)} />
-              </div>
-            )}
           </div>
           <div className="pcr-modal-summary">
             <div><span>Total Amount :</span><b>{fmt(totalAmount)}</b></div>
