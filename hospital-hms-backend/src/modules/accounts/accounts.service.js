@@ -1504,6 +1504,12 @@ async function saveDraftExpenseEntry({ entityType, mode, bankId, mainGlId, mainG
   // Same central check as Confirm — no draft for something already paid or
   // already sitting in another pending draft.
   await assertEntriesPayable([{ amount, grnIds, visitIds, consultantFeeItemIds, salaryEmpCode, salaryMonth, salaryYear }], { entityType });
+  // One doctor once per admission file — assertEntriesPayable can't cover it:
+  // it checks records with an isPaid flag (GRN, visits, consultant fees,
+  // salary, utility, maintenance) and never sees the admission #. A Surgery /
+  // Anaesthesia line marks nothing paid; payee + file is the only guard, and
+  // drafts skipped it (server request, 2026-12-30). Hard refuse.
+  await assertSurgeryPaidOnce([{ admissionNo, payeeName }]);
   // Clinic "Panel Payment" button: the form's heads are the Cash book's, the
   // draft goes to the Panel book — re-point at the Panel book's same-named
   // head (null when the heads already belong to `entityType`).
@@ -1891,6 +1897,9 @@ async function flashDraftsToVouchers(date, entityType = 'non-corporate') {
     orderBy: { createdAt: 'asc' },
   });
   if (!drafts.length) return [];
+  // Same doctor paid twice on one admission file → a log line only; the
+  // posting goes on (owner, 2026-12-30).
+  await logDayCloseDuplicates(drafts);
 
   // Group by businessDate + mainGlId, and by mode + bank so a cheque or
   // online draft posts as that (it used to be forced to cash — Bank
@@ -2159,9 +2168,23 @@ function cleanAdmissionAmounts(admissionNo, amounts, total) {
   if (Math.abs(sum - Number(total)) > 0.01) throw Object.assign(new Error(`The files' total (${sum}) does not equal the line amount (${Number(total)})`), { status: 400 });
   return out;
 }
-const payeeKey = (v) => String(v || '').trim().replace(/\s+/g, ' ').toLowerCase();
+// Payee names compared loosely: case, extra spaces and dots / commas /
+// hyphens don't count, so "DR ASAD" = "DR. ASAD" = "dr.asad" (server
+// request, 2026-12-30: the dot let a second payment through).
+const payeeKey = (v) => String(v || '').replace(/[.,\-]/g, ' ').trim().replace(/\s+/g, ' ').toLowerCase();
+const fileAmountOf = (row, no) => {
+  const a = row.admissionAmounts && typeof row.admissionAmounts === 'object' ? Number(row.admissionAmounts[no]) : NaN;
+  return Number.isFinite(a) ? a : Number(row.amount) || 0;
+};
 
-async function assertSurgeryPaidOnce(entries, { excludeVoucherId } = {}) {
+// One doctor is paid once per admission file (Surgery / Anaesthesia lines —
+// the only lines that carry an admission #). A posted voucher line OR a
+// pending draft counts (server request, 2026-12-30: admission 179404 — draft
+// 190 pending, a manual voucher for the same DR ASAD + file passed, then Day
+// Close posted the draft too: Rs 6,000 on a Rs 3,000 rate). Hard refuse, no
+// "save anyway" (owner). Runs on the direct voucher road and on draft save;
+// Day Close only logs (logDayCloseDuplicates).
+async function assertSurgeryPaidOnce(entries, { excludeVoucherId, excludeDraftIds } = {}) {
   const wanted = [];
   for (const e of entries) {
     const files = splitAdmissionNos(e.admissionNo);
@@ -2176,24 +2199,84 @@ async function assertSurgeryPaidOnce(entries, { excludeVoucherId } = {}) {
     seen.add(w.key);
   }
 
-  // Looked up by file number (payee names are matched below, ignoring case
-  // and extra spaces — a DB equals can't do the spaces part).
+  // Looked up by file number (payee names are matched below, loosely — a DB
+  // equals can't do that).
   const files = [...new Set(wanted.map((w) => w.no))];
-  const existing = await prisma.accVoucherExpenseEntry.findMany({
-    where: {
-      payeeName: { not: null },
-      OR: files.map((no) => ({ admissionNo: { contains: no } })),
-      ...(excludeVoucherId ? { voucherId: { not: Number(excludeVoucherId) } } : {}),
-    },
-    select: { payeeName: true, admissionNo: true, voucher: { select: { voucherNo: true } } },
-  });
+  const skipDrafts = (Array.isArray(excludeDraftIds) ? excludeDraftIds : []).map(Number).filter((n) => n > 0);
+  const [existing, pending] = await Promise.all([
+    prisma.accVoucherExpenseEntry.findMany({
+      where: {
+        payeeName: { not: null },
+        OR: files.map((no) => ({ admissionNo: { contains: no } })),
+        ...(excludeVoucherId ? { voucherId: { not: Number(excludeVoucherId) } } : {}),
+      },
+      select: { payeeName: true, admissionNo: true, voucher: { select: { voucherNo: true } } },
+    }),
+    prisma.accVoucherExpenseDraft.findMany({
+      where: {
+        status: 'pending',
+        payeeName: { not: null },
+        OR: files.map((no) => ({ admissionNo: { contains: no } })),
+        ...(skipDrafts.length ? { id: { notIn: skipDrafts } } : {}),
+      },
+      select: { id: true, payeeName: true, admissionNo: true, amount: true, admissionAmounts: true },
+      orderBy: { id: 'asc' },
+    }),
+  ]);
   const paidIn = new Map();
   existing.forEach((x) => splitAdmissionNos(x.admissionNo).forEach((no) => {
     const k = `${payeeKey(x.payeeName)}|${no}`;
-    if (!paidIn.has(k)) paidIn.set(k, x.voucher?.voucherNo || '');
+    if (!paidIn.has(k)) paidIn.set(k, { voucherNo: x.voucher?.voucherNo || '' });
+  }));
+  pending.forEach((d) => splitAdmissionNos(d.admissionNo).forEach((no) => {
+    const k = `${payeeKey(d.payeeName)}|${no}`;
+    if (!paidIn.has(k)) paidIn.set(k, { draftId: d.id, amount: fileAmountOf(d, no) });
   }));
   const hit = wanted.find((w) => paidIn.has(w.key));
-  if (hit) throw payErr(`${hit.payee} has already been paid for file ${hit.no} (Voucher ${paidIn.get(hit.key)})`);
+  if (!hit) return;
+  const where = paidIn.get(hit.key);
+  if (where.draftId) {
+    throw payErr(`${hit.payee} already has a pending payment for file ${hit.no} (Rs ${where.amount.toLocaleString('en')}, draft ${where.draftId}) — delete that draft first`);
+  }
+  throw payErr(`${hit.payee} has already been paid for file ${hit.no} (Voucher ${where.voucherNo})`);
+}
+
+// Day Close / Post Now never stops for this (owner: a throw would hold the
+// whole day's posting, and some split drafts are meant to post) — it only
+// writes one log line per doctor + file that is paid more than once by these
+// drafts and the vouchers already posted. Never throws.
+async function logDayCloseDuplicates(drafts) {
+  try {
+    const byKey = new Map();
+    for (const d of drafts) {
+      if (!payeeKey(d.payeeName)) continue;
+      for (const no of splitAdmissionNos(d.admissionNo)) {
+        const k = `${payeeKey(d.payeeName)}|${no}`;
+        if (!byKey.has(k)) byKey.set(k, { payee: String(d.payeeName).trim(), no, drafts: [], posted: [] });
+        byKey.get(k).drafts.push({ id: d.id, amount: fileAmountOf(d, no) });
+      }
+    }
+    if (!byKey.size) return;
+    const files = [...new Set([...byKey.values()].map((x) => x.no))];
+    const posted = await prisma.accVoucherExpenseEntry.findMany({
+      where: { payeeName: { not: null }, OR: files.map((no) => ({ admissionNo: { contains: no } })) },
+      select: { payeeName: true, admissionNo: true, amount: true, admissionAmounts: true, voucher: { select: { voucherNo: true } } },
+    });
+    for (const x of posted) {
+      for (const no of splitAdmissionNos(x.admissionNo)) {
+        const g = byKey.get(`${payeeKey(x.payeeName)}|${no}`);
+        if (g) g.posted.push({ voucherNo: x.voucher?.voucherNo || '', amount: fileAmountOf(x, no) });
+      }
+    }
+    for (const g of byKey.values()) {
+      if (g.drafts.length + g.posted.length < 2) continue;
+      const total = [...g.drafts, ...g.posted].reduce((s, r) => s + r.amount, 0);
+      const already = g.posted.length ? ` already posted ${g.posted.map((p) => p.voucherNo).join(',')}` : '';
+      console.warn(`[daycloseduplicate] ${g.payee} file ${g.no} drafts ${g.drafts.map((d) => d.id).join(',')}${already} total ${total}`);
+    }
+  } catch (err) {
+    console.warn('[daycloseduplicate] check failed:', err.message);
+  }
 }
 
 // One delivery (Parent GRN #) is paid in one go (owner, 2026-11-02): a

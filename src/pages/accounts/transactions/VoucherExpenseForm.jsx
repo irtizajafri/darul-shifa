@@ -266,6 +266,11 @@ const SLIP_CSS = `
   .slip-sig-line { border-top:1.5px solid #000; padding-top:5px; min-width:160px; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; margin-top:40px; }
 `;
 
+// Same doctor + same admission file twice in the list (the server's
+// payeeKey: case, spaces, dots / commas / hyphens don't count).
+const payeeKeyOf = (v) => String(v || '').replace(/[.,-]/g, ' ').trim().replace(/\s+/g, ' ').toLowerCase();
+const filesOf = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
+
 // One Payment Slip per voucher line. Several lines print as separate slips —
 // each on its own page — from ONE print window (one popup, one print dialog;
 // browsers block a burst of separate popups).
@@ -1543,6 +1548,20 @@ function VoucherExpenseFormInner() {
     if (!String(entry.payeeName || '').trim()) {
       toast.error(isSurgeryAcc && !surgeryCategoryId ? 'Select Surgeon / Anaesthetic, then the Payee' : 'Select the Payee');
       return;
+    }
+    // One doctor once per admission file (server request, 2026-12-30): stop a
+    // second line for the same doctor + file here, before anything is saved —
+    // General Payment saves its lines one by one, so the server refusing the
+    // second would leave the list half saved.
+    const myFiles = filesOf(entry.admissionNo);
+    if (myFiles.length) {
+      const pk = payeeKeyOf(entry.payeeName);
+      const twice = entries.find((x) => payeeKeyOf(x.payeeName) === pk && filesOf(x.admissionNo).some((no) => myFiles.includes(no)));
+      if (twice) {
+        const no = filesOf(twice.admissionNo).find((n) => myFiles.includes(n));
+        toast.error(`${String(entry.payeeName).trim()} for file ${no} is already in this list`);
+        return;
+      }
     }
     // Minus amounts are allowed (refund / correction lines) — only blank,
     // non-numbers and 0 are refused here; lines tied to a GRN / salary / fee /
