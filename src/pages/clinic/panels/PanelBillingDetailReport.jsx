@@ -20,7 +20,10 @@ const API = `${API_BASE_URL}/api/clinic`;
 // Now prints from a popup window (utils/printPopup.js) instead of
 // window.print() on the main window, which could freeze the app on Windows.
 function printBillingDetailReport(reportEl) {
-  printElementInPopup(reportEl, { title: 'Panel Billing Report', page: 'A4 landscape', margin: '6mm' });
+  // fitWidth: 19 columns (owner, 2026-12-30) are wider than A4 landscape with
+  // big totals — the popup zooms the report down to the page width instead
+  // of cutting the right-hand columns off.
+  printElementInPopup(reportEl, { title: 'Panel Billing Report', page: 'A4 landscape', margin: '6mm', fitWidth: true });
 }
 
 // Bill-head columns (order = report columns)
@@ -37,6 +40,10 @@ const HEADS = [
   { key: 'physiotherapy',   label: 'Physiotherapy' },
   { key: 'ctScan',          label: 'C.T. Scan' },
   { key: 'surgeonFee',      label: 'Surgeon Fee' },
+  // Owner, 2026-12-30: Room Charges its own column; Others = everything else
+  // (Total − the columns above, from the server), so a row adds up to its Total.
+  { key: 'roomCharges',     label: 'Room Charges' },
+  { key: 'others',          label: 'Others' },
 ];
 
 const fmt = (n) => Number(n || 0).toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -170,8 +177,8 @@ export default function PanelBillingDetailReport() {
                 <thead>
                   <tr>
                     <th className="pbd-l">Admit #</th>
-                    <th className="pbd-l">Patient Name</th>
-                    <th className="pbd-l">ConsCode</th>
+                    <th className="pbd-l pbd-name">Patient Name</th>
+                    <th className="pbd-l pbd-name">ConsCode</th>
                     <th className="pbd-l">CompCode</th>
                     {HEADS.map((h) => <th key={h.key} className="pbd-r pbd-amt">{h.label}</th>)}
                     <th className="pbd-r pbd-amt pbd-total-col">Total Amount</th>
@@ -181,8 +188,8 @@ export default function PanelBillingDetailReport() {
                   {rows.map((r) => (
                     <tr key={r.id}>
                       <td className="pbd-l">{r.admitNo}</td>
-                      <td className="pbd-l">{r.patientName}</td>
-                      <td className="pbd-l">{r.consCode || '—'}</td>
+                      <td className="pbd-l pbd-name">{r.patientName}</td>
+                      <td className="pbd-l pbd-name">{r.consCode || '—'}</td>
                       <td className="pbd-l" title={r.companyName || ''}>{r.companyCode || r.companyName || '—'}</td>
                       {HEADS.map((h) => <td key={h.key} className="pbd-r pbd-amt">{r[h.key] ? fmt(r[h.key]) : '-'}</td>)}
                       <td className="pbd-r pbd-amt pbd-total-col">{fmt(r.totalAmount)}</td>

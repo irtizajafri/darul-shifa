@@ -16368,7 +16368,25 @@ const BILLING_DETAIL_HEAD_OF = {
   Physiotherapy: 'physiotherapy',
   'C.T. Scan': 'ctScan',
   'Surgeon Fee': 'surgeonFee',
+  'Room Charges': 'roomCharges',
 };
+// Looked up ignoring case and extra spaces (server request, 2026-12-30: the
+// live head is "ANESTHESIA CHARGES", so an exact match left the Anesthesia
+// column empty on every file).
+const billingHeadNameKey = (v) => String(v || '').trim().replace(/\s+/g, ' ').toLowerCase();
+const BILLING_DETAIL_HEAD_BY_NAME = new Map(Object.entries(BILLING_DETAIL_HEAD_OF).map(([name, key]) => [billingHeadNameKey(name), key]));
+const billingDetailHeadOf = (name) => (name ? BILLING_DETAIL_HEAD_BY_NAME.get(billingHeadNameKey(name)) : undefined);
+// Report-only columns (owner, 2026-12-30) — not in PANEL_BILL_HEADS: the
+// Upload Excel creates bill heads from that list and the legacy Excel table
+// has no such fields. Room Charges has its own column (legacy files have no
+// split for it, so theirs stays in Others); Others = Total Amount − every
+// named column, so a head nobody listed still lands somewhere and each row
+// adds up to its Total.
+const BILLING_DETAIL_REPORT_HEADS = [
+  ...PANEL_BILL_HEADS,
+  { key: 'roomCharges', label: 'Room Charges' },
+  { key: 'others',      label: 'Others' },
+];
 
 async function getPanelBillingDetails({ from, to, panelCompanyId, panelEmployeeId, consultantId } = {}) {
   if (!from || !to) throw Object.assign(new Error('From and To dates are required'), { status: 400 });
@@ -16420,8 +16438,10 @@ async function getPanelBillingDetails({ from, to, panelCompanyId, panelEmployeeI
   const companyById = new Map(companies.map((c) => [c.id, c]));
   const doctorName = Object.fromEntries(doctors.map((d) => [d.id, d.name]));
 
-  const HEAD_KEYS = PANEL_BILL_HEADS.map((h) => h.key);
+  // Named columns (filled from the heads); Others is worked out after.
+  const HEAD_KEYS = BILLING_DETAIL_REPORT_HEADS.map((h) => h.key).filter((k) => k !== 'others');
   const norm = (v) => String(v || '').trim().toLowerCase();
+  const r2 = (n) => Math.round(n * 100) / 100;
   const rows = [];
   for (const a of admissions) {
     const list = itemsByAdm[a.id] || [];
@@ -16446,18 +16466,22 @@ async function getPanelBillingDetails({ from, to, panelCompanyId, panelEmployeeI
     } else {
       list.forEach((i) => {
         const key = i.groupInto
-          ? BILLING_DETAIL_HEAD_OF[i.groupInto]
-          : (BILLING_DETAIL_HEAD_OF[billHeadDesc[i.billHeadId]] || BILLING_DETAIL_HEAD_OF[i.description]);
+          ? billingDetailHeadOf(i.groupInto)
+          : (billingDetailHeadOf(billHeadDesc[i.billHeadId]) || billingDetailHeadOf(i.description));
         if (key) row[key] += Number(i.amount) || 0;
       });
     }
+    const named = HEAD_KEYS.reduce((sum, k) => sum + row[k], 0);
+    const others = r2(row.totalAmount - named);
+    if (others < 0) console.warn(`[billingdetail] Admit # ${a.admissionNo}: named heads Rs ${r2(named)} are more than the Total Rs ${r2(row.totalAmount)}`);
+    row.others = Math.max(0, others);
     rows.push(row);
   }
   rows.sort((x, y) => String(x.admitNo).localeCompare(String(y.admitNo), undefined, { numeric: true }));
 
   const totals = {};
-  HEAD_KEYS.concat('totalAmount').forEach((k) => { totals[k] = rows.reduce((s, r) => s + r[k], 0); });
-  return { rows, count: rows.length, totals, period: { from, to }, heads: PANEL_BILL_HEADS };
+  HEAD_KEYS.concat('others', 'totalAmount').forEach((k) => { totals[k] = rows.reduce((s, r) => s + r[k], 0); });
+  return { rows, count: rows.length, totals, period: { from, to }, heads: BILLING_DETAIL_REPORT_HEADS };
 }
 
 // Single admission lookup for the Provisional Bill screen

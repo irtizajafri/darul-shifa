@@ -34,6 +34,21 @@ function collectStyleTags() {
     .join('\n');
 }
 
+// Printable width in mm of an `@page` size + margin, for fitWidth: A4 / A5 /
+// Letter, portrait or landscape, and a margin of one or two mm values
+// (anything else → null, no fitting).
+const PAGE_MM = { a4: [210, 297], a5: [148, 210], letter: [216, 279] };
+function printableWidthMm(page, margin) {
+  const m = String(page || '').trim().toLowerCase().match(/^(a4|a5|letter)(?:\s+(portrait|landscape))?$/);
+  if (!m) return null;
+  const [short, long] = PAGE_MM[m[1]];
+  const width = m[2] === 'landscape' ? long : short;
+  const parts = String(margin || '').trim().split(/\s+/);
+  if (parts.length > 2 || !parts.every((x) => /^\d+(\.\d+)?mm$/.test(x))) return null;
+  const side = parseFloat(parts[1] ?? parts[0]);
+  return width - 2 * side;
+}
+
 /**
  * @param {HTMLElement} element  The DOM node to print (use a ref — with the
  *        tab system every open tab stays mounted, so document.querySelector
@@ -44,6 +59,9 @@ function collectStyleTags() {
  * @param {string} [opts.margin='10mm']   `@page margin` value.
  * @param {string} [opts.extraCss]        Extra CSS appended last.
  * @param {boolean} [opts.autoClose=true] Close the popup after printing/cancel.
+ * @param {boolean} [opts.fitWidth=false] Lay the element out at the page's
+ *        printable width and zoom it down if it is still wider, so wide
+ *        tables never lose their right-hand columns. Off by default.
  * @param {Window}  [opts.targetWindow]   A window already opened by the caller
  *        (opened right on the click, before any await, so the browser doesn't
  *        block it) to print into instead of opening a new one.
@@ -56,6 +74,7 @@ export function printElementInPopup(element, opts = {}) {
     margin = '10mm',
     extraCss = '',
     autoClose = true,
+    fitWidth = false,
     windowFeatures = 'width=1000,height=800',
     targetWindow = null,
   } = opts;
@@ -89,6 +108,14 @@ export function printElementInPopup(element, opts = {}) {
     }
   });
 
+  const fitMm = fitWidth ? printableWidthMm(page, margin) : null;
+  // Scroll boxes inside (e.g. a table wrapper's overflow-x) would hide the
+  // extra width from the measurement — and cut it off on paper.
+  const fitCss = fitMm ? `[data-print-root] { width: ${fitMm}mm !important; } [data-print-root] * { overflow: visible !important; }` : '';
+  const fitJs = fitMm
+    ? "var fr = document.querySelector('[data-print-root]'); if (fr && fr.scrollWidth > fr.clientWidth + 1) fr.style.zoom = String(Math.floor((fr.clientWidth / fr.scrollWidth) * 1000) / 1000);"
+    : '';
+
   const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -108,13 +135,14 @@ ${collectStyleTags()}
   }
   [data-print-root] * { visibility: visible !important; }
   .no-print { display: none !important; }
+  ${fitCss}
   ${extraCss}
 </style>
 </head>
 <body>
 ${clone.outerHTML}
 <script>
-  window.onload = function () { setTimeout(function () { window.focus(); window.print(); }, 150); };
+  window.onload = function () { ${fitJs} setTimeout(function () { window.focus(); window.print(); }, 150); };
   ${autoClose ? 'window.onafterprint = function () { setTimeout(function () { window.close(); }, 100); };' : ''}
 </script>
 </body>

@@ -71,14 +71,24 @@
 }
 
 /* ── Print ── */
+// The print popup (utils/printPopup.js, fitWidth) lays the cloned report out
+// at the page's printable width under [data-print-root] and zooms it down if
+// it is still wider — so the print sizes sit on [data-print-root] (the popup
+// on screen AND in print), and the popup measures the same layout it prints.
+// 19 columns since Room Charges + Others (owner, 2026-12-30): one size down,
+// head labels wrap, long patient / consultant names wrap.
+[data-print-root] {
+  &.pbd-report { border: none; padding: 0; }
+  .pbd-table { font-size: 7pt; }
+  .pbd-table .pbd-amt { font-size: 6.5pt; }
+  .pbd-table th, .pbd-table td { padding: 2px 2px; }
+  .pbd-table th { white-space: normal; }
+  .pbd-table .pbd-name { white-space: normal; max-width: 30mm; }
+  .pbd-table thead th, .pbd-table tfoot .pbd-totals { position: static; }
+}
 @media print {
   @page { size: A4 landscape; margin: 6mm; }
   .no-print, .menu-bar, nav { display: none !important; }
   .pbd-page, .pbd-body { height: auto; overflow: visible; background: #fff; padding: 0; }
   .pbd-report { border: none; padding: 0; }
-  .pbd-table { font-size: 8pt; }
-  .pbd-table th, .pbd-table td { padding: 2px 3px; }
-  // Fit 17 columns on A4 landscape: long head labels wrap, rows stay one line
-  .pbd-table th { white-space: normal; }
-  .pbd-table thead th { position: static; }
 }
