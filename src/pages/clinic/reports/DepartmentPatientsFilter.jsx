@@ -55,7 +55,7 @@ export default function DepartmentPatientsFilter() {
   const [fromDate, setFromDate] = useFilterState('fromDate', firstOfMonthStr());
   // To = tomorrow 07:59, so today's business day (08:00 → 07:59) is in —
   // with To = today the range stopped at this morning 07:59 (owner, 2026-10-29).
-  const [toDate, setToDate] = useFilterState('toDate', tomorrowStr(), { follows: fromDate });
+  const [toDate, setToDate] = useFilterState('toDate', tomorrowStr());
   const [fromTime, setFromTime] = useFilterState('fromTime', '08:00');
   const [toTime, setToTime] = useFilterState('toTime', '07:59');
   const [fromDept, setFromDept] = useFilterState('fromDept', '');

@@ -12,7 +12,7 @@ export default function AdmissionStatusChangeFilter() {
   const { closeReport } = useTabBack();
 
   const [fromDate, setFromDate] = useFilterState('fromDate', '');
-  const [toDate, setToDate] = useFilterState('toDate', '', { follows: fromDate });
+  const [toDate, setToDate] = useFilterState('toDate', '');
   const [search, setSearch] = useFilterState('search', '');
 
   const handlePreview = () => {

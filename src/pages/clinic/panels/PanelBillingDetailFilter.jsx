@@ -34,7 +34,7 @@ export default function PanelBillingDetailFilter() {
   const [employeeId, setEmployeeId] = useFilterState('employeeId', 'ALL');
   const [consultantId, setConsultantId] = useFilterState('consultantId', 'ALL');
   const [fromDate, setFromDate] = useFilterState('fromDate', monthStartIso());
-  const [toDate, setToDate] = useFilterState('toDate', monthEndIso(), { follows: fromDate });
+  const [toDate, setToDate] = useFilterState('toDate', monthEndIso());
   const [uploading, setUploading] = useState(false);
 
   const loadCompanies = () => fetch(`${API}/panel-companies`).then((r) => r.json()).then((j) => setCompanies(j.data || [])).catch((err) => toast.error(err?.message || 'Failed to load panel companies'));

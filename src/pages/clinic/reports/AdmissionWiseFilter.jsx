@@ -20,7 +20,7 @@ export default function AdmissionWiseFilter() {
   const [scope, setScope] = useFilterState('scope', 'admission'); // admission | opd
   const [statusMode, setStatusMode] = useFilterState('statusMode', 'discharge'); // discharge | admit
   const [fromDate, setFromDate] = useFilterState('fromDate', firstOfMonthStr());
-  const [toDate, setToDate] = useFilterState('toDate', todayStr(), { follows: fromDate });
+  const [toDate, setToDate] = useFilterState('toDate', todayStr());
   const [patientType, setPatientType] = useFilterState('patientType', 'ALL');
   const [reportType, setReportType] = useFilterState('reportType', 'detail'); // detail | headers | summary | withSlip
 

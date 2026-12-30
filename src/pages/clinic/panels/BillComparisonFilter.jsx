@@ -22,7 +22,7 @@ export default function BillComparisonFilter() {
   const today = new Date();
   const [mode, setMode] = useFilterState('mode', 'admission'); // admission | opd
   const [fromDate, setFromDate] = useFilterState('fromDate', isoDay(new Date(today.getFullYear(), today.getMonth(), 1)));
-  const [toDate, setToDate] = useFilterState('toDate', isoDay(today), { follows: fromDate });
+  const [toDate, setToDate] = useFilterState('toDate', isoDay(today));
   const [companyId, setCompanyId] = useFilterState('companyId', 'ALL');
   const [billed, setBilled] = useFilterState('billed', 'all'); // all | billed | unbilled
 

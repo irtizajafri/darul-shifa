@@ -33,7 +33,7 @@ export default function WardWiseBillFilter() {
   const [fromEnabled, setFromEnabled] = useFilterState('fromEnabled', true);
   const [toEnabled, setToEnabled] = useFilterState('toEnabled', true);
   const [fromDate, setFromDate] = useFilterState('fromDate', firstOfMonthStr());
-  const [toDate, setToDate] = useFilterState('toDate', todayStr(), { follows: fromDate });
+  const [toDate, setToDate] = useFilterState('toDate', todayStr());
 
   const [wards, setWards] = useState([]);
   const [ward, setWard] = useFilterState('ward', 'ALL');

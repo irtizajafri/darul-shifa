@@ -16,6 +16,9 @@ import { useLocation, useNavigationType } from 'react-router-dom';
 //   left open overnight never quietly reuses yesterday's dates.
 // - `follows`: the "To" of a From / To pair takes the "From" value whenever
 //   the From changes (owner, 2026-12-14) — it can still be changed after.
+//   Only for non-date pairs (voucher #, GL, doctor, department, admission #…):
+//   a DATE "To" stays on its own default, e.g. today (owner, 2026-12-30), so
+//   date pairs don't pass `follows`.
 //   Not when both changed together (a preset button setting a whole range),
 //   and not on the first render / when the page comes back.
 // - Kept in memory only: gone with the tab, or on a page refresh.

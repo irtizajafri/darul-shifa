@@ -23,7 +23,7 @@ export default function RefundStatement() {
   const book = entityType === 'corporate' ? 'Panel (Corporate)' : 'Cash GL';
   const today = pktToday();
   const [from, setFrom] = useFilterState('from', `${today.slice(0, 8)}01`);
-  const [to, setTo] = useFilterState('to', today, { follows: from });
+  const [to, setTo] = useFilterState('to', today);
   const [kind, setKind] = useState('all');
   const [voucher, setVoucher] = useState('all');
   const [q, setQ] = useState('');

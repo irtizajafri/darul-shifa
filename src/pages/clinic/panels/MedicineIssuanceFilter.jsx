@@ -32,7 +32,7 @@ export default function MedicineIssuanceFilter() {
   const [admissionNo, setAdmissionNo] = useFilterState('admissionNo', '');
   const [dateType, setDateType] = useFilterState('dateType', 'medicine'); // 'admission' | 'discharge' | 'medicine'
   const [fromDate, setFromDate] = useFilterState('fromDate', todayIso());
-  const [toDate, setToDate] = useFilterState('toDate', todayIso(), { follows: fromDate });
+  const [toDate, setToDate] = useFilterState('toDate', todayIso());
 
   const [storeFilter, setStoreFilter] = useFilterState('storeFilter', 'ALL'); // 'ALL' | 'hospital' | store id
   const [viewMode, setViewMode] = useFilterState('viewMode', 'details'); // 'details' | 'summary'

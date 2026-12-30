@@ -35,7 +35,7 @@ export default function StatusWiseAdmissionFilter() {
   const [activeOnly, setActiveOnly] = useFilterState('activeOnly', false);
 
   const [dateFrom, setDateFrom] = useFilterState('dateFrom', todayStr());
-  const [dateTo, setDateTo] = useFilterState('dateTo', todayStr(), { follows: dateFrom });
+  const [dateTo, setDateTo] = useFilterState('dateTo', todayStr());
 
   const [admissionFrom, setAdmissionFrom] = useFilterState('admissionFrom', '');
   const [admissionTo, setAdmissionTo] = useFilterState('admissionTo', '', { follows: admissionFrom });

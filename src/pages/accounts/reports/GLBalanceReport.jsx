@@ -153,7 +153,7 @@ export default function GLBalanceReport() {
   const [payeeName, setPayeeName] = useFilterState('payeeName', '');
 
   const [dateFrom, setDateFrom] = useFilterState('dateFrom', firstOfMonth());
-  const [dateTo, setDateTo] = useFilterState('dateTo', todayStr(), { follows: dateFrom });
+  const [dateTo, setDateTo] = useFilterState('dateTo', todayStr());
   const [level, setLevel] = useFilterState('level', 'Sub GL 1');
   const [reportType, setReportType] = useFilterState('reportType', 'Summary');
   const [loading, setLoading] = useState(false);

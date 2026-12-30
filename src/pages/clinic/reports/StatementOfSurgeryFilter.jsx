@@ -24,7 +24,7 @@ export default function StatementOfSurgeryFilter() {
   const [doctorTo, setDoctorTo] = useFilterState('doctorTo', '', { follows: doctorFrom });
 
   const [fromDate, setFromDate] = useFilterState('fromDate', firstOfMonthStr());
-  const [toDate, setToDate] = useFilterState('toDate', todayStr(), { follows: fromDate });
+  const [toDate, setToDate] = useFilterState('toDate', todayStr());
   const [fromTime, setFromTime] = useFilterState('fromTime', '08:00');
   const [toTime, setToTime] = useFilterState('toTime', '07:59');
 

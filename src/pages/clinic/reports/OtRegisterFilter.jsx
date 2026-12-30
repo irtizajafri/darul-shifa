@@ -113,7 +113,7 @@ export default function OtRegisterFilter() {
   const { doctors, fetchDoctors, surgeryTypes, fetchSurgeryTypes } = useClinicStore(useShallow((s) => ({ doctors: s.doctors, fetchDoctors: s.fetchDoctors, surgeryTypes: s.surgeryTypes, fetchSurgeryTypes: s.fetchSurgeryTypes })));
 
   const [fromDate, setFromDate] = useFilterState('fromDate', firstOfMonthStr());
-  const [toDate, setToDate] = useFilterState('toDate', todayStr(), { follows: fromDate });
+  const [toDate, setToDate] = useFilterState('toDate', todayStr());
   const [patientType, setPatientType] = useFilterState('patientType', 'ALL');
 
   const [anaesthesiologist, setAnaesthesiologist] = useFilterState('anaesthesiologist', null);

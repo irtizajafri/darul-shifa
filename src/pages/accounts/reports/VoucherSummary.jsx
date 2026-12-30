@@ -326,8 +326,9 @@ export default function VoucherSummary() {
   }, [entityType]);
 
   // A To takes its From whenever the From is changed (owner, 2026-12-14);
-  // it can still be changed after.
-  const FROM_TO = { voucherFrom: 'voucherTo', dateFrom: 'dateTo' };
+  // it can still be changed after. Not the dates: Date To stays on its own
+  // default, e.g. today (owner, 2026-12-30).
+  const FROM_TO = { voucherFrom: 'voucherTo' };
   const upd = (k) => (e) => setFilters((f) => ({ ...f, [k]: e.target.value, ...(FROM_TO[k] ? { [FROM_TO[k]]: e.target.value } : {}) }));
 
   const handlePrint = async () => {

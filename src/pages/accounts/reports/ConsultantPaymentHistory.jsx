@@ -224,7 +224,7 @@ export default function ConsultantPaymentHistory() {
   const [consultantToId, setConsultantToId] = useFilterState('consultantToId', '', { follows: consultantFromId });
 
   const [dateFrom, setDateFrom] = useFilterState('dateFrom', firstOfMonth());
-  const [dateTo, setDateTo] = useFilterState('dateTo', todayStr(), { follows: dateFrom });
+  const [dateTo, setDateTo] = useFilterState('dateTo', todayStr());
   const [voucherFrom, setVoucherFrom] = useFilterState('voucherFrom', '');
   const [voucherTo, setVoucherTo] = useFilterState('voucherTo', '', { follows: voucherFrom });
 

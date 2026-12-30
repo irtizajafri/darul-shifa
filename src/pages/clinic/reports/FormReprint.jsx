@@ -83,7 +83,7 @@ export default function FormReprint() {
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [fromDate, setFromDate] = useFilterState('fromDate', todayStr());
-  const [toDate, setToDate] = useFilterState('toDate', tomorrowStr(), { follows: fromDate });
+  const [toDate, setToDate] = useFilterState('toDate', tomorrowStr());
   // The search popup (binoculars), same list as Reports → Reprint (slips).
   const [finderOpen, setFinderOpen] = useState(false);
   const [finderQ, setFinderQ] = useState('');

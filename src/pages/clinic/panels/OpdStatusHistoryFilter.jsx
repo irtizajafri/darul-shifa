@@ -27,7 +27,7 @@ export default function OpdStatusHistoryFilter() {
   const [stage, setStage] = useFilterState('stage', 'all');
   const [toStatus, setToStatus] = useFilterState('toStatus', 'all');
   const [fromDate, setFromDate] = useFilterState('fromDate', '');
-  const [toDate, setToDate] = useFilterState('toDate', '', { follows: fromDate });
+  const [toDate, setToDate] = useFilterState('toDate', '');
   const [search, setSearch] = useFilterState('search', '');
 
   const handlePreview = () => {

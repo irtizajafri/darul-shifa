@@ -44,10 +44,10 @@ export default function UnpresentedChequeFilter() {
 
   const [useVoucher, setUseVoucher]   = useFilterState('useVoucher', false);
   const [voucherFrom, setVoucherFrom] = useFilterState('voucherFrom', firstOfMonth());
-  const [voucherTo, setVoucherTo]     = useFilterState('voucherTo', localToday(), { follows: voucherFrom });
+  const [voucherTo, setVoucherTo]     = useFilterState('voucherTo', localToday());
   const [useCheque, setUseCheque]     = useFilterState('useCheque', false);
   const [chequeFrom, setChequeFrom]   = useFilterState('chequeFrom', firstOfMonth());
-  const [chequeTo, setChequeTo]       = useFilterState('chequeTo', localToday(), { follows: chequeFrom });
+  const [chequeTo, setChequeTo]       = useFilterState('chequeTo', localToday());
 
   const handleOk = (e) => {
     e.preventDefault();

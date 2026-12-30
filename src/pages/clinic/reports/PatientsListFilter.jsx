@@ -131,7 +131,7 @@ export default function PatientsListFilter() {
   const fileInputRef = useRef(null);
 
   const [fromDate, setFromDate]  = useFilterState('fromDate', todayStr());
-  const [toDate, setToDate]    = useFilterState('toDate', tomorrowStr(), { follows: fromDate });
+  const [toDate, setToDate]    = useFilterState('toDate', tomorrowStr());
   const [fromTime, setFromTime]  = useFilterState('fromTime', '08:00:00');
   const [toTime, setToTime]    = useFilterState('toTime', '07:59:59');
   const [types, setTypes]     = useFilterState('types', []);

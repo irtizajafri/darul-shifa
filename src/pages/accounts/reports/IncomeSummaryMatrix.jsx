@@ -131,7 +131,7 @@ export default function IncomeSummaryMatrix() {
   const [categoryFromId, setCategoryFromId] = useFilterState('categoryFromId', '');
   const [categoryToId, setCategoryToId] = useFilterState('categoryToId', '', { follows: categoryFromId });
   const [dateFrom, setDateFrom] = useFilterState('dateFrom', firstOfMonth());
-  const [dateTo, setDateTo] = useFilterState('dateTo', todayStr(), { follows: dateFrom });
+  const [dateTo, setDateTo] = useFilterState('dateTo', todayStr());
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef(null);

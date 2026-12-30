@@ -27,7 +27,7 @@ export default function HandoverReportFilter() {
   const { shifts, fetchShifts } = useClinicStore(useShallow((s) => ({ shifts: s.shifts, fetchShifts: s.fetchShifts })));
   const [users, setUsers] = useState([]);
   const [from, setFrom] = useFilterState('from', todayStr());
-  const [to, setTo] = useFilterState('to', todayStr(), { follows: from });
+  const [to, setTo] = useFilterState('to', todayStr());
   const [userId, setUserId] = useFilterState('userId', 'ALL');
   const [shift, setShift] = useFilterState('shift', 'ALL');
 

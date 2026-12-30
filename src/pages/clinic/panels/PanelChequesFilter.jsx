@@ -25,7 +25,7 @@ export default function PanelChequesFilter() {
   const [status, setStatus] = useFilterState('status', 'both'); // due | received | both
   const [postDT, setPostDT] = useFilterState('postDT', false);
   const [fromDate, setFromDate] = useFilterState('fromDate', todayIso());
-  const [toDate, setToDate] = useFilterState('toDate', todayIso(), { follows: fromDate });
+  const [toDate, setToDate] = useFilterState('toDate', todayIso());
   const [companyId, setCompanyId] = useFilterState('companyId', 'ALL');
   const [summary, setSummary] = useFilterState('summary', true);
   const [groupBy, setGroupBy] = useFilterState('groupBy', 'comp'); // comp | month | patient

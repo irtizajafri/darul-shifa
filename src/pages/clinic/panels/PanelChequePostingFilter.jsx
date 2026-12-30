@@ -19,7 +19,7 @@ export default function PanelChequePostingFilter() {
   const { closeReport } = useTabBack();
 
   const [fromDate, setFromDate] = useFilterState('fromDate', todayIso());
-  const [toDate, setToDate] = useFilterState('toDate', todayIso(), { follows: fromDate });
+  const [toDate, setToDate] = useFilterState('toDate', todayIso());
   const [basis, setBasis] = useFilterState('basis', 'posting');
 
   function handlePreview() {

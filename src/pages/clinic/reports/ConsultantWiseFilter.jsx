@@ -26,7 +26,7 @@ export default function ConsultantWiseFilter() {
   const [fromConsultant, setFromConsultant]   = useFilterState('fromConsultant', '');
   const [toConsultant, setToConsultant]     = useFilterState('toConsultant', '', { follows: fromConsultant });
   const [fromDate, setFromDate]         = useFilterState('fromDate', todayStr());
-  const [toDate, setToDate]           = useFilterState('toDate', tomorrowStr(), { follows: fromDate });
+  const [toDate, setToDate]           = useFilterState('toDate', tomorrowStr());
   const [fromTime, setFromTime]         = useFilterState('fromTime', '08:00');
   const [toTime, setToTime]           = useFilterState('toTime', '07:59');
   const [types, setTypes]            = useFilterState('types', []);

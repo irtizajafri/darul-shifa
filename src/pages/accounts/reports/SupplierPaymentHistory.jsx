@@ -126,7 +126,7 @@ export default function SupplierPaymentHistory() {
   const [supplierToId, setSupplierToId] = useFilterState('supplierToId', '', { follows: supplierFromId });
 
   const [dateFrom, setDateFrom] = useFilterState('dateFrom', firstOfMonth());
-  const [dateTo, setDateTo] = useFilterState('dateTo', todayStr(), { follows: dateFrom });
+  const [dateTo, setDateTo] = useFilterState('dateTo', todayStr());
   const [voucherFrom, setVoucherFrom] = useFilterState('voucherFrom', '');
   const [voucherTo, setVoucherTo] = useFilterState('voucherTo', '', { follows: voucherFrom });
 

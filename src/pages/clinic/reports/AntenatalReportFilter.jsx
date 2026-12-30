@@ -21,7 +21,7 @@ export default function AntenatalReportFilter() {
   // Reg. Date is still a pick away.
   const [dateField, setDateField] = useFilterState('dateField', 'edd');
   const [fromDate, setFromDate] = useFilterState('fromDate', todayStr());
-  const [toDate, setToDate] = useFilterState('toDate', todayStr(), { follows: fromDate });
+  const [toDate, setToDate] = useFilterState('toDate', todayStr());
   const [doctorId, setDoctorId] = useFilterState('doctorId', '');
 
   useEffect(() => {

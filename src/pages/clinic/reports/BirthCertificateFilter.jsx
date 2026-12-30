@@ -11,7 +11,7 @@ export default function BirthCertificateFilter() {
   const navigate = useNavigate();
   const { closeReport } = useTabBack();
   const [fromDate, setFromDate] = useFilterState('fromDate', firstOfMonthStr());
-  const [toDate, setToDate] = useFilterState('toDate', todayStr(), { follows: fromDate });
+  const [toDate, setToDate] = useFilterState('toDate', todayStr());
 
   const handleOk = () => {
     const params = new URLSearchParams({ fromDate, toDate });

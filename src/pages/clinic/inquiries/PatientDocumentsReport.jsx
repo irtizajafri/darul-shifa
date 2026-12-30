@@ -24,7 +24,7 @@ export default function PatientDocumentsReport() {
   const { documentTypes, fetchDocumentTypes, fetchPatientDocumentsReport } = useClinicStore(useShallow((s) => ({ documentTypes: s.documentTypes, fetchDocumentTypes: s.fetchDocumentTypes, fetchPatientDocumentsReport: s.fetchPatientDocumentsReport })));
 
   const [dateFrom, setDateFrom] = useFilterState('dateFrom', '');
-  const [dateTo, setDateTo] = useFilterState('dateTo', '', { follows: dateFrom });
+  const [dateTo, setDateTo] = useFilterState('dateTo', '');
   const [q, setQ] = useState('');
   const [documentTypeId, setDocumentTypeId] = useState('');
   const [rows, setRows] = useState([]);

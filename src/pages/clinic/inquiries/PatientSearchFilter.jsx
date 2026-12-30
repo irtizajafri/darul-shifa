@@ -38,9 +38,9 @@ export default function PatientSearchFilter() {
       .catch((e) => toast.error(e?.message || 'Departments did not load'));
   }, []);
 
-  // The To date takes the From date whenever From is picked (owner,
-  // 2026-12-14); it can still be changed after.
-  const set = (k, v) => setF((x) => ({ ...x, [k]: v, ...(k === 'fromDate' ? { toDate: v } : {}) }));
+  // The To date stays on its own default (e.g. today) when From is picked
+  // (owner, 2026-12-30 — it used to copy the From, 2026-12-14).
+  const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const subOptions = useMemo(
     () => subDepartments.filter((s) => !f.departmentId || String(s.departmentId ?? s.department?.id) === String(f.departmentId)),
     [subDepartments, f.departmentId],

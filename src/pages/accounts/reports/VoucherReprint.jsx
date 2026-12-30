@@ -243,7 +243,7 @@ export default function VoucherReprint() {
   const [voucherFrom, setVoucherFrom] = useFilterState('voucherFrom', '');
   const [voucherTo, setVoucherTo]   = useFilterState('voucherTo', '', { follows: voucherFrom });
   const [dateFrom, setDateFrom]    = useFilterState('dateFrom', todayStr());
-  const [dateTo, setDateTo]      = useFilterState('dateTo', todayStr(), { follows: dateFrom });
+  const [dateTo, setDateTo]      = useFilterState('dateTo', todayStr());
   const [vouchers,    setVouchers]    = useState(null);
   const [loading,     setLoading]     = useState(false);
   const [searched,    setSearched]    = useState(false);

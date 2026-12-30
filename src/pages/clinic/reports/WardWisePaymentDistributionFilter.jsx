@@ -24,7 +24,7 @@ export default function WardWisePaymentDistributionFilter() {
   const [admissionTo, setAdmissionTo] = useFilterState('admissionTo', '', { follows: admissionFrom });
 
   const [dateFrom, setDateFrom] = useFilterState('dateFrom', daysAgoStr(30));
-  const [dateTo, setDateTo] = useFilterState('dateTo', todayStr(), { follows: dateFrom });
+  const [dateTo, setDateTo] = useFilterState('dateTo', todayStr());
 
   const [salary, setSalary] = useFilterState('salary', '');
   const [sharePercent, setSharePercent] = useFilterState('sharePercent', '');

@@ -21,9 +21,9 @@ export default function CashPendingReportFilter() {
   const navigate = useNavigate();
   const { closeReport } = useTabBack();
   const [f, setF] = useFilterState('f', blank);
-  // The To date takes the From date whenever From is picked (owner,
-  // 2026-12-14); it can still be changed after.
-  const set = (k, v) => setF((x) => ({ ...x, [k]: v, ...(k === 'from' ? { to: v } : {}) }));
+  // The To date stays on its own default (e.g. today) when From is picked
+  // (owner, 2026-12-30 — it used to copy the From, 2026-12-14).
+  const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
 
   const preview = () => {
     if (!f.allDates) {

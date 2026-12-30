@@ -19,7 +19,7 @@ export default function CancelRefundHistoryFilter() {
 
   const [type, setType] = useFilterState('type', 'all');
   const [fromDate, setFromDate] = useFilterState('fromDate', firstOfMonthStr());
-  const [toDate, setToDate] = useFilterState('toDate', todayStr(), { follows: fromDate });
+  const [toDate, setToDate] = useFilterState('toDate', todayStr());
   const [search, setSearch] = useFilterState('search', '');
 
   const handlePreview = () => {

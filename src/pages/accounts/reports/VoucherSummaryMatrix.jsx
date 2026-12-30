@@ -88,7 +88,7 @@ export default function VoucherSummaryMatrix() {
   const [glFromId, setGlFromId] = useFilterState('glFromId', '');
   const [glToId, setGlToId] = useFilterState('glToId', '', { follows: glFromId });
   const [dateFrom, setDateFrom] = useFilterState('dateFrom', firstOfMonth());
-  const [dateTo, setDateTo]     = useFilterState('dateTo', todayStr(), { follows: dateFrom });
+  const [dateTo, setDateTo]     = useFilterState('dateTo', todayStr());
   const [loading, setLoading]   = useState(false);
 
   useEffect(() => {

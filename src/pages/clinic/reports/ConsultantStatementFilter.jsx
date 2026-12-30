@@ -20,7 +20,7 @@ export default function ConsultantStatementFilter() {
   const [consultant, setConsultant] = useFilterState('consultant', '');
   const [activeOnly, setActiveOnly] = useFilterState('activeOnly', false);
   const [fromDate, setFromDate]   = useFilterState('fromDate', todayStr());
-  const [toDate, setToDate]     = useFilterState('toDate', tomorrowStr(), { follows: fromDate });
+  const [toDate, setToDate]     = useFilterState('toDate', tomorrowStr());
   const [fromTime, setFromTime]   = useFilterState('fromTime', '08:00');
   const [toTime, setToTime]     = useFilterState('toTime', '07:59');
   const [shift, setShift]      = useFilterState('shift', 'ALL');

@@ -89,7 +89,7 @@ export default function ReprintFilter() {
 
   const [slipNo, setSlipNo] = useState('');
   const [fromDate, setFromDate] = useFilterState('fromDate', todayStr());
-  const [toDate, setToDate] = useFilterState('toDate', tomorrowStr(), { follows: fromDate });
+  const [toDate, setToDate] = useFilterState('toDate', tomorrowStr());
   const [docType, setDocType] = useState('slip');
   const [busy, setBusy] = useState(false);
   const kind = kindOf(docType);

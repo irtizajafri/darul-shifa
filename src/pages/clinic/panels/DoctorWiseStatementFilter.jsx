@@ -36,7 +36,7 @@ export default function DoctorWiseStatementFilter() {
   const [showDoctorPicker, setShowDoctorPicker] = useState(false);
 
   const [fromDate, setFromDate] = useFilterState('fromDate', todayIso());
-  const [toDate, setToDate] = useFilterState('toDate', todayIso(), { follows: fromDate });
+  const [toDate, setToDate] = useFilterState('toDate', todayIso());
   const [fromTime, setFromTime] = useFilterState('fromTime', DEFAULT_FROM_TIME);
   const [toTime, setToTime] = useFilterState('toTime', DEFAULT_TO_TIME);
 

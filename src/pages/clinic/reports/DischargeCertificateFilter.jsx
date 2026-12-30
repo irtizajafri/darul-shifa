@@ -10,7 +10,7 @@ const monthAgoStr = () => { const d = new Date(); d.setMonth(d.getMonth() - 1); 
 export default function DischargeCertificateFilter() {
   const navigate = useNavigate();
   const [fromDate, setFromDate] = useFilterState('fromDate', monthAgoStr());
-  const [toDate, setToDate] = useFilterState('toDate', todayStr(), { follows: fromDate });
+  const [toDate, setToDate] = useFilterState('toDate', todayStr());
 
   const handleView = () => navigate(`/clinic/reports/discharge-certificate/view?fromDate=${fromDate}&toDate=${toDate}`);
   const handleClose = () => navigate(-1);

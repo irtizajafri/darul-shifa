@@ -32,7 +32,7 @@ export default function OpdAdmitReportFilter() {
   const [dateType, setDateType] = useFilterState('dateType', 'discharge'); // discharge | admit
   // Both dates default to today (owner, 2026-10-26).
   const [fromDate, setFromDate] = useFilterState('fromDate', todayIso());
-  const [toDate, setToDate] = useFilterState('toDate', todayIso(), { follows: fromDate });
+  const [toDate, setToDate] = useFilterState('toDate', todayIso());
   const [companyId, setCompanyId] = useFilterState('companyId', 'ALL');
   // Defaults to 'details' (the legacy dialog defaulted to 'headers'). All four
   // views are built (Headers / Summary: owner, 2026-11-27).

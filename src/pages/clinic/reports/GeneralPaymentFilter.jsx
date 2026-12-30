@@ -17,7 +17,7 @@ export default function GeneralPaymentFilter() {
   const navigate = useNavigate();
   const { closeReport } = useTabBack();
   const [fromDate, setFromDate] = useFilterState('fromDate', () => ymd(new Date()));
-  const [toDate, setToDate] = useFilterState('toDate', () => ymd(new Date()), { follows: fromDate });
+  const [toDate, setToDate] = useFilterState('toDate', () => ymd(new Date()));
   const [doctorId, setDoctorId] = useFilterState('doctorId', '');
   const [doctors, setDoctors] = useState([]);
 

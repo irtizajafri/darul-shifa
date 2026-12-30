@@ -41,7 +41,7 @@ export default function MedicineReportFilter() {
   const [slipNo, setSlipNo] = useFilterState('slipNo', '');
   const [dateType, setDateType] = useFilterState('dateType', 'discharge'); // 'admission' | 'discharge'
   const [fromDate, setFromDate] = useFilterState('fromDate', todayIso());
-  const [toDate, setToDate] = useFilterState('toDate', todayIso(), { follows: fromDate });
+  const [toDate, setToDate] = useFilterState('toDate', todayIso());
 
   const [companyId, setCompanyId] = useFilterState('companyId', '');
   const [showCompanyPicker, setShowCompanyPicker] = useState(false);

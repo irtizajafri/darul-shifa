@@ -55,7 +55,7 @@ export default function DepartmentDoctorPerformanceFilter({ title = 'Departmenta
   const { doctors, fetchDoctors } = useClinicStore(useShallow((s) => ({ doctors: s.doctors, fetchDoctors: s.fetchDoctors })));
 
   const [fromDate, setFromDate] = useFilterState('fromDate', firstOfMonthStr());
-  const [toDate, setToDate] = useFilterState('toDate', todayStr(), { follows: fromDate });
+  const [toDate, setToDate] = useFilterState('toDate', todayStr());
   const [fromDoctorCode, setFromDoctorCode] = useFilterState('fromDoctorCode', '');
   const [toDoctorCode, setToDoctorCode] = useFilterState('toDoctorCode', '', { follows: fromDoctorCode });
   const [activeOnly, setActiveOnly] = useFilterState('activeOnly', false);

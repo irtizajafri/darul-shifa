@@ -97,7 +97,7 @@ export default function ChequeWiseVoucherSummary() {
   const navigate = useNavigate();
 
   const [dateFrom, setDateFrom] = useFilterState('dateFrom', firstOfMonth());
-  const [dateTo, setDateTo] = useFilterState('dateTo', todayStr(), { follows: dateFrom });
+  const [dateTo, setDateTo] = useFilterState('dateTo', todayStr());
   const [selectedModes, setSelectedModes] = useFilterState('selectedModes', ['cash', 'online', 'cheque']);
   const [loading, setLoading] = useState(false);
 

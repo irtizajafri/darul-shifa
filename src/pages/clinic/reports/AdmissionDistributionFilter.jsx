@@ -34,7 +34,7 @@ export default function AdmissionDistributionFilter() {
   const [billHeadTo, setBillHeadTo] = useFilterState('billHeadTo', '', { follows: billHeadFrom });
 
   const [closingFrom, setClosingFrom] = useFilterState('closingFrom', firstOfMonthStr());
-  const [closingTo, setClosingTo] = useFilterState('closingTo', todayStr(), { follows: closingFrom });
+  const [closingTo, setClosingTo] = useFilterState('closingTo', todayStr());
 
   const [reportStyle, setReportStyle] = useFilterState('reportStyle', 'pageLayout');
 
