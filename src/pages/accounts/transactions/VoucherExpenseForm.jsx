@@ -1537,6 +1537,13 @@ function VoucherExpenseFormInner() {
       const blank = selectedAdmissions.find((a) => !(Number(a.amount) > 0));
       if (blank) { toast.error(`Enter the amount for file ${blank.admissionNo}`); return; }
     }
+    // Every line needs the person paid — the slip's Received By and the
+    // Particulars come from it (owner, 2026-12-30: a General Payment slip
+    // printed with both blank). The server refuses it too.
+    if (!String(entry.payeeName || '').trim()) {
+      toast.error(isSurgeryAcc && !surgeryCategoryId ? 'Select Surgeon / Anaesthetic, then the Payee' : 'Select the Payee');
+      return;
+    }
     // Minus amounts are allowed (refund / correction lines) — only blank,
     // non-numbers and 0 are refused here; lines tied to a GRN / salary / fee /
     // utility / maintenance always come from their popup as a plus amount.
