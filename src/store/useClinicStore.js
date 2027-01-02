@@ -608,16 +608,24 @@ export const useClinicStore = create((set) => ({
     return request('/admission', { method: 'POST', body: JSON.stringify({ ...payload, backDate: getBackDate() }) });
   },
 
-  // Admission → the panel patient's OPD visits of the last 7 days (popup on
-  // save), and for a saved admission (Admission Adjustment → OPD Visits).
-  fetchPanelVisitsForAdmission: async ({ patientCategory, panelCompanyId, panelEmployeeId, panelDependentId, patientName, arrivedSlipNo }) => {
+  // Admission form, before save (owner, 2027-01-02): the Arrived Slip #'s
+  // panel visit — the only one the save brings, when it is of the admit day.
+  // → { admitDay, sameDay, row } (row: status, why, opdBillEntries …).
+  fetchArrivedPanelVisit: async ({ patientCategory, panelCompanyId, panelEmployeeId, panelDependentId, patientName, arrivedSlipNo }) => {
     const q = new URLSearchParams();
     Object.entries({ patientCategory, panelCompanyId, panelEmployeeId, panelDependentId, patientName, arrivedSlipNo, backDate: getBackDate() })
       .forEach(([k, v]) => { if (v != null && String(v).trim() !== '') q.set(k, String(v).trim()); });
-    return request(`/admission/panel-visits?${q.toString()}`);
+    return request(`/admission/arrived-visit?${q.toString()}`);
   },
-  fetchAdmissionPanelVisits: async (id) => request(`/admission/adjustment/${id}/panel-visits`),
-  linkAdmissionPanelVisits: async (id, slipNos) => request(`/admission/adjustment/${id}/link-visits`, { method: 'POST', body: JSON.stringify({ slipNos }) }),
+
+  // Panels → Transaction → Slip Transfer (owner, 2027-01-02): an older panel
+  // visit (parent + child slips + medicine) onto a Panel file's bill.
+  fetchSlipTransferVisits: async (admissionNo, slipNo = '') => {
+    const q = slipNo ? `?slipNo=${encodeURIComponent(slipNo)}` : '';
+    return request(`/slip-transfer/admission/${encodeURIComponent(admissionNo)}${q}`);
+  },
+  fetchSlipTransferPreview: async (admissionNo, slipNo) => request(`/slip-transfer/preview?admissionNo=${encodeURIComponent(admissionNo)}&slipNo=${encodeURIComponent(slipNo)}`),
+  transferSlipToAdmission: async (admissionNo, slipNo, clearOpdBillIds = []) => request('/slip-transfer', { method: 'POST', body: JSON.stringify({ admissionNo, slipNo, clearOpdBillIds }) }),
 
   checkAdmissionNoDuplicate: async (admissionNo) => {
     return request(`/admission/check-duplicate?admissionNo=${encodeURIComponent(admissionNo || '')}`);
@@ -893,7 +901,9 @@ export const useClinicStore = create((set) => ({
   },
 
   searchPanelOpdVisits: async (q) => {
-    return request(`/opd-panel-billing/search?q=${encodeURIComponent(q || '')}`);
+    // billing=1: leave out slips on an admission (Panels → Billing only;
+    // the Pharmacy / Inventory pickers call the URL without it).
+    return request(`/opd-panel-billing/search?q=${encodeURIComponent(q || '')}&billing=1`);
   },
 
   updatePanelOpdBillingItem: async (itemId, payload) => {

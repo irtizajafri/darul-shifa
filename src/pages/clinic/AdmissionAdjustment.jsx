@@ -2,8 +2,6 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Search, DoorOpen, Save, User, Building2, X, ClipboardList } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { arrivedSlipsNotes } from '../../utils/pharmacyMoveNote';
-import PanelVisitsModal from '../../components/clinic/PanelVisitsModal';
 import { useClinicStore } from '../../store/useClinicStore';
 import ClinicMenuBar from '../../components/clinic/ClinicMenuBar';
 import SearchableSelect from '../../components/ui/SearchableSelect';
@@ -385,10 +383,8 @@ export default function AdmissionAdjustment() {
     searchAdmissionsForAdjustment,
     fetchAdmissionForAdjustment,
     updateAdmissionAdjustment,
-    fetchAdmissionPanelVisits,
-    linkAdmissionPanelVisits,
     panelCompanies, panelEmployees, fetchPanelCompanies, fetchPanelEmployees,
-  } = useClinicStore(useShallow((s) => ({ doctors: s.doctors, fetchDoctors: s.fetchDoctors, roomCategories: s.roomCategories, fetchRoomCategories: s.fetchRoomCategories, surgeryTypes: s.surgeryTypes, fetchSurgeryTypes: s.fetchSurgeryTypes, searchEmployees: s.searchEmployees, fetchAvailableBeds: s.fetchAvailableBeds, searchAdmissionsForAdjustment: s.searchAdmissionsForAdjustment, fetchAdmissionForAdjustment: s.fetchAdmissionForAdjustment, updateAdmissionAdjustment: s.updateAdmissionAdjustment, fetchAdmissionPanelVisits: s.fetchAdmissionPanelVisits, linkAdmissionPanelVisits: s.linkAdmissionPanelVisits, panelCompanies: s.panelCompanies, panelEmployees: s.panelEmployees, fetchPanelCompanies: s.fetchPanelCompanies, fetchPanelEmployees: s.fetchPanelEmployees })));
+  } = useClinicStore(useShallow((s) => ({ doctors: s.doctors, fetchDoctors: s.fetchDoctors, roomCategories: s.roomCategories, fetchRoomCategories: s.fetchRoomCategories, surgeryTypes: s.surgeryTypes, fetchSurgeryTypes: s.fetchSurgeryTypes, searchEmployees: s.searchEmployees, fetchAvailableBeds: s.fetchAvailableBeds, searchAdmissionsForAdjustment: s.searchAdmissionsForAdjustment, fetchAdmissionForAdjustment: s.fetchAdmissionForAdjustment, updateAdmissionAdjustment: s.updateAdmissionAdjustment, panelCompanies: s.panelCompanies, panelEmployees: s.panelEmployees, fetchPanelCompanies: s.fetchPanelCompanies, fetchPanelEmployees: s.fetchPanelEmployees })));
 
   useEffect(() => { fetchPanelCompanies(); fetchPanelEmployees(); }, [fetchPanelCompanies, fetchPanelEmployees]);
 
@@ -397,39 +393,10 @@ export default function AdmissionAdjustment() {
   const [availableBeds, setAvailableBeds] = useState([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
-  // OPD Visits popup (owner, 2026-12-28): the panel patient's visits from 7
-  // days before this admission; the ticked ones come onto its bill.
-  const [visitRows, setVisitRows] = useState(null);
-  const [visitBusy, setVisitBusy] = useState(false);
-
-  async function openPanelVisits() {
-    setVisitBusy(true);
-    try {
-      const rows = (await fetchAdmissionPanelVisits(admissionId)) || [];
-      if (!rows.length) toast('No panel OPD visits of this patient from 7 days before this admission', { icon: 'ℹ️' });
-      else setVisitRows(rows);
-    } catch (err) {
-      toast.error(err.message || 'OPD visits could not be loaded');
-    } finally {
-      setVisitBusy(false);
-    }
-  }
-
-  async function addPanelVisits(slipNos) {
-    if (!slipNos.length) { setVisitRows(null); return; }
-    setVisitBusy(true);
-    try {
-      const result = await linkAdmissionPanelVisits(admissionId, slipNos);
-      const notes = arrivedSlipsNotes(result);
-      if (!notes.length) toast('Nothing changed', { icon: 'ℹ️' });
-      notes.forEach((n) => toast(n.text, { icon: n.warn ? '⚠️' : 'ℹ️', duration: 9000 }));
-      setVisitRows(null);
-    } catch (err) {
-      toast.error(err.message || 'OPD visits could not be added');
-    } finally {
-      setVisitBusy(false);
-    }
-  }
+  // OPD Visits (owner, 2027-01-02): an older panel visit is brought with
+  // Panels → Transaction → Slip Transfer — opened with this file filled in.
+  // The Admission # as loaded / last saved (the field itself may be mid-edit).
+  const [savedAdmissionNo, setSavedAdmissionNo] = useState('');
   const [showLookup, setShowLookup] = useState(true);
   const [showEmpModal, setShowEmpModal] = useState(false);
   const [showPanelModal, setShowPanelModal] = useState(false);
@@ -469,6 +436,7 @@ export default function AdmissionAdjustment() {
     try {
       const rec = await fetchAdmissionForAdjustment(row.id);
       setAdmissionId(rec.id);
+      setSavedAdmissionNo(rec.admissionNo || '');
       setForm({
         serialNo:          rec.serialNo || '',
         admissionNo:       rec.admissionNo || '',
@@ -562,6 +530,7 @@ export default function AdmissionAdjustment() {
 
   function resetToLookup() {
     setAdmissionId(null);
+    setSavedAdmissionNo('');
     setForm(EMPTY);
     setAvailableBeds([]);
     setShowLookup(true);
@@ -576,6 +545,7 @@ export default function AdmissionAdjustment() {
     try {
       const updated = await updateAdmissionAdjustment(admissionId, { ...form, referralPatient: form.referralPatient === 'yes' });
       toast.success('Admission updated');
+      if (updated?.admissionNo) setSavedAdmissionNo(updated.admissionNo);
       setForm(f => ({ ...f, advancePayment: updated.advancePayment != null ? String(updated.advancePayment) : f.advancePayment }));
     } catch (err) {
       toast.error(err.message || 'Failed to update admission');
@@ -595,16 +565,6 @@ export default function AdmissionAdjustment() {
       )}
       {showEmpModal && (
         <EmployeeModal searchEmployees={searchEmployees} onSelect={handleEmpSelect} onClose={() => setShowEmpModal(false)} />
-      )}
-      {visitRows && (
-        <PanelVisitsModal
-          patientName={fullPatientName(form.patientTitle, form.patientName)}
-          rows={visitRows}
-          confirmLabel="Add to admission"
-          busy={visitBusy}
-          onConfirm={addPanelVisits}
-          onCancel={() => setVisitRows(null)}
-        />
       )}
       {showPanelModal && (
         <PanelModal onSelect={handlePanelSelect} onClose={() => setShowPanelModal(false)} />
@@ -956,9 +916,9 @@ export default function AdmissionAdjustment() {
                   {saving ? 'Saving...' : 'Save'}
                 </button>
                 {form.patientCategory === 'panel' && (
-                  <button className="adm-btn" onClick={openPanelVisits} disabled={saving || visitBusy} title="Bring this panel patient's OPD visits onto the admission's bill">
+                  <button className="adm-btn" onClick={() => navigate(`/clinic/panels/slip-transfer?admissionNo=${encodeURIComponent(savedAdmissionNo)}`)} disabled={saving || !savedAdmissionNo} title="Bring this panel patient's older OPD visits onto the admission's bill (Panels → Transaction → Slip Transfer)">
                     <ClipboardList size={16} />
-                    {visitBusy && !visitRows ? 'Loading...' : 'OPD Visits'}
+                    OPD Visits
                   </button>
                 )}
                 <button className="adm-btn" onClick={resetToLookup} disabled={saving}>

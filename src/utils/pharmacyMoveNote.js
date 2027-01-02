@@ -30,6 +30,8 @@ export function arrivedSlipsNotes(a) {
   if (a.linked?.length) notes.push({ warn: false, text: `Slip # ${a.linked.join(', ')} added to this admission's bill (tests, OPD fee, medicine)` });
   (a.skipped || []).forEach((s) => notes.push({ warn: true, text: `Slip # ${s.slipNo} not added: ${s.why}` }));
   if (a.removedOpdBills?.length) notes.push({ warn: false, text: `The empty OPD Bill of Slip # ${a.removedOpdBills.join(', ')} was removed — the visit is billed on the admission now` });
+  // Open OPD Bills with entries cleared after the staff confirmed (2027-01-02).
+  (a.clearedOpdBills || []).forEach((c) => notes.push({ warn: false, text: `${c.text} — the bill is gone, the visit is billed on the admission now` }));
   (a.medicine || []).forEach((m) => notes.push(...medicineMoveNotes(m)));
   return notes;
 }

@@ -270,6 +270,7 @@ export const PERMISSIONS_MAP = {
           { key: 'distribution-opd', label: 'Distribution OPD (OPD Bill Discharge and Refund)' },
           { key: 'billing',          label: 'Billing' },
           { key: 'lab-billing',      label: 'Lab Billing' },
+          { key: 'slip-transfer',    label: 'Slip Transfer (Panel: older OPD visit → admission)' },
           { key: 'lab-parameters',   label: 'Lab Parameters' },
           { key: 'cheque-received',  label: 'Panel Cheque Transaction' },
           { key: 'bill-comparison',  label: 'Bill Comparison Report' },

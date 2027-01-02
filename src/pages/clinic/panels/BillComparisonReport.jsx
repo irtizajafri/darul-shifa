@@ -25,6 +25,10 @@ const diffClass = (diff, billAmount) => {
   return '';
 };
 const rowClass = (diff, billAmount) => ({ 'bcr-neg': 'bcr-row-neg', 'bcr-pos': 'bcr-row-pos' }[diffClass(diff, billAmount)] || '');
+// OPD mode (owner, 2027-01-02): a row is an OPD Bill and its Amount is that
+// bill's Bill Amount; panel slips on no OPD Bill come day-wise with the slip
+// total, labelled "No OPD Bill".
+const NO_OPD_BILL = 'No OPD Bill';
 
 // Preview step — BillComparisonFilter opens this at
 // /clinic/panels/bill-comparison/view?mode=&from=&to=&companyId=&billed=
@@ -93,6 +97,7 @@ export default function BillComparisonReport() {
       .bcr-pos { color: #16a34a; font-weight: 700; }
       .bcr-row-neg td { color: #dc2626; }
       .bcr-row-pos td { color: #16a34a; }
+      .bcr-noob { display: inline-block; margin-left: 4px; padding: 0 4px; border: 1px solid #94a3b8; border-radius: 3px; font-size: 8px; font-weight: 700; color: #475569; white-space: nowrap; }
       .num { text-align: right; }
       tfoot td { font-weight: 700; border-top: 2px solid #1a3c6e; background: #eef2f8; }
       ${REPORT_PRINT_FONT_CSS}
@@ -108,14 +113,15 @@ export default function BillComparisonReport() {
     const data = [
       [`Bill Comparison Report — ${mode === 'opd' ? 'OPD' : 'Admission'} — ${fmtDay(from)} to ${fmtDay(to)} — Company: ${companyLabel} — ${BILLED_LABEL[billed] || 'ALL'}`],
       [],
-      ['SNO', refLabel, 'Date', 'Patient Name', 'Employee Name', 'Company', 'Relation', 'Status', 'Amount', 'Bill Amount', 'Diff'],
+      ['SNO', refLabel, 'Date', 'Patient Name', 'Employee Name', 'Company', 'Relation', 'Status', 'Amount', 'Bill Amount', 'Diff', ...(mode === 'opd' ? ['Note'] : [])],
       ...rows.map(r => [r.sno, r.admitNo, fmtDay(r.date), r.patientName, r.employeeName, r.companyName,
-        r.relation || 'SELF', r.billed ? 'Billed' : 'Unbilled', Number(r.amount), Number(r.billAmount), Number(r.diff)]),
+        r.relation || 'SELF', r.billed ? 'Billed' : 'Unbilled', Number(r.amount), Number(r.billAmount), Number(r.diff),
+        ...(mode === 'opd' ? [r.noOpdBill ? NO_OPD_BILL : ''] : [])]),
       [],
       ['', '', '', '', '', 'Total:', '', '', totalAmount, totalBillAmount, totalDiff],
     ];
     const ws = XLSX.utils.aoa_to_sheet(data);
-    ws['!cols'] = [{ wch:6 },{ wch:12 },{ wch:11 },{ wch:22 },{ wch:20 },{ wch:26 },{ wch:12 },{ wch:10 },{ wch:12 },{ wch:12 },{ wch:12 }];
+    ws['!cols'] = [{ wch:6 },{ wch:12 },{ wch:11 },{ wch:22 },{ wch:20 },{ wch:26 },{ wch:12 },{ wch:10 },{ wch:12 },{ wch:12 },{ wch:12 }, ...(mode === 'opd' ? [{ wch:12 }] : [])];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Bill Comparison');
     XLSX.writeFile(wb, 'Bill_Comparison_Report.xlsx');
@@ -158,7 +164,7 @@ export default function BillComparisonReport() {
                 return (
                   <tr key={r.id} className={`${i % 2 === 0 ? 'bcr-even' : ''} ${rowClass(diff, r.billAmount)}`.trim()}>
                     <td>{r.sno}</td>
-                    <td>{r.admitNo || ''}</td>
+                    <td>{r.admitNo || ''}{r.noOpdBill && <span className="bcr-noob" title="No OPD Bill: Amount is the slip total">{NO_OPD_BILL}</span>}</td>
                     <td>{fmtDay(r.date)}</td>
                     <td className="bcr-td-name">{r.patientName}</td>
                     <td>{r.employeeName || ''}</td>

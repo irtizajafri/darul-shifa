@@ -5,6 +5,9 @@ const controller = require('./clinic.controller');
 const { requireAdminPower } = require('../../middleware/adminPower');
 // Panels > Transaction > OPD File Reopen — the Super Admin or the Admin option (owner, 2026-12-28).
 const opdFileReopen = requireAdminPower('opd-file-reopen', 'OPD File Reopen');
+// Panels > Transaction > Slip Transfer — the Super Admin or the tab tick (owner, 2027-01-02).
+const { requireTab } = require('../../middleware/subModuleGuard');
+const slipTransfer = requireTab('clinic', 'panels', 'slip-transfer', 'Panels → Slip Transfer');
 const router = express.Router();
 
 const documentStorage = multer.diskStorage({
@@ -363,7 +366,7 @@ router.get('/appointment/by-slip/:slipNo', controller.getAppointmentForSlip);
 router.post('/appointment/save', controller.saveAppointment);
 router.get('/reports/appointment', controller.getAppointmentReport);
 router.post('/admission', controller.createAdmission);
-router.get('/admission/panel-visits', controller.listPanelVisitsForNewAdmission);
+router.get('/admission/arrived-visit', controller.getArrivedVisitForNewAdmission);
 router.get('/admission/check-duplicate', controller.checkAdmissionNoDuplicate);
 router.get('/opd/by-serial/:serialNo', controller.getOpdVisitBySerial);
 router.get('/opd/search-for-admission', controller.searchOpdVisitsForAdmission);
@@ -372,8 +375,11 @@ router.get('/opd/search-for-admission', controller.searchOpdVisitsForAdmission);
 router.get('/admission/adjustment/search', controller.searchAdmissionsForAdjustment);
 router.get('/admission/adjustment/:id', controller.getAdmissionForAdjustment);
 router.put('/admission/adjustment/:id', controller.updateAdmissionAdjustment);
-router.get('/admission/adjustment/:id/panel-visits', controller.getAdmissionPanelVisits);
-router.post('/admission/adjustment/:id/link-visits', controller.linkAdmissionPanelVisits);
+
+// Panels → Transaction → Slip Transfer
+router.get('/slip-transfer/preview', slipTransfer, controller.getSlipTransferPreview);
+router.get('/slip-transfer/admission/:admissionNo', slipTransfer, controller.getSlipTransferVisits);
+router.post('/slip-transfer', slipTransfer, controller.transferSlipToAdmission);
 
 // Admission Status Change
 router.put('/admission/status/:id', controller.updateAdmissionStatus);

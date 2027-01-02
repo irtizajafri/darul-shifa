@@ -2762,14 +2762,17 @@ function MedicineBillPrintTemplate({ data }) {
 
         <table className="pnbr-med-tbl">
           <thead>
-            <tr><th>Medicine Date</th><th>Medicine</th><th>Dose</th><th className="r">Qty</th><th className="r">Rate</th><th className="r">Amount</th></tr>
+            {/* OPD slip bill: no Medicine Date column (owner, 2027-01-02 —
+                same as the Diagnostic Bill's test dates); rows still run
+                oldest first. Admission bill keeps it. */}
+            <tr>{!isOpd && <th>Medicine Date</th>}<th>Medicine</th><th>Dose</th><th className="r">Qty</th><th className="r">Rate</th><th className="r">Amount</th></tr>
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr><td colSpan={6} className="pnbr-med-empty">No medicine/store item found</td></tr>
+              <tr><td colSpan={isOpd ? 5 : 6} className="pnbr-med-empty">No medicine/store item found</td></tr>
             ) : rows.map((r) => (
               <tr key={r.id}>
-                <td>{fmtMonDdYyyy(r.date)}</td>
+                {!isOpd && <td>{fmtMonDdYyyy(r.date)}</td>}
                 <td>{r.code ? `${r.code} - ${r.medicine}` : r.medicine}</td>
                 <td>{r.dosage || ''}</td>
                 <td className="r">{fmt2(r.qty)}</td>

@@ -25,7 +25,8 @@ function fmtDateTime(d) {
 }
 const fmt2 = (n) => Number(n || 0).toFixed(2);
 
-export default function AdmissionSearchModal({ onSelect, onClose, title = 'Select Admission', surgeryOnly = false }) {
+// `panelOnly` (Slip Transfer, 2027-01-02): Panel files only.
+export default function AdmissionSearchModal({ onSelect, onClose, title = 'Select Admission', surgeryOnly = false, panelOnly = false }) {
   const [q, setQ] = useState('');
   const [rows, setRows] = useState([]);
   const [total, setTotal] = useState(null);
@@ -46,6 +47,7 @@ export default function AdmissionSearchModal({ onSelect, onClose, title = 'Selec
     try {
       const qs = new URLSearchParams({ q: term, page: String(pageNo), pageSize: String(PAGE_SIZE) });
       if (surgeryOnly) qs.set('surgeryOnly', '1');
+      if (panelOnly) qs.set('panelOnly', '1');
       const res = await fetch(`${API}/admission/receiving/search?${qs}`);
       const json = await res.json().catch(() => ({}));
       if (gen !== genRef.current) return;
@@ -63,7 +65,7 @@ export default function AdmissionSearchModal({ onSelect, onClose, title = 'Selec
         setLoading(false);
       }
     }
-  }, [surgeryOnly]);
+  }, [surgeryOnly, panelOnly]);
 
   // First page at once; while typing, half a second after the last key.
   useEffect(() => {

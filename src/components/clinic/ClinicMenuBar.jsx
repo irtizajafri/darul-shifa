@@ -92,6 +92,7 @@ const menuItems = [
           { label: 'Distribution OPD', path: '/clinic/panels/distribution-opd', perm: { sub: 'panels', tab: 'distribution-opd' } },
           { label: 'Billing',          path: '/clinic/panels/billing',          perm: { sub: 'panels', tab: 'billing' } },
           { label: 'Lab Billing',      path: '/clinic/panels/lab-billing',      perm: { sub: 'panels', tab: 'lab-billing' } },
+          { label: 'Slip Transfer',    path: '/clinic/panels/slip-transfer',    perm: { sub: 'panels', tab: 'slip-transfer' } },
           { label: 'OPD File Reopen',  path: '/clinic/panels/opd-file-reopen',  perm: { admin: 'opd-file-reopen' } },
         ],
       },

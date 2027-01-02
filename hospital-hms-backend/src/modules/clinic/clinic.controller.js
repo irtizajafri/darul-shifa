@@ -1220,7 +1220,7 @@ async function getAdmissionByNumber(req, res, next) {
 }
 
 async function searchAdmissionsForReceiving(req, res, next) {
-  try { success(res, await service.searchAdmissionsForReceiving(req.query.q, { surgeryOnly: req.query.surgeryOnly === '1', page: req.query.page, pageSize: req.query.pageSize })); } catch (err) { next(err); }
+  try { success(res, await service.searchAdmissionsForReceiving(req.query.q, { surgeryOnly: req.query.surgeryOnly === '1', panelOnly: req.query.panelOnly === '1', page: req.query.page, pageSize: req.query.pageSize })); } catch (err) { next(err); }
 }
 
 async function getAdmissionForReceiving(req, res, next) {
@@ -1396,7 +1396,7 @@ async function addPanelBillingItemsBulk(req, res, next) {
 // ─── Panels > Transaction > Billing — OPD (Slip #) side ────────────────────────
 async function searchPanelOpdVisits(req, res, next) {
   try {
-    success(res, await service.searchPanelOpdVisits(req.query.q));
+    success(res, await service.searchPanelOpdVisits(req.query.q, { billing: req.query.billing === '1' }));
   } catch (err) { next(err); }
 }
 
@@ -1990,7 +1990,8 @@ const searchPanelOpdBills = opdBillHandler((req) => service.searchPanelOpdBills(
 const openPanelOpdBill = opdBillHandler((req) => service.openPanelOpdBill(req.body?.serialNo, { createdByName: req.body?.createdByName }));
 const previewPatientVisitAsOpdSlip = opdBillHandler((req) => service.previewPatientVisitAsOpdSlip(req.params.patientVisitId));
 const convertPatientVisitToOpdBill = opdBillHandler((req) => service.convertPatientVisitToOpdBill(req.params.patientVisitId, req.body || {}));
-const getPanelOpdBillDetail = opdBillHandler((req) => service.getPanelOpdBillDetail(req.params.billId));
+// OPD Bill screen: slip amounts at the hospital rate (owner, 2027-01-02).
+const getPanelOpdBillDetail = opdBillHandler((req) => service.getPanelOpdBillDetail(req.params.billId, { hospitalRate: true }));
 const addPanelOpdBillItem = opdBillHandler((req) => service.addPanelOpdBillItem(req.params.billId, req.body || {}));
 const addPanelOpdBillItemFromVisit = opdBillHandler((req) => service.addPanelOpdBillItemFromVisit(req.params.billId, req.body?.opdVisitId, req.body?.amount));
 const updatePanelOpdBillItem = opdBillHandler((req) => service.updatePanelOpdBillItem(req.params.itemId, req.body || {}));
@@ -2162,31 +2163,41 @@ async function updateAdmissionAdjustment(req, res, next) {
   }
 }
 
-// Admission → OPD Visits popup (owner, 2026-12-28): the panel patient's last
-// 7 days of OPD visits, and the ticked ones brought onto the admission's bill.
-async function listPanelVisitsForNewAdmission(req, res, next) {
+// Admission form, before save (owner, 2027-01-02): the Arrived Slip #'s visit
+// — the only one the save brings, when it is of the admit day.
+async function getArrivedVisitForNewAdmission(req, res, next) {
   try {
-    success(res, await service.listPanelVisitsForNewAdmission(req.query || {}));
+    success(res, await service.getArrivedVisitForNewAdmission(req.query || {}));
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
     next(err);
   }
 }
 
-async function getAdmissionPanelVisits(req, res, next) {
+// Panels → Transaction → Slip Transfer (owner, 2027-01-02).
+async function getSlipTransferVisits(req, res, next) {
   try {
-    success(res, await service.getAdmissionPanelVisits(req.params.id));
+    success(res, await service.getSlipTransferVisits(req.params.admissionNo, { slipNo: req.query.slipNo || null }));
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
     next(err);
   }
 }
 
-async function linkAdmissionPanelVisits(req, res, next) {
+async function getSlipTransferPreview(req, res, next) {
   try {
-    const slipNos = Array.isArray(req.body?.slipNos) ? req.body.slipNos : [];
-    if (!slipNos.length) return fail(res, 400, 'Tick at least one OPD visit');
-    success(res, await service.linkAdmissionPanelVisits(req.params.id, slipNos), 'OPD visits added');
+    success(res, await service.getSlipTransferPreview(req.query.admissionNo, req.query.slipNo));
+  } catch (err) {
+    if (err.status) return fail(res, err.status, err.message);
+    next(err);
+  }
+}
+
+async function transferSlipToAdmission(req, res, next) {
+  try {
+    const { admissionNo, slipNo } = req.body || {};
+    const clearOpdBillIds = Array.isArray(req.body?.clearOpdBillIds) ? req.body.clearOpdBillIds : [];
+    success(res, await service.transferSlipToAdmission(admissionNo, slipNo, { clearOpdBillIds }), 'Slip transfer done');
   } catch (err) {
     if (err.status) return fail(res, err.status, err.message);
     next(err);
@@ -3311,9 +3322,10 @@ module.exports = {
   searchActiveAdmissionsForProvisionalBill,
   getAdmissionForAdjustment,
   updateAdmissionAdjustment,
-  listPanelVisitsForNewAdmission,
-  getAdmissionPanelVisits,
-  linkAdmissionPanelVisits,
+  getArrivedVisitForNewAdmission,
+  getSlipTransferVisits,
+  getSlipTransferPreview,
+  transferSlipToAdmission,
   updateAdmissionStatus,
   getPendingFiles,
   getAdmissionWipeoutReport,

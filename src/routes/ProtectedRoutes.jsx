@@ -103,6 +103,7 @@ import MedicineIssuanceTransaction from '../pages/clinic/panels/MedicineIssuance
 import MedicineIssuanceFilter from '../pages/clinic/panels/MedicineIssuanceFilter';
 import OpdAdmitReport from '../pages/clinic/panels/OpdAdmitReport';
 import PanelOpdFileReopen from '../pages/clinic/panels/PanelOpdFileReopen';
+import PanelSlipTransfer from '../pages/clinic/panels/PanelSlipTransfer';
 import OpdStatusHistoryFilter from '../pages/clinic/panels/OpdStatusHistoryFilter';
 import OpdStatusHistoryReport from '../pages/clinic/panels/OpdStatusHistoryReport';
 import DoctorWiseStatement from '../pages/clinic/panels/DoctorWiseStatement';
@@ -463,6 +464,7 @@ export default function ProtectedRoutes() {
       <Route path="clinic/panels/opd-admit-report"  element={<PermissionGuard module="clinic" subModule="panels" tab="opd-admit-report"><OpdAdmitReportFilter /></PermissionGuard>} />
       <Route path="clinic/panels/reprint" element={<PermissionGuard module="clinic" subModule="panels" tab="reprint"><PanelReprint /></PermissionGuard>} />
       <Route path="clinic/panels/opd-admit-report/view" element={<PermissionGuard module="clinic" subModule="panels"><OpdAdmitReport /></PermissionGuard>} />
+      <Route path="clinic/panels/slip-transfer" element={<PermissionGuard module="clinic" subModule="panels" tab="slip-transfer"><PanelSlipTransfer /></PermissionGuard>} />
       <Route path="clinic/panels/opd-file-reopen" element={<AdminRoute power="opd-file-reopen"><PanelOpdFileReopen /></AdminRoute>} />
       <Route path="clinic/panels/opd-status-history" element={<PermissionGuard module="clinic" subModule="panels" tab="opd-status-history"><OpdStatusHistoryFilter /></PermissionGuard>} />
       <Route path="clinic/panels/opd-status-history/view" element={<PermissionGuard module="clinic" subModule="panels"><OpdStatusHistoryReport /></PermissionGuard>} />
